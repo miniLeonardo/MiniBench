@@ -51,7 +51,7 @@ function Add-SmartLimitMarks([string]$Text) {
 
 function Get-KiPrompt {
     $rep = ''
-    try { $c = Get-ModuleContract 'Reparatur'; if ($c) { $rep = (@($c.Schritte | ForEach-Object { $_.Titel }) -join ', ') } } catch { }
+    try { $c = Get-ModuleContract 'Wartung'; if ($c) { $rep = (@($c.Schritte | ForEach-Object { $_.Titel }) -join ', ') } } catch { }
     $text = @'
 AUFTRAG AN DIE KI (bitte zuerst lesen)
 
@@ -68,7 +68,7 @@ Antwortformat (auf Deutsch, sachlich und knapp)
 A. Kurzfazit: Zustand des PCs in höchstens fünf Sätzen mit Ampel (grün, gelb, rot).
 B. Probleme nach Dringlichkeit als Tabelle: Problem, Beleg aus den Daten, wahrscheinliche Ursache, Sicherheit der Einschätzung (hoch, mittel, niedrig).
 C. Lösung je Problem aus B, nummeriert vom einfachsten und risikoärmsten zum aufwendigsten. Je Schritt immer beide Wege:
-   1. In der Oberfläche: der genaue Klickpfad (Windows-Einstellungen, Systemsteuerung, Geräte-Manager, Datenträgerverwaltung, BIOS/UEFI mit dem üblichen Menünamen) oder die passende Reparatur in Leos Minibench (Seite Reparatur, Liste unten).
+   1. In der Oberfläche: der genaue Klickpfad (Windows-Einstellungen, Systemsteuerung, Geräte-Manager, Datenträgerverwaltung, BIOS/UEFI mit dem üblichen Menünamen) oder die passende Aufgabe in Leos Minibench (Seite Wartung, Liste unten).
    2. Sofort per PowerShell: ein fertiger Befehlsblock zum Kopieren in PowerShell als Administrator, der die Änderung direkt umsetzt. Werte aus den Daten einsetzen (Laufwerksbuchstaben, Gerätenamen, Dienstnamen, Energieplan-GUIDs), keine Platzhalter, die erst ersetzt werden müssen; anonymisierte Angaben in spitzen Klammern nie in Befehle übernehmen. Danach eine Zeile, die den Erfolg prüft, und der Befehl zum Rückgängigmachen.
    Geht ein Schritt nicht per Befehl (BIOS-Einstellung, Hardwaretausch, Treiber von der Herstellerseite), das ausdrücklich sagen und nur den Weg in der Oberfläche nennen. Dazu je Schritt: Risiko, ob ein Neustart nötig ist und woran man den Erfolg erkennt. Vor Schritten mit Datenverlustrisiko auf eine Sicherung hinweisen.
    Zum Schluss von C alle PowerShell-Befehle noch einmal in einem einzigen Block, in der empfohlenen Reihenfolge, mit Kommentarzeilen je Schritt. Befehle mit Datenverlust- oder Startrisiko darin nur auskommentiert und mit Warnung.
@@ -99,7 +99,7 @@ Hinweise zu den Daten
 9. Auf Geräten mit Grafikkarte und Prozessorgrafik nennt der Benchmark je Wert die gemessene Grafikeinheit. Werte der Prozessorgrafik sagen nichts über die Grafikkarte.
 10. Akku: Verschleiß = 1 minus volle Ladekapazität durch Designkapazität. Ab 30 % spürbar kürzere Laufzeit, ab 50 % Austausch sinnvoll.
 '@
-    if ($rep) { $text += "`r`n11. Reparaturen in Leos Minibench (Seite Reparatur, mit Wiederherstellungspunkt und Protokoll): $rep." }
+    if ($rep) { $text += "`r`n11. Aufgaben der Wartung in Leos Minibench (Seite Wartung, mit Wiederherstellungspunkt und Protokoll): $rep." }
     return $text
 }
 

@@ -288,7 +288,7 @@ function Test-IsArm64 {
 
 function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
     if ($script:Sens) { return $script:Sens }
-    $s = [pscustomobject]@{ Lhm = $false; LhmVersion = ''; LhmFehler = ''; LhmGrund = ''; LhmLief = $false; Treiber = 'nicht verwendet'; TreiberOk = $false; NvSmi = (Find-NvidiaSmi); Quellen = @(); Hinweise = New-Object System.Collections.Generic.List[string]; Geoeffnet = Get-Date; StorageCache = @(); StorageZeit = [datetime]::MinValue; GpuLimits = @{}; StorageTimeout = $false; LhmVerzoegert = $false }
+    $s = [pscustomobject]@{ Lhm = $false; LhmVersion = ''; LhmFehler = ''; LhmGrund = ''; LhmLief = $false; Treiber = 'nicht verwendet'; TreiberOk = $false; NvSmi = (Find-NvidiaSmi); Quellen = @(); Hinweise = New-Object System.Collections.Generic.List[string]; Geoeffnet = Get-Date; StorageCache = @(); StorageZeit = [datetime]::MinValue; GpuLimits = @{}; StorageTimeout = $false; LhmVerzoegert = $false; LhmStufen = '' }
     $script:Sens = $s
     Remove-PawnIoLeftover -Uebernehmen:$Treiber
     $tools = Get-SensorToolState
@@ -321,9 +321,7 @@ function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
             $s.Treiber = $r.Text; $s.TreiberOk = $r.Ok
             if (-not $r.Ok) { $s.Hinweise.Add($r.Text) }
         } else { $s.Treiber = 'ohne PawnIO (CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter fehlen)' }
-        if ([DiagSensors]::OpenTimed($tools.LhmDll, $true, $true, $true, $true, (-not $OhneDatentraeger), $true, $false, 30000)) {
-            $s.Lhm = $true; $s.LhmLief = $true; $s.LhmVersion = [DiagSensors]::LibVersion
-        } else { $s.LhmGrund = 'Startfehler'; $s.LhmFehler = [DiagSensors]::LastError; $s.Hinweise.Add(('LibreHardwareMonitor ließ sich nicht starten: {0}' -f [DiagSensors]::LastError)) }
+        Open-SensorLibrary $s $tools.LhmDll -OhneDatentraeger:$OhneDatentraeger
     }
     # Power-Limit der NVIDIA-Karten als Plausibilitätsgrenze für die GPU-Leistung
     if ($s.NvSmi) { try { $s.GpuLimits = Get-NvidiaPowerLimits $s.NvSmi } catch { } }
@@ -337,6 +335,67 @@ function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
     $st = Get-SensorGlobalState $s
     Send-GuiEvent 'SENSSTAT' $st.State $st.Text
     return $s
+}
+
+# LibreHardwareMonitor stufenweise öffnen (ab v4.15): zuerst der Prozessor (höchstens 20 s), danach Grafik, Mainboard,
+# Akku, Arbeitsspeicher und Datenträger einzeln, je höchstens 8 s und zusammen höchstens 20 s. Bis v4.14 öffnete ein
+# einziger Aufruf alle Gruppen mit 30 s Zeitlimit: Im Praxistest vom 04.12.2026 (Core i5-6600K, Z170, PawnIO) lief er
+# zweimal ab, der Lauf stand jedes Mal so lange still und hatte danach keinen einzigen Wert der Bibliothek. Arbeitsspeicher
+# (SPD über SMBus) und Datenträger (SMART) kommen zuletzt, weil sie am ehesten warten. Jede Stufe steht mit ihrer Dauer
+# im Prüfprotokoll; eine Gruppe, die nicht antwortet, bleibt für diesen Lauf aus und wird als Hinweis genannt.
+$script:SensorStufen = @(
+    @{ Gruppe = 'Gpu'; Text = 'Grafik' }, @{ Gruppe = 'Motherboard'; Text = 'Mainboard' }, @{ Gruppe = 'Battery'; Text = 'Akku' },
+    @{ Gruppe = 'Memory'; Text = 'Arbeitsspeicher' }, @{ Gruppe = 'Storage'; Text = 'Datenträger' })
+$script:SensorOeffnenMs = @{ Prozessor = 20000; Stufe = 8000; Gesamt = 20000 }
+# Fortschritt: im Lauf als Unterzeile, in der Live-Ansicht der Seite Sensoren als Statuszeile
+function Show-SensorOpenStep([string]$Text) {
+    if ($SensorLive) { Send-GuiEvent 'SENSINFO' ('Sensoren: ' + $Text); return }
+    try { Show-Sub 'Sensoren' $Text -1 } catch { }
+}
+function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
+    $s = $Session
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    Show-SensorOpenStep 'Prozessor wird geöffnet'
+    if (-not [DiagSensors]::OpenTimed($Dll, $true, $false, $false, $false, $false, $false, $false, [int]$script:SensorOeffnenMs.Prozessor)) {
+        $s.LhmGrund = 'Startfehler'; $s.LhmFehler = [DiagSensors]::LastError
+        $s.Hinweise.Add(('LibreHardwareMonitor ließ sich nicht starten: {0}' -f [DiagSensors]::LastError))
+        try { Write-Checkpoint 'INFO' ('Sensoren: LibreHardwareMonitor Prozessor nach {0:N1} s ohne Erfolg ({1}), {2}' -f $sw.Elapsed.TotalSeconds, [DiagSensors]::LastError, $s.Treiber) } catch { }
+        return
+    }
+    $s.Lhm = $true; $s.LhmLief = $true; $s.LhmVersion = [DiagSensors]::LibVersion
+    $log = New-Object System.Collections.Generic.List[string]
+    $log.Add(('Prozessor {0:N1} s' -f $sw.Elapsed.TotalSeconds))
+    $budget = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($st in $script:SensorStufen) {
+        if ($OhneDatentraeger -and $st.Gruppe -eq 'Storage') { continue }
+        $rest = [int]$script:SensorOeffnenMs.Gesamt - [int]$budget.ElapsedMilliseconds
+        if ($rest -lt 1000) {
+            $log.Add(('{0} nicht geöffnet (Zeitrahmen verbraucht)' -f $st.Text))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} nicht geöffnet, weil andere Gruppen den Zeitrahmen fürs Öffnen verbraucht haben' -f $st.Text))
+            continue
+        }
+        if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
+            # hing schon beim vorigen Öffnen in diesem Prozess (Live-Ansicht): nicht noch einmal aufrufen
+            $log.Add(('{0} bleibt aus (antwortete vorher nicht)' -f $st.Text))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in diesem Lauf schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
+            continue
+        }
+        Show-SensorOpenStep ('{0} wird geöffnet' -f $st.Text)
+        $t0 = $budget.ElapsedMilliseconds
+        $ok = [DiagSensors]::EnableTimed([string]$st.Gruppe, [int][math]::Min([int]$script:SensorOeffnenMs.Stufe, $rest))
+        $dauer = ($budget.ElapsedMilliseconds - $t0) / 1000.0
+        if ($ok) { $log.Add(('{0} {1:N1} s' -f $st.Text, $dauer)); continue }
+        $err = [string][DiagSensors]::LastError
+        if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
+            $log.Add(('{0} antwortet nicht ({1:N0} s, abgeschaltet)' -f $st.Text, $dauer))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer))
+        } else {
+            $log.Add(('{0} Fehler ({1})' -f $st.Text, $err))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} ließ sich nicht öffnen ({1})' -f $st.Text, $err))
+        }
+    }
+    $s.LhmStufen = ($log -join ', ')
+    try { Write-Checkpoint 'INFO' ('Sensoren: LibreHardwareMonitor {0} geöffnet in {1:N1} s ({2}), {3}' -f [DiagSensors]::LibVersion, $sw.Elapsed.TotalSeconds, $s.LhmStufen, $s.Treiber) } catch { }
 }
 
 function Get-SensorGlobalState($Session = $null) {
@@ -722,9 +781,47 @@ function Get-StorageTempReadings([int]$TimeoutSec = 15) {
         }
     } catch { $raw = @() }
     finally { if ($ps) { try { $ps.Dispose() } catch { } } }
+    return (ConvertFrom-StorageTempRaw $raw)
+}
+
+function ConvertFrom-StorageTempRaw($Raw) {
     $res = @()
-    foreach ($d in $raw) { if ($d -and $d.Temp -gt 0) { $res += New-SensorReading ('win/disk/{0}/temp' -f $d.Id) 'Windows' 'Datenträger' ([string]$d.Name) 'Temperatur' 'Temperatur' '°C' $d.Temp 'Storage' } }
+    foreach ($d in @($Raw)) { if ($d -and $d.Temp -gt 0) { $res += New-SensorReading ('win/disk/{0}/temp' -f $d.Id) 'Windows' 'Datenträger' ([string]$d.Name) 'Temperatur' 'Temperatur' '°C' $d.Temp 'Storage' } }
     return $res
+}
+
+# Zuverlässigkeitszähler im Hintergrund (ab v4.15): Benchmark und Lasttest warten nicht mehr auf sie. Bis v4.14 wartete
+# schon der erste Messpunkt vor dem CPU-Benchmark bis zu 15 s (Praxistest vom 04.12.2026: die Abfrage antwortete nie).
+# Jetzt startet ein Aufruf die Abfrage und kehrt sofort zurück; ein späterer Aufruf holt das Ergebnis ab. Nur die
+# Momentaufnahme (-Warten) wartet, insgesamt höchstens $TimeoutSec. Läuft eine Abfrage länger, bleibt sie für den Lauf aus.
+$script:StorageQuery = $null
+function Update-StorageTempCache($Session, [switch]$Warten, [int]$TimeoutSec = 15) {
+    $s = $Session
+    if (-not $s -or $s.StorageTimeout) { return }
+    $q = $script:StorageQuery
+    if (-not $q) {
+        if (-not $Warten -and ((Get-Date) - $s.StorageZeit).TotalSeconds -lt 30) { return }   # höchstens alle 30 s
+        try {
+            $ps = [powershell]::Create()
+            [void]$ps.AddScript(${function:Get-StorageTempRaw}.ToString())
+            $q = [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Uhr = [Diagnostics.Stopwatch]::StartNew() }
+            $script:StorageQuery = $q
+        } catch { $s.StorageZeit = Get-Date; return }
+    }
+    $wait = $(if ($Warten) { [int][math]::Max(0, $TimeoutSec * 1000 - $q.Uhr.ElapsedMilliseconds) } else { 0 })
+    if ($q.Handle.AsyncWaitHandle.WaitOne($wait)) {
+        $raw = @(); try { $raw = @($q.Ps.EndInvoke($q.Handle)) } catch { }
+        try { $q.Ps.Dispose() } catch { }
+        $script:StorageQuery = $null
+        $s.StorageCache = @(ConvertFrom-StorageTempRaw $raw); $s.StorageZeit = Get-Date
+        return
+    }
+    if ($q.Uhr.Elapsed.TotalSeconds -lt $TimeoutSec) { return }
+    try { [void]$q.Ps.BeginStop($null, $null) } catch { }
+    $script:StorageQuery = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
+    $s.StorageTimeout = $true
+    $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec))
+    try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
 }
 
 function Get-BatteryReadings {
@@ -792,9 +889,9 @@ function Get-SensorReadings([switch]$MitDatentraeger, $CpuSample = $null) {
     if (-not (& $has 'Akku' 'Spannung')) { foreach ($r in (Get-BatteryReadings)) { $all.Add($r) } }
     $diskReal = @($all | Where-Object { $_.Gruppe -eq 'Datenträger' -and $_.Art -eq 'Temperatur' -and $_.Name -notmatch $script:SensorLimitPattern -and -not [double]::IsNaN($_.Wert) }).Count
     if (-not $diskReal) {
-        # Zuverlässigkeitszähler sind langsam: höchstens alle 30 Sekunden neu lesen
-        if ($s -and ($MitDatentraeger -or ((Get-Date) - $s.StorageZeit).TotalSeconds -ge 30)) { $s.StorageCache = @(Get-StorageTempReadings); $s.StorageZeit = Get-Date }
-        if ($s) { foreach ($r in $s.StorageCache) { $all.Add(($r | Select-Object *)) } } elseif ($MitDatentraeger) { foreach ($r in (Get-StorageTempReadings)) { $all.Add($r) } }
+        # Zuverlässigkeitszähler sind langsam: höchstens alle 30 Sekunden neu lesen, im Hintergrund (ab v4.15)
+        if ($s) { Update-StorageTempCache $s -Warten:$MitDatentraeger; foreach ($r in @($s.StorageCache)) { $all.Add(($r | Select-Object *)) } }
+        elseif ($MitDatentraeger) { foreach ($r in (Get-StorageTempReadings)) { $all.Add($r) } }
     }
     Set-SensorClassification $all $(if ($s) { $s.GpuLimits } else { $null })
     return , [object[]](Sort-SensorReadings $all)
@@ -1132,7 +1229,7 @@ function Start-BenchSensors {
     $b = [pscustomobject]@{ On = $false; T0 = (Get-Date); Samples = (New-Object System.Collections.ArrayList); Teil = ''; Teile = (New-Object System.Collections.ArrayList)
         Zuletzt = [datetime]::MinValue; IntervallMs = 2000; Idle = $null; TjMax = $null; Bad = @{}; StorageMs = $null; Fehler = '' }
     $script:BenchSens = $b
-    Show-Sub 'Benchmark' 'Sensoren werden geöffnet (höchstens 30 Sekunden)' -1
+    Show-Sub 'Benchmark' 'Sensoren werden geöffnet' -1
     try { [void](Open-SensorSession -Treiber:$SensorTreiber) } catch { $b.Fehler = $_.Exception.Message }
     try { [DiagSensors]::ResetStats() } catch { }
     $s = $null; try { $s = Get-CpuSample } catch { }
@@ -1306,6 +1403,18 @@ function Test-OnBattery {
     return $false
 }
 
+# Verursacher der Hintergrundlast als Text: die drei größten Prozesse ab 1 %, dazu der Rest, wenn er mindestens 3 % ausmacht
+function Format-HintergrundlastText([double]$Gesamt, $Prozesse) {
+    $top = @(@($Prozesse) | Where-Object { $_ -and $_.Anteil -ge 1 } | Sort-Object Anteil -Descending | Select-Object -First 3)
+    $teile = @($top | ForEach-Object { '{0} ({1:N0} % CPU)' -f $_.Name, $_.Anteil })
+    $summe = [double](@($top | ForEach-Object { [double]$_.Anteil }) | Measure-Object -Sum).Sum
+    $rest = $Gesamt - $summe
+    if (-not $teile.Count) { return 'kein einzelner Prozess über 1 %, die Last verteilt sich auf Systemdienste, Treiber und viele kleine Prozesse' }
+    $txt = $teile -join ', '
+    if ($rest -ge 3) { $txt += ('; die übrigen {0:N0} % verteilen sich auf Systemdienste, Treiber und weitere Prozesse' -f $rest) }
+    return $txt
+}
+
 # Hintergrundlast vor Messungen (Benchmark, Lasttest) erkennen
 function Test-HintergrundlastVorMessung([string]$Phase = 'Benchmark') {
     Show-Sub $Phase 'Hintergrundlast vor der Messung wird geprüft' -1
@@ -1328,19 +1437,22 @@ function Test-HintergrundlastVorMessung([string]$Phase = 'Benchmark') {
             $currLoad = if ($s -and $null -ne $s.Last) { [double]$s.Last } else { 0.0 }
             if ($currLoad -le 15.0) { break }
         }
+        # Gesamtlast und Verursacher im selben Fenster von 2 s (ab v4.15). Bis v4.14 stammte die Gesamtlast aus einem
+        # anderen Messpunkt als die Prozesse, und der eigene Prozess fehlte: Im Praxistest vom 04.12.2026 standen 23 % CPU
+        # neben Prozessen, die zusammen 7 % ergaben. Der eigene Prozess zählt mit (Sensorabfragen laufen dort), der Rest
+        # (Systemdienste, Treiber, Interrupts, viele kleine Prozesse) wird ausdrücklich genannt.
+        $t0 = @{}
+        foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue)) { try { $t0[$pr.Id] = $pr.TotalProcessorTime.TotalMilliseconds } catch { } }
+        try { [void](Get-CpuSample) } catch { }
+        $swP = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 2000; $span = [math]::Max(1.0, $swP.Elapsed.TotalMilliseconds) * [Environment]::ProcessorCount
         $s = $null; try { $s = Get-CpuSample } catch { }
         $finalLoad = if ($s -and $null -ne $s.Last) { [double]$s.Last } else { $avgLoad }
         if ($finalLoad -gt 15.0) {
-            # Verursacher aus der CPU-Zeit der letzten 2 Sekunden, ohne diesen Prozess. Bis v4.01 die seit dem Prozessstart
-            # gesammelte CPU-Zeit: Das nannte Prozesse, die gerade gar nichts taten, und die eigene PowerShell.
-            $t0 = @{}
-            foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue)) { try { $t0[$pr.Id] = $pr.TotalProcessorTime.TotalMilliseconds } catch { } }
-            $swP = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 2000; $span = [math]::Max(1.0, $swP.Elapsed.TotalMilliseconds) * [Environment]::ProcessorCount
-            $topProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.Id -ne 0 -and $t0.ContainsKey($_.Id) } | ForEach-Object {
+            $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne 0 -and $t0.ContainsKey($_.Id) } | ForEach-Object {
                     $ms = $null; try { $ms = $_.TotalProcessorTime.TotalMilliseconds } catch { }
-                    if ($null -ne $ms) { [pscustomobject]@{ Name = $_.ProcessName; Anteil = ($ms - $t0[$_.Id]) / $span * 100 } }
-                } | Where-Object { $_.Anteil -ge 1 } | Sort-Object Anteil -Descending | Select-Object -First 3 | ForEach-Object { '{0} ({1:N0} % CPU)' -f $_.Name, $_.Anteil })
-            $procText = if ($topProcs.Count) { $topProcs -join ', ' } else { 'keine ermittelbar' }
+                    if ($null -ne $ms) { [pscustomobject]@{ Name = $(if ($_.Id -eq $PID) { 'Leos Minibench (Messprozess)' } else { $_.ProcessName }); Anteil = ($ms - $t0[$_.Id]) / $span * 100 } }
+                })
+            $procText = Format-HintergrundlastText $finalLoad $procs
             $script:AblaufHintergrundlast = $true
             Add-Finding INFO $Phase ('Erhöhte Hintergrundlast vor {0} ({1:N0} % CPU): {2}. Die Messwerte können dadurch niedriger ausfallen.' -f $Phase, $finalLoad, $procText)
             Add-Line ('  Hinweis: Erhöhte Hintergrundlast vor {0} ({1:N0} % CPU): {2}' -f $Phase, $finalLoad, $procText)

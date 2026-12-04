@@ -856,3 +856,39 @@ Describe 'Hybrid-CPU für die erwartete Mehrkern-Skalierung (ab v4.11)' {
         $a | Should -Not -Match "Core\\\(TM\\\) i\[3579\]-1\[2-4\]\\d\{3\}"
     }
 }
+
+# ab v4.15 (Praxistest vom 04.12.2026, Core i5-6600K): Der Einzelkerntest meldete 1.645 MHz (47 % vom Basistakt), obwohl
+# die Sensoren im Mittel 3.729 MHz zeigten. Der höchste Einzelkern-Zähler lag niedrig, weil der Lastthread zwischen den
+# Kernen wanderte; der Gesamtzähler (Leistung) zeigte den echten Takt. Jetzt zählt der höhere der beiden Werte.
+# Dazu der PCIe-Link: erst während des Rendertests gemessen, von zwei Messungen die bessere.
+Describe 'Einzelkerntakt und PCIe-Link unter Last (ab v4.15)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Get-Median', 'Get-CpuEinzelkernLeistung', 'Select-PcieLinkBest'
+    }
+    It 'Einzelkern: der höhere Wert aus höchstem Kern und Gesamtzähler zählt' {
+        $s = @(1..5 | ForEach-Object { [pscustomobject]@{ MaxLeistung = 47; Leistung = 120 } })
+        MinibenchTest\Get-CpuEinzelkernLeistung $s | Should -Be 120
+        $s = @([pscustomobject]@{ MaxLeistung = 130; Leistung = 40 }, [pscustomobject]@{ MaxLeistung = 128; Leistung = 41 }, [pscustomobject]@{ MaxLeistung = 126; Leistung = 39 })
+        MinibenchTest\Get-CpuEinzelkernLeistung $s | Should -Be 128
+    }
+    It 'Einzelkern: ohne verwertbare Werte kein Ergebnis statt 0 %' {
+        MinibenchTest\Get-CpuEinzelkernLeistung @() | Should -BeNullOrEmpty
+        MinibenchTest\Get-CpuEinzelkernLeistung @($null, [pscustomobject]@{ MaxLeistung = 0; Leistung = 0 }) | Should -BeNullOrEmpty
+    }
+    It 'PCIe: von zwei Messungen zählt die höhere Generation, bei gleicher Generation die größere Breite' {
+        $a = [pscustomobject]@{ GenNow = 1; WidthNow = 16; GenMax = 3 }
+        $b = [pscustomobject]@{ GenNow = 3; WidthNow = 16; GenMax = 3 }
+        (MinibenchTest\Select-PcieLinkBest $a $b).GenNow | Should -Be 3
+        (MinibenchTest\Select-PcieLinkBest $b $a).GenNow | Should -Be 3
+        (MinibenchTest\Select-PcieLinkBest $null $a).GenNow | Should -Be 1
+        (MinibenchTest\Select-PcieLinkBest $a $null).GenNow | Should -Be 1
+        $c = [pscustomobject]@{ GenNow = 3; WidthNow = 8 }
+        (MinibenchTest\Select-PcieLinkBest $c $b).WidthNow | Should -Be 16
+        MinibenchTest\Select-PcieLinkBest $null $null | Should -BeNullOrEmpty
+    }
+    It 'Benchmark nutzt die Einzelkernregel, der Rendertest liest den Link während der Last' {
+        (Get-PartText 'Module\Benchmark\Ablauf.ps1') | Should -Match '\$stPerf = Get-CpuEinzelkernLeistung \$sST'
+        $g = Get-PartText 'Kern\Grafiktest.ps1'
+        $g | Should -Match 'Select-PcieLinkBest'
+    }
+}

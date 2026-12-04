@@ -1,0 +1,158 @@
+﻿LEOS MINIBENCH 4.15: ÄNDERUNGEN
+===============================
+
+Auftrag vom 04.12.2026 nach mehreren Läufen mit 4.14 auf DESKTOP-5F7D9V7 (Core i5-6600K, ASRock Z170 Gaming K4,
+16 GB DDR4-3200, GeForce GTX 1060 6GB, frisch installiertes Windows 11): "Die Sensoren funktionieren gar nicht, der
+Benchmark braucht sehr lange zum Starten, scheinbar gibt es noch Probleme mit PawnIO." Ausgewertet wurden alle
+Protokolle der Läufe 13:09 bis 13:33 (Prüfprotokolle, Diagnoseberichte, Änderungsprotokoll, Laufzeit\Start.log,
+Geraete.json). Dazu Deck-Karte 239 (Datenbankansicht im kleinen Fenster, Systemdaten doppelt). Ereigniskanal,
+Datenbankformat, Format des Änderungsprotokolls, Vorlagen und Messverfahren sind unverändert; Benchmarkwerte
+bleiben vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. SENSOREN: LIBREHARDWAREMONITOR STUFENWEISE ÖFFNEN
+  Befund                      Lauf 13:10 (Benchmark): PawnIO wurde um 13:10:31 installiert, das Öffnen von
+                              LibreHardwareMonitor begann 13:10:29 und endete nach 30 s mit "antwortet nicht". Danach
+                              galt die Bibliothek für den ganzen Lauf als ausgefallen: keine CPU-Temperatur, kein Takt,
+                              keine Leistung, keine Lüfter. Lauf 13:26 (Diagnose, PawnIO war behalten) hing in
+                              "Sensoren (Momentaufnahme)" bis zum Abbruch. PawnIO selbst installierte sich jedes Mal
+                              fehlerfrei und blieb wie gewählt installiert; es hing das Öffnen der Bibliothek mit
+                              Treiber, und zwar in einem Aufruf für alle Gruppen.
+  Ursache                     DiagSensors.OpenTimed öffnete Prozessor, Grafik, Mainboard, Arbeitsspeicher, Datenträger
+                              und Akku in einem einzigen Aufruf von Computer.Open. Hängt eine Gruppe (auf diesem Board
+                              am ehesten der SMBus des Arbeitsspeichers oder die SMART-Abfrage), fehlte alles.
+  Neu                         Open-SensorLibrary (Kern\Sensoren.ps1) öffnet nur den Prozessor (höchstens 20 s) und
+                              schaltet danach Grafik, Mainboard, Akku, Arbeitsspeicher und Datenträger einzeln zu, je
+                              höchstens 8 s und zusammen höchstens 20 s ($script:SensorOeffnenMs). Die Bibliothek legt
+                              eine Gruppe beim Setzen von IsXxxEnabled an (geprüft am Zwischencode von
+                              LibreHardwareMonitor 0.9.6: der Setter baut die Gruppe außerhalb der Sperre und fügt sie
+                              dann hinzu). DiagSensors.EnableTimed setzt die Eigenschaft in einem eigenen Thread mit
+                              Zeitlimit. Antwortet eine Gruppe nicht, steht sie in LateGroups, Read überspringt ihre
+                              Geräte (auch wenn sie später doch fertig wird), und Close ruft die Bibliothek nicht mehr
+                              auf. Die übrigen Gruppen laufen weiter. Jede Stufe steht mit Dauer im Prüfprotokoll
+                              ("Sensoren: LibreHardwareMonitor 0.9.6 geöffnet in … s (Prozessor 1,2 s, Grafik 0,3 s,
+                              …)"), eine ausgefallene Gruppe zusätzlich als Hinweis im Bericht. Hing eine Gruppe beim
+                              vorigen Öffnen im selben Prozess (Live-Ansicht), wird sie nicht noch einmal aufgerufen.
+  Anzeige                     Unterzeile "Sensoren: Prozessor wird geöffnet", "Grafik wird geöffnet" usw. statt
+                              "höchstens 30 Sekunden"; in der Live-Ansicht als Statuszeile.
+
+
+2. KEIN STILLSTAND VOR DEM BENCHMARK UND IN DER MOMENTAUFNAHME
+  Befund                      Im Lauf 13:10 lagen nach dem Öffnen der Sensoren noch rund 40 s bis zum CPU-Benchmark
+                              (13:11:56), die Zuverlässigkeitszähler meldeten um 13:11:18 eine Zeitüberschreitung. Im
+                              Lauf 13:26 stand die Momentaufnahme ab 13:28:16 still.
+  Ursache                     Get-ThermalZoneData fragte nach der ersten Abfrage jede weitere ohne Zeitlimit über die
+                              WMI-Leistungsklasse ab, im Benchmark bei jedem CPU-Messpunkt (alle 300 ms). Auf einem
+                              frisch installierten Windows kann WMI dabei lange hängen (Fallstrick 21). Zusätzlich
+                              wartete schon der erste Messpunkt bis zu 15 s auf Get-StorageReliabilityCounter.
+  Neu                         ACPI-Thermalzonen über PDH (DiagPdh.ThermalZones, "\Thermal Zone Information(*)\High
+                              Precision Temperature" und "Temperature"), ohne WMI. Nur wenn PDH den Zählersatz nicht
+                              kennt, bleibt WMI, dann jede Abfrage im eigenen Runspace mit 5 s Zeitlimit und höchstens
+                              alle 10 s (Invoke-ThermalZoneWmi). Die Zuverlässigkeitszähler laufen im Hintergrund
+                              (Update-StorageTempCache): Benchmark und Lasttest warten nie, ein späterer Messpunkt holt
+                              das Ergebnis ab; nur die Momentaufnahme wartet, höchstens 15 s. Eine Abfrage ohne Antwort
+                              schaltet die Zähler für den Lauf ab, wie bisher.
+
+
+3. BENCHMARK: EINZELKERNTAKT UND PCIE-ANBINDUNG
+  Befund                      "Takt Einzelkern 1.645 MHz, 47 % vom Basistakt 3.501 MHz" mit Warnung "läuft nur mit
+                              47 % des Basistakts", während die Sensoren im selben Abschnitt im Mittel 3.729 MHz
+                              zeigten. Die Grafikkarte stand mit "PCIe 1.0 x16 (gemessen unter Last), möglich PCIe 3.0
+                              x16" im Bericht.
+  Ursache                     Der Wert nahm nur den höchsten Einzelkern-Zähler. Auf dem 6600K wandert der Lastthread
+                              zwischen den vier Kernen, jeder Kern meldet nur den Anteil seiner Rechenzeit; der
+                              Gesamtzähler zeigte zur selben Zeit 103 bis 120 %. Die PCIe-Anbindung wurde fest 2,5 s
+                              nach dem Start des Rendertests gelesen, als Gerät und Shader noch vorbereitet wurden.
+  Neu                         Get-CpuEinzelkernLeistung: je Messpunkt der höhere Wert aus höchstem Kern und
+                              Gesamtzähler, davon der Median. Die Anbindung wird 1 s nachdem der Test rendert
+                              (Aufwärmen oder Messung) und ein zweites Mal 3 s in der Messung gelesen, der höhere Wert
+                              gilt (Select-PcieLinkBest). Bleibt die Generation auch unter Last niedriger, nennt der
+                              Hinweis BIOS, Steckplatz und Treiber statt des Stromsparens im Leerlauf.
+
+
+4. OPTIMIERUNG
+  Netzwerkadapter             "Netzwerkadapter nicht zum Energiesparen abschalten" scheiterte an jedem Adapter: "Es
+                              wurde kein Parameter gefunden, der dem Parameternamen AllowComputerToTurnOffDevice
+                              entspricht". Set-NetAdapterPowerManagement kennt diesen Parameter nicht. Jetzt wird der
+                              Wert am Objekt aus Get-NetAdapterPowerManagement gesetzt und das Objekt zurückgeschrieben
+                              (Set-OptAdapterPower); der Gegenbefehl im Änderungsprotokoll folgt demselben Weg, auch
+                              für Adapternamen mit Hochkomma (Get-OptAdapterPowerCommand).
+  Reservierter Speicher       Set-WindowsReservedStorageState meldete 0x800F0975, weil Windows gerade Updates
+                              installierte; das stand als Fehler und WARNUNG im Bericht. Jetzt ist der Eintrag
+                              "übersprungen" mit dem Hinweis, nach dem nächsten Neustart erneut auszuführen. Andere
+                              Fehler bleiben Fehler, mit der Meldung von Windows.
+
+
+5. HINTERGRUNDLAST VOR DER MESSUNG
+  Befund                      "Erhöhte Hintergrundlast vor Benchmark (23 % CPU)", die genannten Prozesse ergaben
+                              zusammen 7 %.
+  Ursache                     Die Gesamtlast stammte aus einem anderen Messpunkt als die Prozesse, und der eigene
+                              Prozess fehlte, obwohl dort gerade die Sensorabfragen liefen.
+  Neu                         Gesamtlast und Prozesse kommen aus demselben Fenster von 2 s. Der eigene Prozess heißt
+                              "Leos Minibench (Messprozess)", der Rest steht ausdrücklich da ("die übrigen 15 %
+                              verteilen sich auf Systemdienste, Treiber und weitere Prozesse"), Format-HintergrundlastText.
+
+
+6. DATENBANK (DECK-KARTE 239)
+  Befund                      Gerätenamen wie "TORRENT (Ryzen 5 7600X, 32 GB DDR5-6000, Radeon RX 6800)" mit derselben
+                              Hardware in der Zeile darunter und im Detailbereich; "DESKTOP-5F7D9V7 ()" ohne
+                              Hardwarezeile, weil der neueste Lauf nur eine Optimierung war; der Datenordner stand
+                              oben rechts ("Ablage: …") und im Fuß. Bei 1000 x 640 Punkten zeigte die Liste
+                              anderthalb Zeilen, der Name schrumpfte auf "DES…", der Detailbereich war kaum lesbar.
+  Neu                         DbEntry.KurzName zeigt bei Namen, die ein Lauf selbst eingesetzt hat (leere Klammer oder
+                              Speichergröße in der Klammer), nur den PC-Namen. Eigene Namen bleiben, auch mit
+                              Klammern, und gehen in der Gerätezeile vor ("Alex PC" statt des neueren automatischen
+                              Namens). Die Hardwarezeile und der Detailbereich nehmen den neuesten Lauf mit
+                              Hardwareangaben. Der Datenordner steht nur noch im Fuß. Wird die Liste schmal, entfallen
+                              RAM lesen, dann CPU multi, dann Grafik, solange der Name sonst unter 220 Punkte fiele.
+                              Steht der Detailbereich unter der Liste und bliebe weniger als 420 Punkte Höhe, entfällt
+                              er (ListenSeite.SeitenteilMinHoehe); seine Aktionen gibt es im Kontextmenü.
+  Speichern                   Ein Lauf ohne Hardwareangaben speichert nur den PC-Namen statt "PC ()". Vorhandene
+                              Einträge bleiben unverändert, die Kürzung geschieht nur in der Anzeige.
+
+
+7. KLEINERES
+  KI-Datei                    nannte die "Seite Reparatur"; die Seite heißt Wartung. Jetzt "Seite Wartung" und die
+                              Aufgaben aus dem Modulvertrag Wartung.
+  Startprotokoll              Ein Start brauchte 41 s zwischen "PowerShell bereit" und "Datenordner gefunden" (13:32,
+                              direkt nach dem abgebrochenen Lauf), ein anderer 8,6 s. Dazwischen greift nur der
+                              Schreibtest auf den Stick zu. Er steht jetzt als eigene Phase mit Dauer im Startprotokoll
+                              ("Schreibtest im Datenordner (… s)"), damit der nächste langsame Start die Ursache zeigt.
+
+
+GEFUNDEN UND BEHOBEN
+  Open-SensorLibrary rief eine Gruppe, die beim vorigen Öffnen im selben Prozess nicht geantwortet hatte, erneut auf
+  und nannte im Hinweis eine Dauer von 0 s; jetzt bleibt sie mit eigenem Hinweis aus.
+  Der Gegenbefehl für Netzwerkadapter setzte den Adapternamen ungeschützt in Hochkommas.
+  Die Gerätezeile der Datenbank nahm zunächst den automatischen Namen des neuesten Laufs vor einem eigenen Namen eines
+  älteren Laufs ("DESKTOP-F9HRMRR" statt "Alex PC").
+  Das Ausblenden des Detailbereichs fragte zuerst Visible ab (Fallstrick 9); jetzt mit eigenem Zustand SeitenteilAus.
+  Die nachgebaute Bibliothek der Sensortests legte alle Gruppen in Open an; sie kennt jetzt Gruppen, die erst nach dem
+  Öffnen zugeschaltet werden, mit einstellbarer Verzögerung je Gruppe. tests\Sensoren.Tests.ps1 lag mit LF in der
+  Arbeitskopie und steht jetzt wie alle Dateien mit CRLF da.
+
+
+GRENZEN
+  Welche Gruppe auf dem 6600K hängt, zeigen die Protokolle von 4.14 nicht (ein Aufruf für alle Gruppen). Das
+  Prüfprotokoll des nächsten Laufs nennt sie. Hängt schon der Prozessor, fehlen die Werte der Bibliothek weiterhin,
+  dann nach 20 statt 30 s.
+  Eine Gruppe, die nicht antwortet, bleibt als Thread im Hintergrund, bis der Arbeitsprozess endet. Sie belegt dort
+  womöglich einen Kern; die Hintergrundlast nennt den eigenen Prozess deshalb jetzt mit.
+  PDH-Thermalzonen sind auf ULB-PC10039 nicht belegt: Dort gibt es weder über PDH noch über WMI eine Zone. Der Weg ist
+  derselbe Zählersatz wie die WMI-Klasse, ein PC mit Zonen steht aus.
+  Der Einzelkernwert kann auf Prozessoren, deren Gesamtzähler bei einem Thread über 100 % meldet, etwas höher
+  ausfallen als der echte Takt des einen Kerns; er dient der Warnung vor gedrosselten Kernen, nicht als Messwert.
+  Die Ursache des langsamen Starts (41 s) ist nicht belegt; 4.15 misst sie nur.
+  Die Datenbankansicht ist mit den Daten des Sticks bei 1000 x 640 und 1500 x 900 Punkten als Bild geprüft, nicht bei
+  125 und 150 % Skalierung. Der Screenshot der Deck-Karte ließ sich über die Schnittstelle nicht laden.
+
+
+UMSTIEG
+  Nichts zu tun. Gespeicherte Datenbankeinträge bleiben unverändert.
+
+
+QUELLEN
+  Berichte DESKTOP-5F7D9V7_20261204_1309, _1310, _1320 und _1326 (Prüfprotokoll, Diagnosebericht, Konsole.log),
+  Änderungsprotokoll und Geraete.json des Sticks, Laufzeit\Start.log; Deck-Karte 239; Zwischencode von
+  LibreHardwareMonitorLib 0.9.6 (Computer.set_IsMemoryEnabled und verwandte Setter); Microsoft-Dokumentation zu
+  Set-NetAdapterPowerManagement, MSFT_NetAdapterPowerManagementSettingData und Set-WindowsReservedStorageState.

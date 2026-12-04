@@ -191,6 +191,10 @@ public partial class DiagGui
         public readonly Button BandKnopf;
         public Control Inhalt, Seitenteil, Fuss;
         public int SeitenteilBreite = 300, SeitenteilHoehe = 250;
+        // ab v4.15: Steht das Seitenteil unter der Liste und bliebe weniger Höhe als SeitenteilMinHoehe, entfällt es, damit die
+        // Liste nicht auf eine Zeile schrumpft (0 = immer zeigen). SeitenteilAus meldet das der Seite.
+        public int SeitenteilMinHoehe;
+        public bool SeitenteilAus;
         bool bandSichtbar;
 
         public ListenSeite(string titel, string einleitung, string knopf)
@@ -270,7 +274,10 @@ public partial class DiagGui
                     Fuss.SetBounds(0, h - fh, w, fh); unten = h - fh - UI.S(6);
                 }
                 int rest = Math.Max(UI.S(120), unten - y);
-                if (Seitenteil == null) { if (Inhalt != null) Inhalt.SetBounds(0, y, w, rest); }
+                // Visible nicht abfragen (falsch, solange die Seite im Hintergrund steht), sondern den eigenen Zustand setzen
+                bool aus = Seitenteil != null && SeitenteilMinHoehe > 0 && ToolSpalten(w) < 2 && rest < UI.S(SeitenteilMinHoehe);
+                if (Seitenteil != null && aus != SeitenteilAus) { SeitenteilAus = aus; Seitenteil.Visible = !aus; }
+                if (Seitenteil == null || aus) { if (Inhalt != null) Inhalt.SetBounds(0, y, w, rest); }
                 else if (ToolSpalten(w) >= 2)
                 {
                     int sw = UI.S(SeitenteilBreite), gap = UI.S(UI.Abstand4);

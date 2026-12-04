@@ -263,6 +263,43 @@ Describe 'Einträge ausführen und zurücknehmen' {
         $r.Neustart | Should -BeTrue
         @(Get-ModuleVar 'OptRestart') | Should -Contain 'Funktion'
     }
+    It 'Netzwerkadapter: Energiesparen über das Objekt aus Get-NetAdapterPowerManagement (Praxistest vom 04.12.2026)' {
+        # Platzhalter, damit Mock auch ohne das Windows-Modul NetAdapter (Linux-Sandbox) einen Befehl findet
+        & (Get-Module MinibenchTest) {
+            function script:Get-NetAdapterPowerManagement { param([string]$Name, $ErrorAction) }
+            function script:Set-NetAdapterPowerManagement { param([Parameter(ValueFromPipeline = $true)]$InputObject, [switch]$NoRestart, $ErrorAction) process { } }
+        }
+        $script:gesetzt = @()
+        Mock -ModuleName MinibenchTest Get-OptAdapterPower { @([pscustomobject]@{ Name = "LAN 'Onboard'"; Zustand = 'Enabled' }) }
+        Mock -ModuleName MinibenchTest Get-NetAdapterPowerManagement { [pscustomobject]@{ Name = $Name; AllowComputerToTurnOffDevice = 'Enabled' } }
+        Mock -ModuleName MinibenchTest Set-NetAdapterPowerManagement { $script:gesetzt += $InputObject }
+        $e = [pscustomobject]@{ Id = 'NetzwerkEnergie'; Titel = 'Netzwerkadapter'; Kat = 'Leistung'; Risiko = 'Aendern'; Neustart = 'nie'; Bedingung = ''; Aktionen = @(@{ Art = 'Sonder'; Name = 'NetzwerkEnergie' }) }
+        $r = MinibenchTest\Invoke-OptEntry $e $optEnv
+        $r.Ergebnis | Should -Be 'angewendet' -Because $r.Details
+        @($script:gesetzt).Count | Should -Be 1
+        @($script:gesetzt)[0].AllowComputerToTurnOffDevice | Should -Be 'Disabled'
+        Should -Invoke -ModuleName MinibenchTest Set-NetAdapterPowerManagement -Times 1 -Exactly
+        $j = Get-Content -LiteralPath (Get-ModuleVar 'ChangeFile') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $g = [string]$j.Eintraege[0].Gegenbefehl
+        $g | Should -Not -Match 'Set-NetAdapterPowerManagement -Name'
+        $g | Should -Match "-Name 'LAN ''Onboard'''"
+        { [scriptblock]::Create($g) } | Should -Not -Throw
+        (Get-PartText 'Module\Optimierung\Funktionen.ps1') | Should -Not -Match 'Set-NetAdapterPowerManagement -Name \S+ -AllowComputerToTurnOffDevice'
+    }
+    It 'Reservierter Speicher während laufender Updates (0x800F0975): übersprungen statt Fehler (Praxistest vom 04.12.2026)' {
+        Mock -ModuleName MinibenchTest Get-OptReservedStorage { 'Enabled' }
+        Mock -ModuleName MinibenchTest Set-OptReservedStorage { throw 'Set-WindowsReservedStorageState : Fehler: 0x800f0975' }
+        $e = [pscustomobject]@{ Id = 'Speicherreserve'; Titel = 'Reservierter Speicher'; Kat = 'Update'; Risiko = 'Aendern'; Neustart = 'moeglich'; Bedingung = ''; Aktionen = @(@{ Art = 'Sonder'; Name = 'Speicherreserve' }) }
+        $r = MinibenchTest\Invoke-OptEntry $e $optEnv
+        $r.Ergebnis | Should -Be 'übersprungen'
+        $r.Details | Should -Match 'Nach dem nächsten Neustart erneut ausführen'
+        $r.Neustart | Should -BeFalse
+        # andere Fehler bleiben Fehler
+        Mock -ModuleName MinibenchTest Set-OptReservedStorage { throw 'Zugriff verweigert' }
+        $r = MinibenchTest\Invoke-OptEntry $e $optEnv
+        $r.Ergebnis | Should -Be 'Fehler'
+        $r.Details | Should -Be 'Zugriff verweigert'
+    }
     It 'Rückgängig kennt neue Arten und lässt fremde unberührt' {
         MinibenchTest\Undo-OptChange ([pscustomobject]@{ Art = 'Unbekannt'; Daten = @{} }) | Should -BeNullOrEmpty
         Mock -ModuleName MinibenchTest Test-OptRegKey { $false }

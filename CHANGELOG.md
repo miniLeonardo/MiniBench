@@ -2,6 +2,21 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.15 (04.12.2026)
+
+Rückmeldungen aus Läufen auf einem PC mit Core i5-6600K (ASRock Z170, GeForce GTX 1060, frisches Windows 11) und Deck-Karte 239.
+
+### Behoben
+* **Sensoren mit PawnIO:** LibreHardwareMonitor öffnet stufenweise (Prozessor, dann jede Gruppe einzeln mit Zeitlimit). Eine Gruppe, die nicht antwortet, bleibt aus; die übrigen Werte laufen weiter. Bisher hing das Öffnen 30 s und lieferte danach gar nichts.
+* **Stillstand vor dem Benchmark:** ACPI-Thermalzonen über PDH statt WMI, Zuverlässigkeitszähler der Datenträger im Hintergrund.
+* **Einzelkerntakt:** keine falsche Warnung mehr, wenn der Lastthread zwischen den Kernen wandert.
+* **PCIe-Anbindung:** wird während des Rendertests gelesen, zweimal, der höhere Wert gilt.
+* **Optimierung:** Energiesparen der Netzwerkadapter lässt sich wieder abschalten und zurücknehmen; reservierter Speicher während laufender Updates gilt als übersprungen.
+
+### Verbessert
+* **Hintergrundlast:** Gesamtlast und Verursacher aus demselben Messfenster, eigener Prozess und Rest werden genannt.
+* **Datenbank:** keine doppelten Hardwareangaben im Namen, Hardwarezeile auch nach einem Lauf ohne Hardwaredaten, Datenordner nur einmal, im kleinen Fenster schmalere Liste ohne Detailbereich.
+* **KI-Datei:** nennt die Seite Wartung. **Startprotokoll:** eigene Phase für den Schreibtest im Datenordner.
 ## v4.14 (24.11.2026)
 
 Sechs Ideen aus der Gesamtprüfung vom 19.11.2026, ausgewählt im Planungsboard.

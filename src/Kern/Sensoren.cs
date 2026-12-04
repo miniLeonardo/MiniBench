@@ -23,6 +23,7 @@ public static class DiagSensors
 {
     static Assembly lhm;
     static object computer;
+    static Type tComputer;
     static string lhmDir = "";
     static PropertyInfo pHwList, pHwName, pHwType, pHwSensors, pHwSub, pSName, pSType, pSValue, pSId, pSParams, pParName, pParValue;
     static MethodInfo mUpdate;
@@ -89,6 +90,7 @@ public static class DiagSensors
             Set(tc, c, "IsMemoryEnabled", memory); Set(tc, c, "IsStorageEnabled", storage); Set(tc, c, "IsBatteryEnabled", battery);
             Set(tc, c, "IsControllerEnabled", controller); Set(tc, c, "IsNetworkEnabled", false); Set(tc, c, "IsPsuEnabled", controller);
             tc.GetMethod("Open", Type.EmptyTypes).Invoke(c, null);
+            tComputer = tc;
             computer = c;
             return true;
         }
@@ -121,6 +123,65 @@ public static class DiagSensors
         {
             Hung = true;
             LastError = "LibreHardwareMonitor antwortet nicht (Öffnen dauerte länger als " + (Math.Max(1000, timeoutMs) / 1000) + " s)";
+            return false;
+        }
+        LastError = err;
+        return ok;
+    }
+
+    // Stufenweises Öffnen (ab v4.15). Praxistest vom 04.12.2026 (Core i5-6600K, ASRock Z170 Gaming K4, frisch installiertes
+    // Windows 11): Das Öffnen aller Gruppen in einem Aufruf dauerte mit PawnIO länger als 30 s, in zwei Läufen hintereinander.
+    // Danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet OpenTimed nur
+    // den Prozessor, die übrigen Gruppen schaltet EnableTimed einzeln zu (die Bibliothek legt eine Gruppe beim Setzen von
+    // IsXxxEnabled an, außerhalb ihrer Sperre). Antwortet eine Gruppe nicht, bleibt nur sie aus: Sie steht in LateGroups,
+    // ihre Geräte liest Read nicht (auch wenn sie später doch noch fertig wird), und Close ruft die Bibliothek nicht mehr
+    // auf, solange ein Zuschalten hängt. Gruppennamen: Gpu, Motherboard, Battery, Memory, Storage, Controller.
+    static readonly object stageGate = new object();
+    static List<string> lateGroups = new List<string>();
+    static List<string> skipTypes = new List<string>();
+    static volatile bool stageHung;
+    public static string[] LateGroups { get { lock (stageGate) return lateGroups.ToArray(); } }
+
+    static string[] GroupTypes(string group)
+    {
+        switch (group)
+        {
+            case "Gpu": return new string[] { "GpuNvidia", "GpuAmd", "GpuIntel" };
+            case "Motherboard": return new string[] { "Motherboard", "SuperIO", "EmbeddedController" };
+            case "Battery": return new string[] { "Battery" };
+            case "Memory": return new string[] { "Memory" };
+            case "Storage": return new string[] { "Storage" };
+            case "Controller": return new string[] { "Cooler", "Psu", "PowerMonitor" };
+            default: return new string[0];
+        }
+    }
+
+    static bool IsSkippedType(string type)
+    {
+        lock (stageGate) return skipTypes.Count > 0 && skipTypes.Contains(type);
+    }
+
+    public static bool EnableTimed(string group, int timeoutMs)
+    {
+        if (Hung || computer == null || tComputer == null) { LastError = "LibreHardwareMonitor ist nicht geöffnet"; return false; }
+        string[] types = GroupTypes(group);
+        if (types.Length == 0) { LastError = "unbekannte Gruppe " + group; return false; }
+        lock (stageGate) { if (lateGroups.Contains(group)) { LastError = group + " hat in diesem Lauf schon einmal nicht geantwortet"; return false; } }
+        object c = computer; Type tc = tComputer;
+        string[] props = group == "Controller" ? new string[] { "IsControllerEnabled", "IsPsuEnabled" } : new string[] { "Is" + group + "Enabled" };
+        bool ok = false; string err = "";
+        System.Threading.Thread t = new System.Threading.Thread(delegate()
+        {
+            try { foreach (string p in props) Set(tc, c, p, true); ok = true; }
+            catch (Exception ex) { Exception x = ex; while (x is TargetInvocationException && x.InnerException != null) x = x.InnerException; err = x.GetType().Name + ": " + x.Message; }
+        });
+        t.IsBackground = true; t.Name = "LHM " + group; t.Priority = System.Threading.ThreadPriority.Highest;
+        t.Start();
+        if (!t.Join(Math.Max(500, timeoutMs)))
+        {
+            lock (stageGate) { lateGroups.Add(group); foreach (string ty in types) if (!skipTypes.Contains(ty)) skipTypes.Add(ty); }
+            stageHung = true;
+            LastError = group + " antwortet nicht (Öffnen dauerte länger als " + (Math.Max(500, timeoutMs) / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s)";
             return false;
         }
         LastError = err;
@@ -208,7 +269,8 @@ public static class DiagSensors
         System.Threading.Thread r = readThread, d = storageThread;
         // Zustand der Abfragen vergessen; ein hängender Thread läuft im Hintergrund aus und endet mit dem Prozess
         readThread = null; storageThread = null; storageDone = false; storageAt = DateTime.MinValue; lastGood = new SensorReading[0]; lastGoodAt = DateTime.MinValue;
-        if (Hung) { computer = null; return; }   // hängende Bibliothek nicht noch einmal aufrufen
+        // hängende Bibliothek nicht noch einmal aufrufen; ab v4.15 auch nicht, solange eine Gruppe beim Zuschalten hängt
+        if (Hung || stageHung) { computer = null; return; }
         // laufende Abfragen kurz abwarten; hängen sie, nicht schließen (Close würde mit ihnen hängen)
         if ((r != null && r.IsAlive && !r.Join(10000)) || (d != null && d.IsAlive && !d.Join(20000))) { computer = null; return; }
         try { computer.GetType().GetMethod("Close", Type.EmptyTypes).Invoke(computer, null); } catch { }
@@ -366,6 +428,7 @@ public static class DiagSensors
         {
             string type = "";
             try { type = Convert.ToString(pHwType.GetValue(hw, null)); } catch { }
+            if (IsSkippedType(type)) continue;   // Gruppe hat beim Zuschalten nicht geantwortet (ab v4.15)
             if (type == "Storage") disks.Add(hw); else rest.Add(hw);
         }
         UpdateStorage(disks);
@@ -529,9 +592,80 @@ public static class DiagPdh
         return r;
     }
 
+    // ACPI-Thermalzonen über PDH (ab v4.15). Bis v4.14 fragte jeder CPU-Messpunkt (im Benchmark alle 300 ms) die
+    // WMI-Leistungsklasse Win32_PerfFormattedData_Counters_ThermalZoneInformation ab, nach der ersten Abfrage ohne
+    // Zeitlimit; WMI kann dabei minutenlang hängen (Fallstrick 21) und belastet die CPU während der Messung. PDH liest
+    // denselben Zählersatz ohne WMI. Rückgabe: je Zone Name (\_TZ.xxx) und Temperatur in Kelvin (NaN = fehlt);
+    // null, wenn der Zählersatz fehlt (dann bleibt der Weg über WMI mit Zeitlimit).
+    public class Zone { public string Name = ""; public double Kelvin = double.NaN; }
+    static IntPtr tzq = IntPtr.Zero, tzHigh = IntPtr.Zero, tzTemp = IntPtr.Zero;
+    static bool tzTried;
+
+    static Dictionary<string, double> Instances(IntPtr c)
+    {
+        Dictionary<string, double> res = new Dictionary<string, double>();
+        if (c == IntPtr.Zero) return res;
+        uint size = 0, count;
+        uint r = PdhGetFormattedCounterArray(c, FMT_DOUBLE | FMT_NOCAP100, ref size, out count, IntPtr.Zero);
+        if (r != MORE_DATA || size == 0) return res;
+        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (PdhGetFormattedCounterArray(c, FMT_DOUBLE | FMT_NOCAP100, ref size, out count, buf) != 0) return res;
+            int step = Marshal.SizeOf(typeof(FmtItem));
+            for (int i = 0; i < count; i++)
+            {
+                FmtItem it = (FmtItem)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + (long)i * step), typeof(FmtItem));
+                string n = Marshal.PtrToStringUni(it.Name) ?? "";
+                if (n.Length == 0 || (it.Value.CStatus != 0 && it.Value.CStatus != 1)) continue;
+                res[n] = it.Value.Value;
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+        return res;
+    }
+
+    public static Zone[] ThermalZones()
+    {
+        lock (gate)
+        {
+            try
+            {
+                if (tzq == IntPtr.Zero)
+                {
+                    if (tzTried) return null;
+                    tzTried = true;
+                    IntPtr h;
+                    if (PdhOpenQuery(null, IntPtr.Zero, out h) != 0) return null;
+                    if (PdhAddEnglishCounter(h, @"\Thermal Zone Information(*)\High Precision Temperature", IntPtr.Zero, out tzHigh) != 0) tzHigh = IntPtr.Zero;
+                    if (PdhAddEnglishCounter(h, @"\Thermal Zone Information(*)\Temperature", IntPtr.Zero, out tzTemp) != 0) tzTemp = IntPtr.Zero;
+                    if (tzHigh == IntPtr.Zero && tzTemp == IntPtr.Zero) { PdhCloseQuery(h); return null; }
+                    tzq = h;
+                }
+                if (PdhCollectQueryData(tzq) != 0) return new Zone[0];
+                Dictionary<string, double> hi = Instances(tzHigh), lo = Instances(tzTemp);
+                List<Zone> res = new List<Zone>();
+                foreach (string n in hi.Count > 0 ? hi.Keys : lo.Keys)
+                {
+                    Zone z = new Zone(); z.Name = n;
+                    double v;
+                    if (hi.TryGetValue(n, out v) && v > 0) z.Kelvin = v / 10.0;
+                    else if (lo.TryGetValue(n, out v) && v > 0) z.Kelvin = v;
+                    res.Add(z);
+                }
+                return res.ToArray();
+            }
+            catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return new Zone[0]; }
+        }
+    }
+
     public static void Close()
     {
-        lock (gate) { if (q != IntPtr.Zero) { try { PdhCloseQuery(q); } catch { } q = IntPtr.Zero; } }
+        lock (gate)
+        {
+            if (q != IntPtr.Zero) { try { PdhCloseQuery(q); } catch { } q = IntPtr.Zero; }
+            if (tzq != IntPtr.Zero) { try { PdhCloseQuery(tzq); } catch { } tzq = IntPtr.Zero; tzTried = false; }
+        }
     }
 }
 

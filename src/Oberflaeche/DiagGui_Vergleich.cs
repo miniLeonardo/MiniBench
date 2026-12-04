@@ -6,6 +6,9 @@ public partial class DiagGui
     public class DbZeile : ListenZeile
     {
         public DbEntry E; public string Key = "", Name = ""; public bool Gruppe; public int Anzahl = 1;
+        // Lauf, aus dem die Hardware der Gerätezeile stammt: der neueste mit Hardwareangaben (ab v4.15, Deck-Karte 239).
+        // Der neueste Lauf selbst kann ohne sie sein (nur Optimierung oder Wartung).
+        public DbEntry Hw;
     }
 
     internal ListenSeite dbSeite;
@@ -246,6 +249,8 @@ public partial class DiagGui
         lvDb.Spalten.Add(new ListenSpalte("    Befunde", UI.S(86), false, 9));
         lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise";
         lvDb.Spalten[5].Hinweis = "Bilder je Sekunde im Rendertest, sonst der Speicherdurchsatz der Grafikeinheit";
+        dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
+        lvDb.Resize += delegate { OrdneDbSpalten(); };
         lvDb.SpalteGeklickt += OnDbColumnClick;
         lvDb.HakenGeklickt += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E == null || String.IsNullOrEmpty(d.E.Path)) return; if (!dbHaken.Remove(d.E.Path)) dbHaken.Add(d.E.Path); FillDbList(); };
         lvDb.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
@@ -297,6 +302,8 @@ public partial class DiagGui
         dbDetail = new DetailKarte(); dbDetail.Zeichne = ZeichneDbDetail; dbDetail.AutoScroll = true; dbDetail.Padding = new Padding(0);
         dbDetail.Scroll += delegate { dbDetail.Invalidate(); }; dbDetail.MouseWheel += delegate { dbDetail.Invalidate(); };
         dbSeite.SeitenteilBreite = 320;
+        // im niedrigen Fenster bekommt die Liste den Platz; die Aktionen gibt es auch im Kontextmenü (ab v4.15, Deck-Karte 239)
+        dbSeite.SeitenteilMinHoehe = 420;
         lnkDbName = KartenVerweis("Name ändern"); lnkDbName.Margin = new Padding(0); lnkDbName.LinkClicked += delegate { RenameSelectedEntry(); };
         Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
         btnOpenReport = UI.Secondary("Bericht öffnen"); btnOpenReport.Margin = new Padding(0);
@@ -330,6 +337,25 @@ public partial class DiagGui
         dbSeite.Fuege(lvDb, dbDetail, dbFuss);
         FillDbList();
         return dbSeite.Seite;
+    }
+
+    // Schmale Liste (ab v4.15, Deck-Karte 239): Bis v4.14 blieben alle Messspalten stehen, und der Gerätename schrumpfte im
+    // kleinen Fenster auf wenige Buchstaben. Jetzt entfallen zuerst RAM lesen, dann CPU multi, dann Grafik, solange der
+    // Name sonst schmaler als 220 Punkte würde. Punkte, Datum und Befunde bleiben immer.
+    internal int[] dbSpaltenBreiten;
+    static readonly int[] dbEntbehrlich = new int[] { 4, 3, 5 };
+    internal void OrdneDbSpalten()
+    {
+        if (lvDb == null || dbSpaltenBreiten == null || lvDb.Width <= 0) return;
+        int fest = 0;
+        for (int i = 1; i < lvDb.Spalten.Count; i++) { lvDb.Spalten[i].Breite = dbSpaltenBreiten[i]; fest += dbSpaltenBreiten[i]; }
+        int frei = lvDb.Width - UI.S(80);
+        foreach (int i in dbEntbehrlich)
+        {
+            if (frei - fest >= UI.S(220)) break;
+            fest -= dbSpaltenBreiten[i]; lvDb.Spalten[i].Breite = 0;
+        }
+        lvDb.Invalidate();
     }
 
     // Befunde "0 / 2 / 5" farbig: kritisch rot und Warnungen gelb, sobald es welche gibt
@@ -377,7 +403,7 @@ public partial class DiagGui
             Rectangle oben = new Rectangle(r.X, r.Y + UI.S(4), nw, halb - UI.S(2));
             ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FFett, oben, c, false);
             if (ew > 0) ZeilenListe.Etikett(g, et, e.IsReference ? "akzent" : "skip", r.X + nw + UI.S(8), oben, 0);
-            ZeilenListe.Schreibe(g, DbHardware(e), ZeilenListe.FKlein, new Rectangle(r.X, r.Y + halb, grenze - r.X, halb - UI.S(4)), UI.Muted, false);
+            ZeilenListe.Schreibe(g, DbHardware(z.Hw ?? e), ZeilenListe.FKlein, new Rectangle(r.X, r.Y + halb, grenze - r.X, halb - UI.S(4)), UI.Muted, false);
         }
         else ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FText, new Rectangle(r.X, r.Y, grenze - r.X, r.Height), c, false);
         Color wc = z.Gruppe ? c : UI.Muted;
@@ -483,21 +509,17 @@ public partial class DiagGui
             {
                 geraete++;
                 DbEntry newest = entries[0];
+                // ab v4.15: ein eigener Name (auch aus einem älteren Lauf) vor dem Namen, den ein Lauf selbst eingesetzt hat
                 string devName = "";
-                foreach (DbEntry e in entries)
-                {
-                    if (!String.IsNullOrEmpty(e.Name))
-                    {
-                        devName = e.Name;
-                        break;
-                    }
-                }
+                foreach (DbEntry e in entries) if (!String.IsNullOrEmpty(e.Name) && DbEntry.KurzName(e.Name, e.Computer) == e.Name) { devName = e.Name; break; }
+                if (devName.Length == 0) foreach (DbEntry e in entries) if (!String.IsNullOrEmpty(e.Name)) { devName = e.DisplayName; break; }
                 if (String.IsNullOrEmpty(devName))
                 {
                     devName = !String.IsNullOrEmpty(newest.DisplayName) ? newest.DisplayName : (!String.IsNullOrEmpty(newest.Computer) ? newest.Computer : "System");
                 }
 
                 DbZeile kopf = NeueDbZeile(newest, devName, k, true, entries.Count);
+                foreach (DbEntry e in entries) if (DbHardware(e).Length > 0) { kopf.Hw = e; break; }
                 lvDb.Zeilen.Add(kopf);
                 // wie bisher steht die Zeile des Geräts für den neuesten Lauf, darunter folgen die älteren
                 if (kopf.Offen) for (int i = 1; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
@@ -516,7 +538,8 @@ public partial class DiagGui
 
         int laeufe = 0; foreach (DbEntry e in db) if (!e.IsReference) laeufe++;
         SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(laeufe, "Lauf", "Läufe"));
-        SetText(dbSeite.Unter, AblageKurz(dataDir));
+        // ab v4.15 kein zweites Mal der Datenordner im Kopf: Er steht vollständig im Fuß der Seite (Deck-Karte 239)
+        SetText(dbSeite.Unter, "");
         UpdateToggleGroupsButton();
         if (navDb != null) { navDb.Desc = db.Count + " Systeme, vergleichen und verwalten"; navDb.Invalidate(); }
         UpdateDbButtons();
@@ -643,7 +666,8 @@ public partial class DiagGui
             if (g != null) using (Pen pl = new Pen(UI.Line)) g.DrawLine(pl, x, y, x + w, y);
             y += UI.S(8);
             string[] kn = new string[] { "Prozessor", "Grafik", "Speicher", "Laufwerke", "Befunde" };
-            string[] kw = new string[] { e.CpuDisplay, e.Gpu, e.Ram, e.Disk, e.IsReference ? "" : DbBefundText(e) };
+            DbEntry hw = z != null && z.Gruppe && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
+            string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, e.IsReference ? "" : DbBefundText(e) };
             int kl = UI.S(74);
             for (int i = 0; i < kn.Length; i++)
             {

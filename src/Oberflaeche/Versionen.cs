@@ -11,6 +11,14 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.15", "04.12.2026", "Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt",
+            "• Behoben, Sensoren: Auf einem PC mit Core i5-6600K hing das Öffnen von LibreHardwareMonitor mit PawnIO jedes Mal 30 s, danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet zuerst der Prozessor, danach Grafik, Mainboard, Akku, Arbeitsspeicher und Datenträger einzeln mit eigenem Zeitlimit. Antwortet eine Gruppe nicht, bleibt nur sie aus; das Prüfprotokoll nennt jede Stufe mit Dauer.\r\n" +
+            "• Behoben: Vor dem CPU-Benchmark und in der Momentaufnahme stand der Lauf bis zu 40 s still. ACPI-Thermalzonen kommen jetzt über die Windows-Leistungszähler (PDH) statt über WMI, die Zuverlässigkeitszähler der Datenträger laufen im Hintergrund.\r\n" +
+            "• Behoben, Benchmark: falsche Warnung „läuft nur mit 47 % des Basistakts“ unter Einzelkernlast, obwohl die Sensoren über 3.700 MHz zeigten. PCIe-Anbindung wird erst gelesen, wenn der Rendertest wirklich rendert, und ein zweites Mal in der Messung (bisher „PCIe 1.0“ auf einer GTX 1060).\r\n" +
+            "• Behoben, Optimierung: „Netzwerkadapter nicht zum Energiesparen abschalten“ scheiterte an jedem Adapter (Parameter gibt es nicht). Reservierter Speicher während laufender Updates (0x800F0975) steht als übersprungen mit Hinweis auf den nächsten Neustart da, nicht als Fehler.\r\n" +
+            "• Hintergrundlast: Gesamtlast und Verursacher stammen aus demselben Messfenster, der eigene Messprozess zählt mit, der Rest steht ausdrücklich da (bisher 23 % neben Prozessen mit zusammen 7 %).\r\n" +
+            "• Datenbank: Gerätenamen ohne doppelte Hardwareangaben, eigene Namen gehen vor, Hardwarezeile auch für Geräte, deren neuester Lauf nur eine Optimierung war, Datenordner nur noch einmal genannt. Im kleinen Fenster entfallen zuerst entbehrliche Spalten und der Detailbereich, die Liste behält ihren Platz.\r\n" +
+            "• KI-Datei nennt die Seite Wartung statt Reparatur; das Startprotokoll misst den Schreibtest im Datenordner als eigene Phase."),
         new Eintrag("4.14", "24.11.2026", "Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven",
             "• Neu, Update: Die Rückfrage vor dem Update zeigt, was die neue Version bringt (Text des Releases, höchstens 15 Zeilen, mit Bildlauf).\r\n" +
             "• Neu, Datenbank: Entf entfernt die angehakten oder markierten Läufe (mit Rückfrage), die Leertaste hakt alle markierten Läufe an oder ab.\r\n" +

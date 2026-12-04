@@ -5,9 +5,17 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.14 (24.11.2026)
-Release-Commit "Release v4.14: Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven", unter Windows
-(ULB-PC10039) mit Bauen.cmd gebaut.
+## Stand: Version 4.15 (04.12.2026)
+Release-Commit "Release v4.15: Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark,
+Datenbank aufgeräumt", unter Windows (ULB-PC10039) mit Bauen.cmd gebaut.
+
+Inhalt von 4.15 (Doku\Änderungen_v4.15.txt): Läufe auf DESKTOP-5F7D9V7 (Core i5-6600K, Z170, GTX 1060). LibreHardwareMonitor
+öffnet stufenweise (Open-SensorLibrary, DiagSensors.EnableTimed, LateGroups), ACPI-Thermalzonen über PDH
+(DiagPdh.ThermalZones), Zuverlässigkeitszähler im Hintergrund (Update-StorageTempCache), Einzelkerntakt aus max(Kern,
+gesamt) (Get-CpuEinzelkernLeistung), PCIe zweimal unter Last (Select-PcieLinkBest), Netzwerkadapter über das Objekt
+(Set-OptAdapterPower), reservierter Speicher bei 0x800F0975 übersprungen, Hintergrundlast im selben Fenster
+(Format-HintergrundlastText), Startphase "Schreibtest im Datenordner". Deck-Karte 239: Datenbank mit DbEntry.KurzName,
+Hardware aus dem neuesten Lauf mit Hardware (DbZeile.Hw), schmale Spalten (OrdneDbSpalten), ListenSeite.SeitenteilMinHoehe.
 
 Inhalt von 4.14 (Doku\Änderungen_v4.14.txt): die sechs Karten aus der Deck-Liste "Für Claude" (Ideen 5, 7, 11, 12, 14,
 15). Update-Rückfrage mit "Was ist neu" (UI.AskMitText), Entf und Leertaste in der Datenbank (DbTaste), Kennzahlkachel
@@ -67,6 +75,7 @@ Neue Seite: eigene Datei DiagGui_<Name>.cs ohne using-Zeilen, in Oberflaeche.ps1
 (Get-GuiText in tests\Hilfen.ps1), nicht in einer bestimmten Datei.
 
 ## Versionen bisher (je eine Zeile, neueste zuerst)
+4.15 Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt.
 4.14 Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven, Hintergrundsperre sichtbar.
 4.13 Sensorfehler im Grafiktreiber beendet den Lauf nicht mehr, Absturzanalyse erkennt Prozessabstürze (79709e2).
 4.12 Praxistest 4.11: kürzere Läufe, PawnIO still, eigener Schritt für Windows.old (c4a9829). 4.11 Sicherheit und Rücknahme: Befunde der Gesamtprüfung behoben (594bd08, nicht veröffentlicht). 4.10 Sensoren, Datenbank und Änderungen im Stil der übrigen Seiten (05ca12f).
@@ -130,6 +139,10 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
 18. 4.14 von Hand bestätigen: Update-Rückfrage mit "Was ist neu" (beim nächsten Update von 4.14 auf 4.15, beide
     Farbschemata, Bildlauf), Entf und Leertaste in der Datenbank, Kachelrahmen und blasse Kurven auf der Seite Sensoren
     live, ausgegrauter Startknopf während einer Umzugssicherung.
+19. 4.15 auf DESKTOP-5F7D9V7 bestätigen: Prüfprotokoll-Zeile "Sensoren: LibreHardwareMonitor … geöffnet in … s (…)"
+    nennt die hängende Gruppe; Benchmark startet ohne Pause; kein falscher Einzelkern-Befund; PCIe 3.0 unter Last;
+    Netzwerkadapter-Optimierung und ihre Rücknahme. Startprotokoll: Dauer der Phase "Schreibtest im Datenordner" bei
+    einem langsamen Start (41 s am 04.12.2026, Ursache offen). Datenbank bei 125 und 150 % im kleinen Fenster.
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
 Befehlspalette (Strg+K); Software aktualisieren über winget upgrade; Erweiterungen des Umzugs (Treiber exportieren,
@@ -193,9 +206,16 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
 24. Der Selbsttest startet ohne Skript, die Seite Optimierung hat dann keinen Katalog (chkOptRestore und ihre
     Einträge fehlen). Gemeinsamer Code wie UpdateSummary darf solche Felder nicht voraussetzen (bis 4.13 blieb die
     Fußzeile dort leer).
+25. LibreHardwareMonitor nie wieder in einem Aufruf mit allen Gruppen öffnen: Eine hängende Gruppe (PawnIO, SMBus,
+    SMART) nimmt sonst alle Werte mit. Neue Gruppen in $script:SensorStufen und DiagSensors.GroupTypes eintragen. Die
+    Setter IsXxxEnabled legen eine Gruppe erst an, wenn der Computer offen ist; IsGpuEnabled braucht die CPU-Gruppe.
+26. In ListenSeite steuert der eigene Zustand SeitenteilAus das Ausblenden; Spaltenbreiten der Datenbank nur über
+    dbSpaltenBreiten (Ausgangswerte) und OrdneDbSpalten ändern, sonst bleiben ausgeblendete Spalten auf 0.
 
 ## Letzter Commit
-Release-Commit v4.14 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+Release-Commit v4.15 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+640c4f9 Doku: Deck-Zugang über deck.ps1, Ideen 20 bis 27,
+8a79ed4 Release v4.14: Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven,
 79709e2 Release v4.13: Praxistest vom 20.11.2026: Sensorfehler im Grafiktreiber beendet den Lauf nicht mehr,
 c4a9829 Release v4.12: Praxistest 4.11: kürzere Läufe, PawnIO still, eigener Schritt für Windows.old,
 594bd08 Release v4.11: Sicherheit und Rücknahme: Befunde der Gesamtprüfung behoben (nicht veröffentlicht),

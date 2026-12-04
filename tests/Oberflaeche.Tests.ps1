@@ -99,6 +99,7 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Aenderungen.Seite' }
         @{ Fall = 'Sensoren.Seite' }
         @{ Fall = 'Datenbank.Seite' }
+        @{ Fall = 'Datenbank.KleinesFenster' }
         @{ Fall = 'Versionen.Spaeter' }
         @{ Fall = 'Hintergrund.Sperre' }
         @{ Fall = 'Update.Pruefsumme' }

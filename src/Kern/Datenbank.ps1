@@ -51,7 +51,8 @@ function Save-DbEntry {
     $dev = Get-DeviceIdentity
     $o = [ordered]@{
         Format    = $script:DbFormat
-        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } else { '{0} ({1})' -f $env:COMPUTERNAME, ((@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }) -join ', ') })
+        # ohne Hardwareangaben (Lauf nur mit Optimierung oder Wartung) nur der PC-Name; bis v4.14 "PC ()" (Deck-Karte 239)
+        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } else { $hwTeile = @(@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }); if ($hwTeile.Count) { '{0} ({1})' -f $env:COMPUTERNAME, ($hwTeile -join ', ') } else { $env:COMPUTERNAME } })
         Computer  = $env:COMPUTERNAME
         Geraet    = [ordered]@{ Id = $dev.Id; Guete = $dev.Guete; Quellen = @($dev.Quellen) }
         Datum     = (Get-Date).ToString('yyyy-MM-dd HH:mm', $script:Inv)

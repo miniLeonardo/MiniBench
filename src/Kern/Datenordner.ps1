@@ -49,7 +49,11 @@ function Test-IsNetworkPath([string]$Path) {
 }
 
 $script:DataDirFallback = $false
+# ab v4.15 eigene Startphase mit Dauer: Im Praxistest vom 04.12.2026 lagen bei einem Start 41 s zwischen "PowerShell bereit"
+# und "Datenordner gefunden"; dazwischen greift nur der Schreibtest auf den Stick zu.
+$swDaten = [Diagnostics.Stopwatch]::StartNew()
 $script:DataDir      = Resolve-DataDir
+Write-StartPhase ('Schreibtest im Datenordner ({0:N1} s)' -f $swDaten.Elapsed.TotalSeconds)
 # Cache, Tools und Laufzeit liegen im selben (lokalen) Datenordner; LocalDataDir bleibt als Name für ältere Stellen erhalten
 $script:LocalDataDir = $script:DataDir
 $script:ReportDir    = $(if ($script:DataDir) { Join-Path $script:DataDir 'Berichte' } else { Join-Path $env:TEMP 'LeosMinibench-Berichte' })

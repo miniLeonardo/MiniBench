@@ -17,8 +17,8 @@ if ($ModLast -and (Test-StepEnabled 'Last:alle')) {
 
         # Sensoren öffnen und Leerlaufwerte messen, bevor die Last beginnt
         # Sensoren sind Beiwerk: Fehler beim Öffnen oder Lesen dürfen die Last nie verhindern
-        # Öffnen höchstens 30 Sekunden (DiagSensors.OpenTimed), danach geht es mit den Windows-Werten weiter
-        Show-Sub 'Lasttest' 'Sensoren werden geöffnet (höchstens 30 Sekunden)' -1
+        # Öffnen stufenweise mit Zeitlimits (Open-SensorLibrary), danach geht es mit den Windows-Werten weiter
+        Show-Sub 'Lasttest' 'Sensoren werden geöffnet' -1
         try { [void](Open-SensorSession -Treiber:$SensorTreiber) } catch { Add-Line ('  Sensoren ließen sich nicht öffnen: {0}. Der Lasttest läuft mit Windows-Werten.' -f $_.Exception.Message) }
         $script:LoadBadSeen = @{}
         # verzögerte Sensorabfragen nur für den Lasttest zählen (nicht aus der Diagnose davor)

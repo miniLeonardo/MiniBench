@@ -205,6 +205,14 @@ function Test-CpuHybridName([string]$Name) {
     if ($n -match '(?i)\bi[3579]-1[23]\d\d[A-Z]*\b') { return $true }
     return $false
 }
+# Leistung des Kerns unter Einzelkernlast in % des Nenntakts (ab v4.15): je Messpunkt der höhere Wert aus dem
+# höchsten Kern (MaxLeistung) und dem Gesamtwert (Leistung), davon der Median. Bis v4.14 nur der höchste Kern: Auf dem
+# Core i5-6600K (Praxistest vom 04.12.2026) wandert der eine Thread zwischen den vier Kernen, jeder Kern meldete nur
+# den Anteil seiner Rechenzeit (47 %), der Gesamtwert gleichzeitig 103 bis 120 %. Die Warnung "läuft nur mit 47 % des
+# Basistakts" war falsch; die Sensoren zeigten im selben Abschnitt im Mittel 3.729 MHz.
+function Get-CpuEinzelkernLeistung($Samples) {
+    return (Get-Median (@($Samples) | Where-Object { $_ } | ForEach-Object { [math]::Max([double]$_.MaxLeistung, [double]$_.Leistung) } | Where-Object { $_ -gt 0 }))
+}
 function Get-CpuHybrid([string]$Name) {
     $k = @(Get-CpuKernklassen)
     if ($k.Count) { return [pscustomobject]@{ Hybrid = (@($k | Select-Object -Unique).Count -gt 1); Quelle = 'Kerntypen' } }
@@ -275,7 +283,7 @@ if ($script:BenchSel['CPU']) {
             $expScal = $(if ($hybrid) { $cores * 0.8 + $smt * 0.9 } else { $cores + $smt * 0.9 })
             if ($expScal -lt 1) { $expScal = 1 }
             $scalIdx = [int][math]::Round($scal / $expScal * 100)
-            $stPerf = Get-Median ($sST | ForEach-Object { $_.MaxLeistung } | Where-Object { $_ -gt 0 })
+            $stPerf = Get-CpuEinzelkernLeistung $sST
             $mtPerf = Get-Median ($sMT | ForEach-Object { $_.Leistung } | Where-Object { $_ -gt 0 })
             $keyCpu = 'CPU|' + $cpuName
             Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Einzelkern' -Wert $ptsST -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $ptsST) -Key ($keyCpu + '|ST') -RefKey 'CPU|ST' -Hinweis 'eigene Rechenlast aus Ganzzahl- und Gleitkommaoperationen, ein Thread'
@@ -494,12 +502,12 @@ if ($script:BenchSel['GPU']) {
             }
             # Anbindung bevorzugt aus dem Rendertest (unter Last, ab v4.03), sonst direkt danach; im Leerlauf senken
             # Grafikkarten die PCIe-Generation oft ab
-            $glink = $null
+            $glink = $null; $glinkLast = $false
             foreach ($g in $gpus) {
                 $unterLast = [bool]($script:RenderLinkLoad -and $script:RenderLinkLoad.ContainsKey([string]$g.PNPDeviceID))
                 $link = $(if ($unterLast) { $script:RenderLinkLoad[[string]$g.PNPDeviceID] } else { Get-PcieLink $g.PNPDeviceID })
                 if (-not $link) { continue }
-                if ($g -eq $gMain) { $glink = $link }
+                if ($g -eq $gMain) { $glink = $link; $glinkLast = $unterLast }
                 Add-Line ('  {0}: angebunden mit {1}{3}, möglich {2}' -f $g.Name, (Format-Pcie $link), (Format-Pcie $link -Max), $(if ($unterLast) { ' (gemessen unter Last)' } else { '' }))
                 if ((& $isDisc $g) -and $link.WidthMax -gt 0 -and $link.WidthNow -lt $link.WidthMax) {
                     Add-Finding WARNUNG 'Leistung' ('{0} ist nur mit x{1} statt x{2} angebunden: falscher Steckplatz, Riser-Kabel oder Kontaktproblem.' -f $g.Name, $link.WidthNow, $link.WidthMax)
@@ -507,7 +515,9 @@ if ($script:BenchSel['GPU']) {
             }
             if ($glink) {
                 $lStat = $(if ((& $isDisc $gMain) -and $glink.WidthMax -gt 0 -and $glink.WidthNow -lt $glink.WidthMax) { 'Warnung' } elseif ($glink.GenMax -gt 0 -and $glink.GenNow -lt $glink.GenMax) { 'Info' } else { 'OK' })
-                $lHint = $(if ($lStat -eq 'Info') { 'möglich {0}. Im Leerlauf schalten viele Grafikkarten die PCIe-Generation zum Stromsparen herunter.' -f (Format-Pcie $glink -Max) } else { 'möglich ' + (Format-Pcie $glink -Max) })
+                # ab v4.15: Wurde unter Last gemessen, ist der Hinweis auf den Leerlauf keine Erklärung mehr
+                $lHint = $(if ($lStat -eq 'Info' -and $glinkLast) { 'möglich {0}, gemessen während des Rendertests. Bleibt die Generation auch unter Last niedriger, PCIe-Einstellung im BIOS, Steckplatz und Grafiktreiber prüfen.' -f (Format-Pcie $glink -Max) }
+                    elseif ($lStat -eq 'Info') { 'möglich {0}. Im Leerlauf schalten viele Grafikkarten die PCIe-Generation zum Stromsparen herunter.' -f (Format-Pcie $glink -Max) } else { 'möglich ' + (Format-Pcie $glink -Max) })
                 Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Anbindung' + $(if ($adapters.Count -gt 1) { ' ' + $gpuName })) -Wert ($glink.GenNow * 100 + $glink.WidthNow) -Einheit '' -Anzeige (Format-Pcie $glink) -Status $lStat -Hinweis $lHint
             }
             $vramOf = {

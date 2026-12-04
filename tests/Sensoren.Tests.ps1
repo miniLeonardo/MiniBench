@@ -117,16 +117,53 @@ namespace LibreHardwareMonitor.Hardware {
     }
     public class Computer {
         public static int Opened, Closed;
-        public bool IsCpuEnabled { get; set; } public bool IsGpuEnabled { get; set; } public bool IsMotherboardEnabled { get; set; } public bool IsMemoryEnabled { get; set; }
-        public bool IsStorageEnabled { get; set; } public bool IsBatteryEnabled { get; set; } public bool IsControllerEnabled { get; set; } public bool IsNetworkEnabled { get; set; } public bool IsPsuEnabled { get; set; }
+        // wie LibreHardwareMonitor: Eine Gruppe, die nach Open eingeschaltet wird, legt ihre Geräte im Setter an (ab v4.15 genutzt)
+        public static Dictionary<string, int> EnableDelay = new Dictionary<string, int>();
+        bool open, gpuOn, boardOn, memOn, storOn;
+        public bool IsCpuEnabled { get; set; }
+        public bool IsGpuEnabled { get { return gpuOn; } set { if (value && !gpuOn && open) Late("Gpu"); gpuOn = value; } }
+        public bool IsMotherboardEnabled { get { return boardOn; } set { if (value && !boardOn && open) Late("Motherboard"); boardOn = value; } }
+        public bool IsMemoryEnabled { get { return memOn; } set { if (value && !memOn && open) Late("Memory"); memOn = value; } }
+        public bool IsStorageEnabled { get { return storOn; } set { if (value && !storOn && open) Late("Storage"); storOn = value; } }
+        public bool IsBatteryEnabled { get; set; } public bool IsControllerEnabled { get; set; } public bool IsNetworkEnabled { get; set; } public bool IsPsuEnabled { get; set; }
         public static bool LastStorage;
         public static int StorageDelay;
         List<IHardware> hw = new List<IHardware>();
-        public IList<IHardware> Hardware { get { return hw; } }
+        public IList<IHardware> Hardware { get { lock (hw) return new List<IHardware>(hw); } }
         static S Sn(string n, SensorType t, float? v, string id, float tj) {
             S s = new S(); s.Name = n; s.SensorType = t; s.Value = v; s.Identifier = new Identifier(id);
             List<IParameter> ps = new List<IParameter>(); if (tj > 0) { P p = new P(); p.Name = "TjMax [°C]"; p.Value = tj; ps.Add(p); P q = new P(); q.Name = "TSlope [°C]"; q.Value = 1; ps.Add(q); }
             s.Parameters = ps; return s;
+        }
+        void Late(string g) {
+            int d; if (EnableDelay.TryGetValue(g, out d) && d > 0) System.Threading.Thread.Sleep(d);
+            List<IHardware> l = Make(g); lock (hw) hw.AddRange(l);
+        }
+        List<IHardware> Make(string g) {
+            List<IHardware> l = new List<IHardware>();
+            if (g == "Motherboard") {
+                H sio = new H(); sio.Name = "Nuvoton NCT6798D"; sio.HardwareType = HardwareType.SuperIO; sio.SubHardware = new IHardware[0];
+                sio.Sensors = new ISensor[] { Sn("CPU Fan", SensorType.Fan, 1180, "/lpc/nct6798d/0/fan/1", 0), Sn("+12V", SensorType.Voltage, 12.096f, "/lpc/nct6798d/0/voltage/2", 0) };
+                H mb = new H(); mb.Name = "ASUS PRIME Z690-P"; mb.HardwareType = HardwareType.Motherboard; mb.Sensors = new ISensor[0]; mb.SubHardware = new IHardware[] { sio };
+                l.Add(mb);
+            } else if (g == "Gpu") {
+                H bad = new H(); bad.Name = "Defekt"; bad.HardwareType = HardwareType.GpuIntel; bad.Fail = true; bad.SubHardware = new IHardware[0];
+                bad.Sensors = new ISensor[] { Sn("GPU Core", SensorType.Temperature, 40, "/gpu-intel/0/temperature/0", 0) };
+                // Praxistest vom 20.11.2026: Zugriffsverletzung im AMD-Treiber beim Aktualisieren
+                H amd = new H(); amd.Name = "AMD Radeon RX 9060 XT"; amd.HardwareType = HardwareType.GpuAmd; amd.Crash = true; amd.SubHardware = new IHardware[0];
+                amd.Sensors = new ISensor[] { Sn("GPU Core", SensorType.Temperature, 55, "/gpu-amd/0/temperature/0", 0) };
+                l.Add(bad); l.Add(amd);
+            } else if (g == "Storage") {
+                H ssd = new H(); ssd.Name = "Samsung SSD 980 1TB"; ssd.HardwareType = HardwareType.Storage; ssd.SubHardware = new IHardware[0]; ssd.OwnDelay = StorageDelay;
+                ssd.Sensors = new ISensor[] { Sn("Composite Temperature", SensorType.Temperature, 41, "/nvme/0/temperature/0", 0) };
+                l.Add(ssd);
+            } else if (g == "Memory" && open) {
+                // nur beim späteren Zuschalten: die Tests vor v4.15 zählen die Geräte ohne Arbeitsspeicher
+                H dimm = new H(); dimm.Name = "DIMM #1"; dimm.HardwareType = HardwareType.Memory; dimm.SubHardware = new IHardware[0];
+                dimm.Sensors = new ISensor[] { Sn("DIMM #1", SensorType.Temperature, 38, "/memory/dimm/0/temperature/0", 0) };
+                l.Add(dimm);
+            }
+            return l;
         }
         public void Open() {
             Opened++; LastStorage = IsStorageEnabled;
@@ -134,22 +171,16 @@ namespace LibreHardwareMonitor.Hardware {
             cpu.Sensors = new ISensor[] { Sn("CPU Package", SensorType.Temperature, 61.5f, "/intelcpu/0/temperature/13", 100), Sn("P-Core #1", SensorType.Clock, 4700, "/intelcpu/0/clock/1", 0),
                 Sn("CPU Package", SensorType.Power, 88.25f, "/intelcpu/0/power/0", 0), Sn("CPU Total", SensorType.Load, 97, "/intelcpu/0/load/0", 0), Sn("Bus Speed", SensorType.Clock, null, "/intelcpu/0/clock/0", 0),
                 Sn("CPU Core", SensorType.Factor, 47, "/intelcpu/0/factor/0", 0), Sn("Wert", SensorType.Data, 1, "/intelcpu/0/data/0", 0) };
-            H sio = new H(); sio.Name = "Nuvoton NCT6798D"; sio.HardwareType = HardwareType.SuperIO; sio.SubHardware = new IHardware[0];
-            sio.Sensors = new ISensor[] { Sn("CPU Fan", SensorType.Fan, 1180, "/lpc/nct6798d/0/fan/1", 0), Sn("+12V", SensorType.Voltage, 12.096f, "/lpc/nct6798d/0/voltage/2", 0) };
-            H mb = new H(); mb.Name = "ASUS PRIME Z690-P"; mb.HardwareType = HardwareType.Motherboard; mb.Sensors = new ISensor[0]; mb.SubHardware = new IHardware[] { sio };
-            H bad = new H(); bad.Name = "Defekt"; bad.HardwareType = HardwareType.GpuIntel; bad.Fail = true; bad.SubHardware = new IHardware[0];
-            bad.Sensors = new ISensor[] { Sn("GPU Core", SensorType.Temperature, 40, "/gpu-intel/0/temperature/0", 0) };
             H net = new H(); net.Name = "Ethernet"; net.HardwareType = HardwareType.Network; net.SubHardware = new IHardware[0];
             net.Sensors = new ISensor[] { Sn("Upload Speed", SensorType.Throughput, 5, "/nic/0/throughput/0", 0) };
-            // Praxistest vom 20.11.2026: Zugriffsverletzung im AMD-Treiber beim Aktualisieren
-            H amd = new H(); amd.Name = "AMD Radeon RX 9060 XT"; amd.HardwareType = HardwareType.GpuAmd; amd.Crash = true; amd.SubHardware = new IHardware[0];
-            amd.Sensors = new ISensor[] { Sn("GPU Core", SensorType.Temperature, 55, "/gpu-amd/0/temperature/0", 0) };
-            hw.Add(cpu); hw.Add(mb); hw.Add(bad); hw.Add(amd); hw.Add(net);
-            if (IsStorageEnabled) {
-                H ssd = new H(); ssd.Name = "Samsung SSD 980 1TB"; ssd.HardwareType = HardwareType.Storage; ssd.SubHardware = new IHardware[0]; ssd.OwnDelay = StorageDelay;
-                ssd.Sensors = new ISensor[] { Sn("Composite Temperature", SensorType.Temperature, 41, "/nvme/0/temperature/0", 0) };
-                hw.Add(ssd);
+            lock (hw) {
+                hw.Add(cpu);
+                if (IsMotherboardEnabled) hw.AddRange(Make("Motherboard"));
+                if (IsGpuEnabled) hw.AddRange(Make("Gpu"));
+                hw.Add(net);
+                if (IsStorageEnabled) hw.AddRange(Make("Storage"));
             }
+            open = true;
         }
         public void Close() { Closed++; }
     }
@@ -326,6 +357,7 @@ namespace LibreHardwareMonitor.PawnIo { public class PawnIo { public static bool
         Mock -ModuleName MinibenchTest Get-AcpiReadings { @() }
         Mock -ModuleName MinibenchTest Get-BatteryReadings { @() }
         Mock -ModuleName MinibenchTest Get-StorageTempReadings { @() }
+        Mock -ModuleName MinibenchTest Update-StorageTempCache { }
         [LibreHardwareMonitor.Hardware.Computer]::StorageDelay = 1500
         try {
             [DiagSensors]::OpenTimed($script:fakeDll, $true, $true, $true, $true, $true, $true, $false, 5000) | Should -BeTrue
@@ -346,6 +378,76 @@ namespace LibreHardwareMonitor.PawnIo { public class PawnIo { public static bool
         foreach ($h in 'Cpu', 'GpuNvidia', 'GpuAmd', 'GpuIntel', 'Motherboard', 'SuperIO', 'EmbeddedController', 'Memory', 'Storage', 'Battery', 'Cooler', 'Psu') { [DiagSensors]::Group($h) | Should -Not -BeNullOrEmpty -Because $h }
         [DiagSensors]::Group('Network') | Should -BeNullOrEmpty
         $u = ''; [DiagSensors]::Kind('Throughput', [ref]$u) | Should -BeNullOrEmpty
+    }
+    # Diese beiden Tests stehen am Ende: Eine Gruppe, die nicht antwortet, bleibt für den ganzen Prozess aus.
+    It 'öffnet stufenweise: eine Gruppe, die nicht antwortet, bleibt aus, die übrigen Sensoren laufen (Praxistest vom 04.12.2026)' {
+        [DiagSensors]::Close()
+        $closed = [LibreHardwareMonitor.Hardware.Computer]::Closed
+        [DiagSensors]::OpenTimed($script:fakeDll, $true, $false, $false, $false, $false, $false, $false, 5000) | Should -BeTrue
+        $r = @([DiagSensors]::ReadTimed(5000))
+        @($r | Where-Object { $_.Gruppe -eq 'CPU' }).Count | Should -BeGreaterThan 0
+        @($r | Where-Object { $_.Name -eq 'CPU Fan' }).Count | Should -Be 0
+        [DiagSensors]::EnableTimed('Motherboard', 5000) | Should -BeTrue
+        [DiagSensors]::EnableTimed('Unbekannt', 5000) | Should -BeFalse
+        [DiagSensors]::LastError | Should -Match 'unbekannte Gruppe'
+        [LibreHardwareMonitor.Hardware.Computer]::EnableDelay['Memory'] = 1500
+        try {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            [DiagSensors]::EnableTimed('Memory', 500) | Should -BeFalse
+            $sw.ElapsedMilliseconds | Should -BeLessThan 1300
+            [DiagSensors]::LastError | Should -Match 'Memory antwortet nicht \(Öffnen dauerte länger als 0\.5 s\)'
+            @([DiagSensors]::LateGroups) | Should -Be @('Memory')
+            [DiagSensors]::Hung | Should -BeFalse
+            # die Gruppe wird im Hintergrund doch noch fertig: ihre Geräte bleiben trotzdem aus, kein zweiter Versuch
+            Start-Sleep -Milliseconds 1500
+            $sw.Restart()
+            [DiagSensors]::EnableTimed('Memory', 5000) | Should -BeFalse
+            $sw.ElapsedMilliseconds | Should -BeLessThan 200
+            $r = @([DiagSensors]::ReadTimed(5000))
+            ($r | Where-Object { $_.Name -eq 'CPU Fan' }).Wert | Should -Be 1180
+            @($r | Where-Object { $_.Key -like '/memory/*' }).Count | Should -Be 0
+            # solange ein Zuschalten hing, ruft Close die Bibliothek nicht mehr auf
+            [DiagSensors]::Close()
+            [DiagSensors]::IsOpen | Should -BeFalse
+            [LibreHardwareMonitor.Hardware.Computer]::Closed | Should -Be $closed
+        } finally { [LibreHardwareMonitor.Hardware.Computer]::EnableDelay.Clear(); [DiagSensors]::Close() }
+    }
+    It 'Open-SensorLibrary protokolliert jede Stufe, eine langsame Gruppe verbraucht den Zeitrahmen nicht für alle' {
+        $alt = Get-ModuleVar 'SensorOeffnenMs'
+        $s = [pscustomobject]@{ Lhm = $false; LhmLief = $false; LhmGrund = ''; LhmFehler = ''; LhmVersion = ''; LhmStufen = ''; Treiber = 'PawnIO 2.2'; Hinweise = (New-Object System.Collections.Generic.List[string]) }
+        [LibreHardwareMonitor.Hardware.Computer]::EnableDelay['Gpu'] = 1200
+        try {
+            Set-ModuleVar 'SensorOeffnenMs' @{ Prozessor = 5000; Stufe = 600; Gesamt = 1500 }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            MinibenchTest\Open-SensorLibrary $s $script:fakeDll -OhneDatentraeger
+            $sw.ElapsedMilliseconds | Should -BeLessThan 2500
+            $s.Lhm | Should -BeTrue
+            $s.LhmStufen | Should -Match '^Prozessor \d'
+            $s.LhmStufen | Should -Match 'Grafik antwortet nicht'
+            $s.LhmStufen | Should -Match 'Mainboard nicht geöffnet \(Zeitrahmen verbraucht\)'
+            $s.LhmStufen | Should -Match 'Arbeitsspeicher (nicht geöffnet|bleibt aus)'
+            $s.LhmStufen | Should -Not -Match 'Datenträger'
+            ($s.Hinweise -join ' ') | Should -Match 'Grafik antwortete beim Öffnen nicht'
+            @([DiagSensors]::ReadTimed(5000) | Where-Object { $_.Gruppe -eq 'CPU' }).Count | Should -BeGreaterThan 0
+            # nochmals öffnen (wie die Live-Ansicht): die Grafik wird nicht erneut aufgerufen
+            [DiagSensors]::Close()
+            Set-ModuleVar 'SensorOeffnenMs' @{ Prozessor = 5000; Stufe = 3000; Gesamt = 10000 }
+            $s.Hinweise.Clear()
+            MinibenchTest\Open-SensorLibrary $s $script:fakeDll -OhneDatentraeger
+            $s.LhmStufen | Should -Match 'Grafik bleibt aus \(antwortete vorher nicht\)'
+            $s.LhmStufen | Should -Match 'Mainboard \d'
+            ($s.Hinweise -join ' ') | Should -Match 'Grafik hat in diesem Lauf schon einmal nicht geantwortet'
+        } finally {
+            Set-ModuleVar 'SensorOeffnenMs' $alt
+            [LibreHardwareMonitor.Hardware.Computer]::EnableDelay.Clear()
+            [DiagSensors]::Close()
+        }
+    }
+    It 'Grundwerte für das stufenweise Öffnen: Prozessor 20 s, je Gruppe 8 s, alle Gruppen zusammen 20 s' {
+        $m = Get-ModuleVar 'SensorOeffnenMs'
+        $m.Prozessor | Should -Be 20000; $m.Stufe | Should -Be 8000; $m.Gesamt | Should -Be 20000
+        @((Get-ModuleVar 'SensorStufen') | ForEach-Object { $_.Gruppe }) | Should -Be @('Gpu', 'Motherboard', 'Battery', 'Memory', 'Storage')
+        (Get-PartText 'Kern\Sensoren.ps1') | Should -Match '\[DiagSensors\]::EnableTimed\('
     }
 }
 
@@ -877,6 +979,44 @@ Describe 'Messwerte für Lasttest und Bericht' {
             & $mod { param($t) . ([scriptblock]::Create('function script:Get-StorageTempRaw {' + $t + '}')); $script:Sens = $null } $orig
         }
     }
+    It 'Zuverlässigkeitszähler im Hintergrund: Benchmark und Lasttest warten nicht, die Momentaufnahme wartet (Praxistest vom 04.12.2026)' {
+        $mod = Get-Module MinibenchTest
+        $orig = & $mod { ${function:Get-StorageTempRaw}.ToString() }
+        $s = [pscustomobject]@{ StorageTimeout = $false; StorageCache = @(); StorageZeit = [datetime]::MinValue; Hinweise = (New-Object System.Collections.Generic.List[string]) }
+        try {
+            & $mod { function script:Get-StorageTempRaw { Start-Sleep -Milliseconds 1500; [pscustomobject]@{ Id = '0'; Name = 'Samsung SSD 870'; Temp = 36 } } }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            MinibenchTest\Update-StorageTempCache $s
+            $sw.ElapsedMilliseconds | Should -BeLessThan 700
+            @($s.StorageCache).Count | Should -Be 0
+            (Get-ModuleVar 'StorageQuery') | Should -Not -BeNullOrEmpty
+            Start-Sleep -Milliseconds 2200
+            MinibenchTest\Update-StorageTempCache $s
+            @($s.StorageCache).Count | Should -Be 1
+            @($s.StorageCache)[0].Wert | Should -Be 36
+            @($s.StorageCache)[0].Geraet | Should -Be 'Samsung SSD 870'
+            (Get-ModuleVar 'StorageQuery') | Should -BeNullOrEmpty
+            # innerhalb von 30 s keine neue Abfrage
+            MinibenchTest\Update-StorageTempCache $s
+            (Get-ModuleVar 'StorageQuery') | Should -BeNullOrEmpty
+            # Momentaufnahme: wartet auf das Ergebnis
+            $s.StorageCache = @()
+            $sw.Restart()
+            MinibenchTest\Update-StorageTempCache $s -Warten -TimeoutSec 10
+            $sw.ElapsedMilliseconds | Should -BeGreaterThan 1000
+            @($s.StorageCache).Count | Should -Be 1
+            # antwortet die Abfrage nicht, bleibt sie für den Lauf aus
+            & $mod { function script:Get-StorageTempRaw { Start-Sleep -Seconds 20; @() } }
+            $sw.Restart()
+            MinibenchTest\Update-StorageTempCache $s -Warten -TimeoutSec 1
+            $sw.Elapsed.TotalSeconds | Should -BeLessThan 5
+            $s.StorageTimeout | Should -BeTrue
+            ($s.Hinweise -join ' ') | Should -Match 'antworten nicht innerhalb von 1 Sekunden'
+            (Get-ModuleVar 'StorageQuery') | Should -BeNullOrEmpty
+        } finally {
+            & $mod { param($t) . ([scriptblock]::Create('function script:Get-StorageTempRaw {' + $t + '}')); $script:StorageQuery = $null } $orig
+        }
+    }
 }
 
 Describe 'Sensoren ohne LibreHardwareMonitor' {
@@ -925,6 +1065,7 @@ Describe 'Sensoren ohne LibreHardwareMonitor' {
         Mock -ModuleName MinibenchTest Get-AcpiReadings { @() }
         Mock -ModuleName MinibenchTest Get-BatteryReadings { @() }
         Mock -ModuleName MinibenchTest Get-StorageTempReadings { @() }
+        Mock -ModuleName MinibenchTest Update-StorageTempCache { }
         Mock -ModuleName MinibenchTest Get-WindowsGpuAdapters { @([pscustomobject]@{ Name = 'AMD Radeon RX 6800'; TempC = 55; CoreMhz = 2100; MemMhz = 1000; FanRpm = [double]::NaN; Load = 90 }) }
         Mock -ModuleName MinibenchTest Get-WindowsCpuPowerReading { MinibenchTest\New-SensorReading 'win/cpu/power' 'Windows' 'CPU' 'CPU' 'Leistung' 'CPU Package' 'W' 42 'CpuWindows' }
         $cpu = [pscustomobject]@{ MHz = 3600; Last = 5; MaxFreq = 100 }
@@ -1236,29 +1377,90 @@ Describe 'Geschätzter Gesamtsystemverbrauch und Effizienz' {
     }
 }
 
-# ab v4.12: Die erste WMI-Abfrage der Thermalzonen dauerte auf einem Notebook 102 s (Neuaufbau der WMI-Zählerliste)
+# ab v4.12: Die erste WMI-Abfrage der Thermalzonen dauerte auf einem Notebook 102 s (Neuaufbau der WMI-Zählerliste).
+# ab v4.15: zuerst über PDH (Praxistest vom 04.12.2026: Leistungsklassen von WMI hingen auf einem frischen Windows 11);
+# WMI nur, wenn PDH die Zählergruppe nicht kennt, dann höchstens alle 10 s und jede Abfrage mit Zeitlimit.
 Describe 'ACPI-Thermalzonen mit Zeitlimit' {
     BeforeAll {
-        Import-MinibenchTestModule -Parts 'Kern\Werkzeuge.ps1' -Functions 'Get-ThermalZoneData' -Setup @'
+        Import-MinibenchTestModule -Parts 'Kern\Werkzeuge.ps1' -Functions 'Get-ThermalZoneData', 'Get-ThermalZonePdh', 'Invoke-ThermalZoneWmi' -Setup @'
 function Write-Checkpoint { param([string]$Kind, [string]$Text) }
+$script:ThermalZoneCache = @(); $script:ThermalZoneAt = [datetime]::MinValue
 '@
     }
+    BeforeEach {
+        Set-ModuleVar 'ThermalZoneCache' @(); Set-ModuleVar 'ThermalZoneAt' ([datetime]::MinValue)
+        Mock -ModuleName MinibenchTest Invoke-ThermalZoneWmi { [pscustomobject]@{ Ok = $true; Zonen = @([pscustomobject]@{ Name = 'TZ0'; HighPrecisionTemperature = 3231 }) } }
+        Mock -ModuleName MinibenchTest Get-ThermalZonePdh { $null }
+    }
     It 'fragt nach "aus" nicht mehr nach' {
-        Mock -ModuleName MinibenchTest Get-CimInstance { @([pscustomobject]@{ Name = 'TZ0'; HighPrecisionTemperature = 3231 }) }
         Set-ModuleVar 'ThermalZoneStatus' 'aus'
         @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 0
-        Should -Invoke -ModuleName MinibenchTest Get-CimInstance -Times 0 -Exactly
+        Should -Invoke -ModuleName MinibenchTest Invoke-ThermalZoneWmi -Times 0 -Exactly
+        Should -Invoke -ModuleName MinibenchTest Get-ThermalZonePdh -Times 0 -Exactly
     }
-    It 'fragt nach "ok" direkt ab' {
-        Mock -ModuleName MinibenchTest Get-CimInstance { @([pscustomobject]@{ Name = 'TZ0'; HighPrecisionTemperature = 3231 }) }
-        Set-ModuleVar 'ThermalZoneStatus' 'ok'
+    It 'liest zuerst über PDH und fragt WMI dann nicht mehr' {
+        Mock -ModuleName MinibenchTest Get-ThermalZonePdh { [pscustomobject]@{ Zonen = @([pscustomobject]@{ Name = '\_TZ.TZ00'; HighPrecisionTemperature = 3132; Temperature = 0 }) } }
+        Set-ModuleVar 'ThermalZoneStatus' ''
+        $z = @(MinibenchTest\Get-ThermalZoneData)
+        $z.Count | Should -Be 1
+        $z[0].HighPrecisionTemperature | Should -Be 3132
+        Get-ModuleVar 'ThermalZoneStatus' | Should -Be 'pdh'
         @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 1
-        Should -Invoke -ModuleName MinibenchTest Get-CimInstance -Times 1 -Exactly
+        Should -Invoke -ModuleName MinibenchTest Invoke-ThermalZoneWmi -Times 0 -Exactly
     }
-    It 'die erste Abfrage läuft mit Zeitlimit in einem eigenen Runspace' {
+    It 'PDH ohne Zonen: abgeschaltet, ohne WMI zu fragen' {
+        Mock -ModuleName MinibenchTest Get-ThermalZonePdh { [pscustomobject]@{ Zonen = @() } }
+        Set-ModuleVar 'ThermalZoneStatus' ''
+        @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 0
+        Get-ModuleVar 'ThermalZoneStatus' | Should -Be 'aus'
+        Should -Invoke -ModuleName MinibenchTest Invoke-ThermalZoneWmi -Times 0 -Exactly
+    }
+    It 'ohne PDH über WMI, danach höchstens alle 10 s' {
+        Set-ModuleVar 'ThermalZoneStatus' ''
+        @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 1
+        Get-ModuleVar 'ThermalZoneStatus' | Should -Be 'ok'
+        @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 1
+        Should -Invoke -ModuleName MinibenchTest Invoke-ThermalZoneWmi -Times 1 -Exactly
+        Set-ModuleVar 'ThermalZoneAt' ((Get-Date).AddSeconds(-11))
+        @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 1
+        Should -Invoke -ModuleName MinibenchTest Invoke-ThermalZoneWmi -Times 2 -Exactly
+    }
+    It 'eine WMI-Abfrage ohne Antwort schaltet die Thermalzonen für den Lauf ab' {
+        Mock -ModuleName MinibenchTest Invoke-ThermalZoneWmi { [pscustomobject]@{ Ok = $false; Zonen = @() } }
+        Set-ModuleVar 'ThermalZoneStatus' 'ok'
+        @(MinibenchTest\Get-ThermalZoneData).Count | Should -Be 0
+        Get-ModuleVar 'ThermalZoneStatus' | Should -Be 'aus'
+    }
+    It 'die WMI-Abfrage läuft mit Zeitlimit in einem eigenen Runspace, PDH liest beide Zähler der Zonen' {
         $t = Get-PartText 'Kern\Grundgeruest.ps1'
         $t | Should -Match 'AsyncWaitHandle\.WaitOne'
         $t | Should -Match 'function Get-CpuSample \{\s+\$tz = @\(Get-ThermalZoneData\)'
+        $cs = Get-SrcText 'Kern/Sensoren.cs'
+        $cs | Should -Match 'Thermal Zone Information\(\*\)\\High Precision Temperature'
         (Get-PartText 'Kern\Sensoren.ps1') | Should -Not -Match 'Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation'
+    }
+}
+
+# ab v4.15 (Praxistest vom 04.12.2026): 23 % Hintergrundlast, die genannten Prozesse ergaben zusammen 7 %
+Describe 'Hintergrundlast vor Messungen' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Format-HintergrundlastText'
+    }
+    It 'nennt die drei größten Prozesse und den Rest, wenn er mindestens 3 % ausmacht' {
+        $p = @([pscustomobject]@{ Name = 'MsMpEng'; Anteil = 4.2 }, [pscustomobject]@{ Name = 'Leos Minibench (Messprozess)'; Anteil = 2.1 },
+               [pscustomobject]@{ Name = 'svchost'; Anteil = 1.4 }, [pscustomobject]@{ Name = 'explorer'; Anteil = 1.1 }, [pscustomobject]@{ Name = 'klein'; Anteil = 0.4 })
+        $t = MinibenchTest\Format-HintergrundlastText 23 $p
+        $t | Should -Match '^MsMpEng \(4 % CPU\), Leos Minibench \(Messprozess\) \(2 % CPU\), svchost \(1 % CPU\); die übrigen 15 % verteilen sich'
+        $t | Should -Not -Match 'explorer'
+    }
+    It 'ohne Rest kein Zusatz, ohne Prozess über 1 % ein klarer Satz' {
+        MinibenchTest\Format-HintergrundlastText 18 @([pscustomobject]@{ Name = 'Setup'; Anteil = 17 }) | Should -Be 'Setup (17 % CPU)'
+        MinibenchTest\Format-HintergrundlastText 18 @([pscustomobject]@{ Name = 'a'; Anteil = 0.5 }) | Should -Match '^kein einzelner Prozess über 1 %'
+        MinibenchTest\Format-HintergrundlastText 18 @() | Should -Match '^kein einzelner Prozess über 1 %'
+    }
+    It 'misst Gesamtlast und Prozesse im selben Fenster und zählt den eigenen Prozess mit' {
+        $s = Get-PartText 'Kern\Sensoren.ps1'
+        $s | Should -Match "Leos Minibench \(Messprozess\)"
+        $s | Should -Not -Match '\$_\.Id -ne \$PID -and \$_\.Id -ne 0'
     }
 }

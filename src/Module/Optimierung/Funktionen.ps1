@@ -200,7 +200,17 @@ function Set-OptVolumeProperty([string]$Letter, [hashtable]$Property) {
 function Get-OptHibernate { $s = Get-RegValueState 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabled'; return [bool]($s.Vorhanden -and [int]$s.Wert -ne 0) }
 function Set-OptHibernate([bool]$On) { $r = Invoke-PowerCfg $(if ($On) { '/hibernate on' } else { '/hibernate off' }); if ($r.ExitCode -ne 0) { throw ('powercfg /hibernate meldet {0}: {1}' -f $r.ExitCode, ($r.Output + $r.Error).Trim()) } }
 function Get-OptAdapterPower { return @(Get-NetAdapter -Physical -ErrorAction Stop | Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Name; Zustand = [string]$_.AllowComputerToTurnOffDevice } }) }
-function Set-OptAdapterPower([string]$Name, [string]$Zustand) { Set-NetAdapterPowerManagement -Name $Name -AllowComputerToTurnOffDevice $Zustand -NoRestart -ErrorAction Stop }
+# ab v4.15 über das Objekt: Set-NetAdapterPowerManagement kennt keinen Parameter -AllowComputerToTurnOffDevice (Praxistest
+# vom 04.12.2026: "Es wurde kein Parameter gefunden ..." für jeden Adapter). Der Wert wird am Objekt aus
+# Get-NetAdapterPowerManagement gesetzt und das Objekt zurückgeschrieben.
+function Set-OptAdapterPower([string]$Name, [string]$Zustand) {
+    $p = Get-NetAdapterPowerManagement -Name $Name -ErrorAction Stop
+    $p.AllowComputerToTurnOffDevice = $Zustand
+    $p | Set-NetAdapterPowerManagement -NoRestart -ErrorAction Stop
+}
+function Get-OptAdapterPowerCommand([string]$Name, [string]$Zustand) {
+    return ('$p = Get-NetAdapterPowerManagement -Name ''{0}''; $p.AllowComputerToTurnOffDevice = ''{1}''; $p | Set-NetAdapterPowerManagement' -f ($Name -replace "'", "''"), $Zustand)
+}
 function Get-OptDefender {
     $st = $null; try { $st = Get-MpComputerStatus -ErrorAction Stop } catch { }
     if (-not $st -or -not $st.AntivirusEnabled -or [string]$st.AMRunningMode -notin 'Normal', '') { return $null }
@@ -249,7 +259,7 @@ function Format-OptAction($A) {
                 'Indizierung' { return 'Win32_Volume IndexingEnabled = false für alle festen Laufwerke' }
                 'Ruhezustand' { return 'powercfg /hibernate off' }
                 'Energieplan' { return ('powercfg /setactive {0}' -f $A.Werte) }
-                'NetzwerkEnergie' { return 'Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled (physische Adapter)' }
+                'NetzwerkEnergie' { return 'AllowComputerToTurnOffDevice = Disabled über Get- und Set-NetAdapterPowerManagement (physische Adapter)' }
                 'Defender' { return ('Set-MpPreference {0}' -f (($A.Werte -split ';') -join ', ')) }
                 'DnsOverHttps' { return ('DNS-Server {0} für aktive Adapter, EnableAutoDoh = 2' -f $A.Werte) }
                 'Speicherreserve' { return 'Set-WindowsReservedStorageState Disabled' }
@@ -496,7 +506,7 @@ function Invoke-OptSpecial($Entry, $A, $Env, [switch]$Pruefen) {
                 try {
                     Set-OptAdapterPower $a.Name 'Disabled'
                     [void](Add-ChangeRecord -Modul $mod -Schritt $step -Titel $ttl -Risiko 'Aendern' -Art 'NetzwerkEnergie' -Ziel ('Netzwerkadapter {0}' -f $a.Name) -Vorher 'Enabled' -Nachher 'Disabled' `
-                        -Daten ([ordered]@{ Adapter = $a.Name; Vorher = 'Enabled' }) -Gegenbefehl ('Set-NetAdapterPowerManagement -Name ''{0}'' -AllowComputerToTurnOffDevice Enabled' -f $a.Name))
+                        -Daten ([ordered]@{ Adapter = $a.Name; Vorher = 'Enabled' }) -Gegenbefehl (Get-OptAdapterPowerCommand $a.Name 'Enabled'))
                     $n++
                 } catch { $err += ('{0}: {1}' -f $a.Name, $_.Exception.Message) }
             }
@@ -549,7 +559,12 @@ function Invoke-OptSpecial($Entry, $A, $Env, [switch]$Pruefen) {
             if (-not $st) { return (New-OptResult 'fehlt' 'reservierter Speicher nicht abfragbar') }
             if ($st -eq 'Disabled') { return (New-OptResult 'bereits') }
             if ($Pruefen) { return (New-OptResult 'offen' $st) }
-            try { Set-OptReservedStorage 'Disabled' } catch { return (New-OptResult 'Fehler' ('nicht möglich, solange Updates installiert werden ({0})' -f $_.Exception.Message)) }
+            try { Set-OptReservedStorage 'Disabled' }
+            catch {
+                # 0x800F0975: Windows wartet gerade Updates ab, der reservierte Speicher ist belegt (Praxistest 4.14)
+                if ([string]$_.Exception.Message -match '0x800f0975') { return (New-OptResult 'aufgeschoben' 'Windows installiert gerade Updates, der reservierte Speicher ist belegt. Nach dem nächsten Neustart erneut ausführen.') }
+                return (New-OptResult 'Fehler' $_.Exception.Message)
+            }
             [void](Add-ChangeRecord -Modul $mod -Schritt $step -Titel $ttl -Risiko 'Aendern' -Art 'Speicherreserve' -Ziel 'Reservierter Speicher' -Vorher $st -Nachher 'Disabled' `
                 -Daten ([ordered]@{ Vorher = $st }) -Gegenbefehl 'Set-WindowsReservedStorageState -State Enabled')
             return (New-OptResult 'geaendert' '' 1)
@@ -963,6 +978,7 @@ function Invoke-OptEntry($Entry, $Env = (Get-OptEnvironment)) {
         if ($r.Status -eq 'Fehler') { $err += $r.Text } elseif ($r.Text -and $r.Status -ne 'fehlt') { $info += $r.Text }
     }
     $erg = $(if ($err.Count -and -not $n) { 'Fehler' } elseif ($err.Count) { 'teilweise' } elseif ($n) { 'angewendet' }
+             elseif (@($st | Where-Object { $_ -eq 'aufgeschoben' }).Count) { 'übersprungen' }
              elseif (@($st | Where-Object { $_ -eq 'bereits' }).Count) { 'bereits so' } else { 'nicht vorhanden' })
     if ($rs -or ($n -and $Entry.Neustart -eq 'immer')) { $rs = $true; $script:OptRestart.Add([string]$Entry.Titel) }
     $det = @($err) + @($info | Select-Object -Unique)

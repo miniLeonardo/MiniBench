@@ -17,7 +17,19 @@ public class DbEntry
     public int NK = -1, NW = -1, NI = -1;
     public bool HasBench { get { return Werte.Count > 0; } }
     public double Get(string k) { double v; return Werte.TryGetValue(k, out v) ? v : 0; }
-    public string DisplayName { get { return !String.IsNullOrEmpty(Name) ? Name : Computer; } }
+    public string DisplayName { get { return !String.IsNullOrEmpty(Name) ? KurzName(Name, Computer) : Computer; } }
+
+    // ab v4.15 (Deck-Karte 239): Ein Lauf ohne eigenen Namen speichert "PC (CPU, RAM, Grafik)", ohne Hardwareangaben
+    // "PC ()". Die Hardware steht in der Datenbank schon in der Zeile darunter und im Detailbereich; angezeigt wird deshalb
+    // nur der PC-Name. Eigene Namen bleiben, auch mit Klammern ("TORRENT (alt)"): gekürzt wird nur, wenn die Klammer leer
+    // ist oder eine Speichergröße nennt, wie sie der Lauf selbst einsetzt.
+    public static string KurzName(string name, string computer)
+    {
+        if (String.IsNullOrEmpty(name) || String.IsNullOrEmpty(computer)) return name ?? "";
+        if (!name.StartsWith(computer + " (", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(")")) return name;
+        string innen = name.Substring(computer.Length + 2, name.Length - computer.Length - 3).Trim();
+        return innen.Length == 0 || innen.IndexOf(" GB", StringComparison.Ordinal) >= 0 ? name.Substring(0, computer.Length) : name;
+    }
 
     public static string CleanCpuName(string name)
     {

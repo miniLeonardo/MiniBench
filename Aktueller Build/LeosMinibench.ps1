@@ -249,7 +249,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.14'
+$ScriptVersion = '4.15'
 $AppName       = 'Leos Minibench'
 # Eingebettete Referenzprofile für Leos Minibench (v3.0)
 $script:EmbeddedReferences = @{
@@ -1577,7 +1577,11 @@ function Test-IsNetworkPath([string]$Path) {
 }
 
 $script:DataDirFallback = $false
+# ab v4.15 eigene Startphase mit Dauer: Im Praxistest vom 04.12.2026 lagen bei einem Start 41 s zwischen "PowerShell bereit"
+# und "Datenordner gefunden"; dazwischen greift nur der Schreibtest auf den Stick zu.
+$swDaten = [Diagnostics.Stopwatch]::StartNew()
 $script:DataDir      = Resolve-DataDir
+Write-StartPhase ('Schreibtest im Datenordner ({0:N1} s)' -f $swDaten.Elapsed.TotalSeconds)
 # Cache, Tools und Laufzeit liegen im selben (lokalen) Datenordner; LocalDataDir bleibt als Name für ältere Stellen erhalten
 $script:LocalDataDir = $script:DataDir
 $script:ReportDir    = $(if ($script:DataDir) { Join-Path $script:DataDir 'Berichte' } else { Join-Path $env:TEMP 'LeosMinibench-Berichte' })
@@ -5750,7 +5754,17 @@ function Set-OptVolumeProperty([string]$Letter, [hashtable]$Property) {
 function Get-OptHibernate { $s = Get-RegValueState 'HKLM:\SYSTEM\CurrentControlSet\Control\Power' 'HibernateEnabled'; return [bool]($s.Vorhanden -and [int]$s.Wert -ne 0) }
 function Set-OptHibernate([bool]$On) { $r = Invoke-PowerCfg $(if ($On) { '/hibernate on' } else { '/hibernate off' }); if ($r.ExitCode -ne 0) { throw ('powercfg /hibernate meldet {0}: {1}' -f $r.ExitCode, ($r.Output + $r.Error).Trim()) } }
 function Get-OptAdapterPower { return @(Get-NetAdapter -Physical -ErrorAction Stop | Get-NetAdapterPowerManagement -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Name; Zustand = [string]$_.AllowComputerToTurnOffDevice } }) }
-function Set-OptAdapterPower([string]$Name, [string]$Zustand) { Set-NetAdapterPowerManagement -Name $Name -AllowComputerToTurnOffDevice $Zustand -NoRestart -ErrorAction Stop }
+# ab v4.15 über das Objekt: Set-NetAdapterPowerManagement kennt keinen Parameter -AllowComputerToTurnOffDevice (Praxistest
+# vom 04.12.2026: "Es wurde kein Parameter gefunden ..." für jeden Adapter). Der Wert wird am Objekt aus
+# Get-NetAdapterPowerManagement gesetzt und das Objekt zurückgeschrieben.
+function Set-OptAdapterPower([string]$Name, [string]$Zustand) {
+    $p = Get-NetAdapterPowerManagement -Name $Name -ErrorAction Stop
+    $p.AllowComputerToTurnOffDevice = $Zustand
+    $p | Set-NetAdapterPowerManagement -NoRestart -ErrorAction Stop
+}
+function Get-OptAdapterPowerCommand([string]$Name, [string]$Zustand) {
+    return ('$p = Get-NetAdapterPowerManagement -Name ''{0}''; $p.AllowComputerToTurnOffDevice = ''{1}''; $p | Set-NetAdapterPowerManagement' -f ($Name -replace "'", "''"), $Zustand)
+}
 function Get-OptDefender {
     $st = $null; try { $st = Get-MpComputerStatus -ErrorAction Stop } catch { }
     if (-not $st -or -not $st.AntivirusEnabled -or [string]$st.AMRunningMode -notin 'Normal', '') { return $null }
@@ -5799,7 +5813,7 @@ function Format-OptAction($A) {
                 'Indizierung' { return 'Win32_Volume IndexingEnabled = false für alle festen Laufwerke' }
                 'Ruhezustand' { return 'powercfg /hibernate off' }
                 'Energieplan' { return ('powercfg /setactive {0}' -f $A.Werte) }
-                'NetzwerkEnergie' { return 'Set-NetAdapterPowerManagement -AllowComputerToTurnOffDevice Disabled (physische Adapter)' }
+                'NetzwerkEnergie' { return 'AllowComputerToTurnOffDevice = Disabled über Get- und Set-NetAdapterPowerManagement (physische Adapter)' }
                 'Defender' { return ('Set-MpPreference {0}' -f (($A.Werte -split ';') -join ', ')) }
                 'DnsOverHttps' { return ('DNS-Server {0} für aktive Adapter, EnableAutoDoh = 2' -f $A.Werte) }
                 'Speicherreserve' { return 'Set-WindowsReservedStorageState Disabled' }
@@ -6046,7 +6060,7 @@ function Invoke-OptSpecial($Entry, $A, $Env, [switch]$Pruefen) {
                 try {
                     Set-OptAdapterPower $a.Name 'Disabled'
                     [void](Add-ChangeRecord -Modul $mod -Schritt $step -Titel $ttl -Risiko 'Aendern' -Art 'NetzwerkEnergie' -Ziel ('Netzwerkadapter {0}' -f $a.Name) -Vorher 'Enabled' -Nachher 'Disabled' `
-                        -Daten ([ordered]@{ Adapter = $a.Name; Vorher = 'Enabled' }) -Gegenbefehl ('Set-NetAdapterPowerManagement -Name ''{0}'' -AllowComputerToTurnOffDevice Enabled' -f $a.Name))
+                        -Daten ([ordered]@{ Adapter = $a.Name; Vorher = 'Enabled' }) -Gegenbefehl (Get-OptAdapterPowerCommand $a.Name 'Enabled'))
                     $n++
                 } catch { $err += ('{0}: {1}' -f $a.Name, $_.Exception.Message) }
             }
@@ -6099,7 +6113,12 @@ function Invoke-OptSpecial($Entry, $A, $Env, [switch]$Pruefen) {
             if (-not $st) { return (New-OptResult 'fehlt' 'reservierter Speicher nicht abfragbar') }
             if ($st -eq 'Disabled') { return (New-OptResult 'bereits') }
             if ($Pruefen) { return (New-OptResult 'offen' $st) }
-            try { Set-OptReservedStorage 'Disabled' } catch { return (New-OptResult 'Fehler' ('nicht möglich, solange Updates installiert werden ({0})' -f $_.Exception.Message)) }
+            try { Set-OptReservedStorage 'Disabled' }
+            catch {
+                # 0x800F0975: Windows wartet gerade Updates ab, der reservierte Speicher ist belegt (Praxistest 4.14)
+                if ([string]$_.Exception.Message -match '0x800f0975') { return (New-OptResult 'aufgeschoben' 'Windows installiert gerade Updates, der reservierte Speicher ist belegt. Nach dem nächsten Neustart erneut ausführen.') }
+                return (New-OptResult 'Fehler' $_.Exception.Message)
+            }
             [void](Add-ChangeRecord -Modul $mod -Schritt $step -Titel $ttl -Risiko 'Aendern' -Art 'Speicherreserve' -Ziel 'Reservierter Speicher' -Vorher $st -Nachher 'Disabled' `
                 -Daten ([ordered]@{ Vorher = $st }) -Gegenbefehl 'Set-WindowsReservedStorageState -State Enabled')
             return (New-OptResult 'geaendert' '' 1)
@@ -6513,6 +6532,7 @@ function Invoke-OptEntry($Entry, $Env = (Get-OptEnvironment)) {
         if ($r.Status -eq 'Fehler') { $err += $r.Text } elseif ($r.Text -and $r.Status -ne 'fehlt') { $info += $r.Text }
     }
     $erg = $(if ($err.Count -and -not $n) { 'Fehler' } elseif ($err.Count) { 'teilweise' } elseif ($n) { 'angewendet' }
+             elseif (@($st | Where-Object { $_ -eq 'aufgeschoben' }).Count) { 'übersprungen' }
              elseif (@($st | Where-Object { $_ -eq 'bereits' }).Count) { 'bereits so' } else { 'nicht vorhanden' })
     if ($rs -or ($n -and $Entry.Neustart -eq 'immer')) { $rs = $true; $script:OptRestart.Add([string]$Entry.Titel) }
     $det = @($err) + @($info | Select-Object -Unique)
@@ -9382,6 +9402,10 @@ public partial class DiagGui
         public readonly Button BandKnopf;
         public Control Inhalt, Seitenteil, Fuss;
         public int SeitenteilBreite = 300, SeitenteilHoehe = 250;
+        // ab v4.15: Steht das Seitenteil unter der Liste und bliebe weniger Höhe als SeitenteilMinHoehe, entfällt es, damit die
+        // Liste nicht auf eine Zeile schrumpft (0 = immer zeigen). SeitenteilAus meldet das der Seite.
+        public int SeitenteilMinHoehe;
+        public bool SeitenteilAus;
         bool bandSichtbar;
 
         public ListenSeite(string titel, string einleitung, string knopf)
@@ -9461,7 +9485,10 @@ public partial class DiagGui
                     Fuss.SetBounds(0, h - fh, w, fh); unten = h - fh - UI.S(6);
                 }
                 int rest = Math.Max(UI.S(120), unten - y);
-                if (Seitenteil == null) { if (Inhalt != null) Inhalt.SetBounds(0, y, w, rest); }
+                // Visible nicht abfragen (falsch, solange die Seite im Hintergrund steht), sondern den eigenen Zustand setzen
+                bool aus = Seitenteil != null && SeitenteilMinHoehe > 0 && ToolSpalten(w) < 2 && rest < UI.S(SeitenteilMinHoehe);
+                if (Seitenteil != null && aus != SeitenteilAus) { SeitenteilAus = aus; Seitenteil.Visible = !aus; }
+                if (Seitenteil == null || aus) { if (Inhalt != null) Inhalt.SetBounds(0, y, w, rest); }
                 else if (ToolSpalten(w) >= 2)
                 {
                     int sw = UI.S(SeitenteilBreite), gap = UI.S(UI.Abstand4);
@@ -14505,6 +14532,9 @@ public partial class DiagGui
     public class DbZeile : ListenZeile
     {
         public DbEntry E; public string Key = "", Name = ""; public bool Gruppe; public int Anzahl = 1;
+        // Lauf, aus dem die Hardware der Gerätezeile stammt: der neueste mit Hardwareangaben (ab v4.15, Deck-Karte 239).
+        // Der neueste Lauf selbst kann ohne sie sein (nur Optimierung oder Wartung).
+        public DbEntry Hw;
     }
 
     internal ListenSeite dbSeite;
@@ -14745,6 +14775,8 @@ public partial class DiagGui
         lvDb.Spalten.Add(new ListenSpalte("    Befunde", UI.S(86), false, 9));
         lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise";
         lvDb.Spalten[5].Hinweis = "Bilder je Sekunde im Rendertest, sonst der Speicherdurchsatz der Grafikeinheit";
+        dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
+        lvDb.Resize += delegate { OrdneDbSpalten(); };
         lvDb.SpalteGeklickt += OnDbColumnClick;
         lvDb.HakenGeklickt += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E == null || String.IsNullOrEmpty(d.E.Path)) return; if (!dbHaken.Remove(d.E.Path)) dbHaken.Add(d.E.Path); FillDbList(); };
         lvDb.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
@@ -14796,6 +14828,8 @@ public partial class DiagGui
         dbDetail = new DetailKarte(); dbDetail.Zeichne = ZeichneDbDetail; dbDetail.AutoScroll = true; dbDetail.Padding = new Padding(0);
         dbDetail.Scroll += delegate { dbDetail.Invalidate(); }; dbDetail.MouseWheel += delegate { dbDetail.Invalidate(); };
         dbSeite.SeitenteilBreite = 320;
+        // im niedrigen Fenster bekommt die Liste den Platz; die Aktionen gibt es auch im Kontextmenü (ab v4.15, Deck-Karte 239)
+        dbSeite.SeitenteilMinHoehe = 420;
         lnkDbName = KartenVerweis("Name ändern"); lnkDbName.Margin = new Padding(0); lnkDbName.LinkClicked += delegate { RenameSelectedEntry(); };
         Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
         btnOpenReport = UI.Secondary("Bericht öffnen"); btnOpenReport.Margin = new Padding(0);
@@ -14829,6 +14863,25 @@ public partial class DiagGui
         dbSeite.Fuege(lvDb, dbDetail, dbFuss);
         FillDbList();
         return dbSeite.Seite;
+    }
+
+    // Schmale Liste (ab v4.15, Deck-Karte 239): Bis v4.14 blieben alle Messspalten stehen, und der Gerätename schrumpfte im
+    // kleinen Fenster auf wenige Buchstaben. Jetzt entfallen zuerst RAM lesen, dann CPU multi, dann Grafik, solange der
+    // Name sonst schmaler als 220 Punkte würde. Punkte, Datum und Befunde bleiben immer.
+    internal int[] dbSpaltenBreiten;
+    static readonly int[] dbEntbehrlich = new int[] { 4, 3, 5 };
+    internal void OrdneDbSpalten()
+    {
+        if (lvDb == null || dbSpaltenBreiten == null || lvDb.Width <= 0) return;
+        int fest = 0;
+        for (int i = 1; i < lvDb.Spalten.Count; i++) { lvDb.Spalten[i].Breite = dbSpaltenBreiten[i]; fest += dbSpaltenBreiten[i]; }
+        int frei = lvDb.Width - UI.S(80);
+        foreach (int i in dbEntbehrlich)
+        {
+            if (frei - fest >= UI.S(220)) break;
+            fest -= dbSpaltenBreiten[i]; lvDb.Spalten[i].Breite = 0;
+        }
+        lvDb.Invalidate();
     }
 
     // Befunde "0 / 2 / 5" farbig: kritisch rot und Warnungen gelb, sobald es welche gibt
@@ -14876,7 +14929,7 @@ public partial class DiagGui
             Rectangle oben = new Rectangle(r.X, r.Y + UI.S(4), nw, halb - UI.S(2));
             ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FFett, oben, c, false);
             if (ew > 0) ZeilenListe.Etikett(g, et, e.IsReference ? "akzent" : "skip", r.X + nw + UI.S(8), oben, 0);
-            ZeilenListe.Schreibe(g, DbHardware(e), ZeilenListe.FKlein, new Rectangle(r.X, r.Y + halb, grenze - r.X, halb - UI.S(4)), UI.Muted, false);
+            ZeilenListe.Schreibe(g, DbHardware(z.Hw ?? e), ZeilenListe.FKlein, new Rectangle(r.X, r.Y + halb, grenze - r.X, halb - UI.S(4)), UI.Muted, false);
         }
         else ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FText, new Rectangle(r.X, r.Y, grenze - r.X, r.Height), c, false);
         Color wc = z.Gruppe ? c : UI.Muted;
@@ -14982,21 +15035,17 @@ public partial class DiagGui
             {
                 geraete++;
                 DbEntry newest = entries[0];
+                // ab v4.15: ein eigener Name (auch aus einem älteren Lauf) vor dem Namen, den ein Lauf selbst eingesetzt hat
                 string devName = "";
-                foreach (DbEntry e in entries)
-                {
-                    if (!String.IsNullOrEmpty(e.Name))
-                    {
-                        devName = e.Name;
-                        break;
-                    }
-                }
+                foreach (DbEntry e in entries) if (!String.IsNullOrEmpty(e.Name) && DbEntry.KurzName(e.Name, e.Computer) == e.Name) { devName = e.Name; break; }
+                if (devName.Length == 0) foreach (DbEntry e in entries) if (!String.IsNullOrEmpty(e.Name)) { devName = e.DisplayName; break; }
                 if (String.IsNullOrEmpty(devName))
                 {
                     devName = !String.IsNullOrEmpty(newest.DisplayName) ? newest.DisplayName : (!String.IsNullOrEmpty(newest.Computer) ? newest.Computer : "System");
                 }
 
                 DbZeile kopf = NeueDbZeile(newest, devName, k, true, entries.Count);
+                foreach (DbEntry e in entries) if (DbHardware(e).Length > 0) { kopf.Hw = e; break; }
                 lvDb.Zeilen.Add(kopf);
                 // wie bisher steht die Zeile des Geräts für den neuesten Lauf, darunter folgen die älteren
                 if (kopf.Offen) for (int i = 1; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
@@ -15015,7 +15064,8 @@ public partial class DiagGui
 
         int laeufe = 0; foreach (DbEntry e in db) if (!e.IsReference) laeufe++;
         SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(laeufe, "Lauf", "Läufe"));
-        SetText(dbSeite.Unter, AblageKurz(dataDir));
+        // ab v4.15 kein zweites Mal der Datenordner im Kopf: Er steht vollständig im Fuß der Seite (Deck-Karte 239)
+        SetText(dbSeite.Unter, "");
         UpdateToggleGroupsButton();
         if (navDb != null) { navDb.Desc = db.Count + " Systeme, vergleichen und verwalten"; navDb.Invalidate(); }
         UpdateDbButtons();
@@ -15142,7 +15192,8 @@ public partial class DiagGui
             if (g != null) using (Pen pl = new Pen(UI.Line)) g.DrawLine(pl, x, y, x + w, y);
             y += UI.S(8);
             string[] kn = new string[] { "Prozessor", "Grafik", "Speicher", "Laufwerke", "Befunde" };
-            string[] kw = new string[] { e.CpuDisplay, e.Gpu, e.Ram, e.Disk, e.IsReference ? "" : DbBefundText(e) };
+            DbEntry hw = z != null && z.Gruppe && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
+            string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, e.IsReference ? "" : DbBefundText(e) };
             int kl = UI.S(74);
             for (int i = 0; i < kn.Length; i++)
             {
@@ -22820,7 +22871,19 @@ public class DbEntry
     public int NK = -1, NW = -1, NI = -1;
     public bool HasBench { get { return Werte.Count > 0; } }
     public double Get(string k) { double v; return Werte.TryGetValue(k, out v) ? v : 0; }
-    public string DisplayName { get { return !String.IsNullOrEmpty(Name) ? Name : Computer; } }
+    public string DisplayName { get { return !String.IsNullOrEmpty(Name) ? KurzName(Name, Computer) : Computer; } }
+
+    // ab v4.15 (Deck-Karte 239): Ein Lauf ohne eigenen Namen speichert "PC (CPU, RAM, Grafik)", ohne Hardwareangaben
+    // "PC ()". Die Hardware steht in der Datenbank schon in der Zeile darunter und im Detailbereich; angezeigt wird deshalb
+    // nur der PC-Name. Eigene Namen bleiben, auch mit Klammern ("TORRENT (alt)"): gekürzt wird nur, wenn die Klammer leer
+    // ist oder eine Speichergröße nennt, wie sie der Lauf selbst einsetzt.
+    public static string KurzName(string name, string computer)
+    {
+        if (String.IsNullOrEmpty(name) || String.IsNullOrEmpty(computer)) return name ?? "";
+        if (!name.StartsWith(computer + " (", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(")")) return name;
+        string innen = name.Substring(computer.Length + 2, name.Length - computer.Length - 3).Trim();
+        return innen.Length == 0 || innen.IndexOf(" GB", StringComparison.Ordinal) >= 0 ? name.Substring(0, computer.Length) : name;
+    }
 
     public static string CleanCpuName(string name)
     {
@@ -24080,6 +24143,14 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.15", "04.12.2026", "Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt",
+            "• Behoben, Sensoren: Auf einem PC mit Core i5-6600K hing das Öffnen von LibreHardwareMonitor mit PawnIO jedes Mal 30 s, danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet zuerst der Prozessor, danach Grafik, Mainboard, Akku, Arbeitsspeicher und Datenträger einzeln mit eigenem Zeitlimit. Antwortet eine Gruppe nicht, bleibt nur sie aus; das Prüfprotokoll nennt jede Stufe mit Dauer.\r\n" +
+            "• Behoben: Vor dem CPU-Benchmark und in der Momentaufnahme stand der Lauf bis zu 40 s still. ACPI-Thermalzonen kommen jetzt über die Windows-Leistungszähler (PDH) statt über WMI, die Zuverlässigkeitszähler der Datenträger laufen im Hintergrund.\r\n" +
+            "• Behoben, Benchmark: falsche Warnung „läuft nur mit 47 % des Basistakts“ unter Einzelkernlast, obwohl die Sensoren über 3.700 MHz zeigten. PCIe-Anbindung wird erst gelesen, wenn der Rendertest wirklich rendert, und ein zweites Mal in der Messung (bisher „PCIe 1.0“ auf einer GTX 1060).\r\n" +
+            "• Behoben, Optimierung: „Netzwerkadapter nicht zum Energiesparen abschalten“ scheiterte an jedem Adapter (Parameter gibt es nicht). Reservierter Speicher während laufender Updates (0x800F0975) steht als übersprungen mit Hinweis auf den nächsten Neustart da, nicht als Fehler.\r\n" +
+            "• Hintergrundlast: Gesamtlast und Verursacher stammen aus demselben Messfenster, der eigene Messprozess zählt mit, der Rest steht ausdrücklich da (bisher 23 % neben Prozessen mit zusammen 7 %).\r\n" +
+            "• Datenbank: Gerätenamen ohne doppelte Hardwareangaben, eigene Namen gehen vor, Hardwarezeile auch für Geräte, deren neuester Lauf nur eine Optimierung war, Datenordner nur noch einmal genannt. Im kleinen Fenster entfallen zuerst entbehrliche Spalten und der Detailbereich, die Liste behält ihren Platz.\r\n" +
+            "• KI-Datei nennt die Seite Wartung statt Reparatur; das Startprotokoll misst den Schreibtest im Datenordner als eigene Phase."),
         new Eintrag("4.14", "24.11.2026", "Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven",
             "• Neu, Update: Die Rückfrage vor dem Update zeigt, was die neue Version bringt (Text des Releases, höchstens 15 Zeilen, mit Bildlauf).\r\n" +
             "• Neu, Datenbank: Entf entfernt die angehakten oder markierten Läufe (mit Rückfrage), die Leertaste hakt alle markierten Läufe an oder ab.\r\n" +
@@ -24885,27 +24956,62 @@ function Get-Median($Values) {
 # danach 20 ms). Bis v4.11 stand der Lauf deshalb vor dem CPU-Benchmark fast zwei Minuten bei "Hintergrundlast wird
 # geprüft". Die erste Abfrage läuft in einem eigenen Runspace; antwortet sie nicht oder gibt es keine Zone, fragt der
 # Lauf nicht mehr nach.
+# Ab v4.15 bevorzugt über PDH (DiagPdh.ThermalZones, ohne WMI): Bis v4.14 lief nach der ersten Abfrage jede weitere
+# ohne Zeitlimit über WMI, im Benchmark bei jedem CPU-Messpunkt (alle 300 ms). Im Praxistest vom 04.12.2026 standen
+# Benchmark und Momentaufnahme danach jeweils rund 40 s ohne erkennbaren Schritt. Ohne PDH-Zählersatz bleibt WMI, und
+# auch dort läuft jetzt jede Abfrage mit Zeitlimit.
 $script:ThermalZoneStatus = ''
+# Thermalzonen über PDH wie die WMI-Klasse (Name, HighPrecisionTemperature in Zehntel Kelvin); $null ohne Zählersatz
+function Get-ThermalZonePdh {
+    if (-not ('DiagPdh' -as [type])) { return $null }
+    $z = $null
+    try { $z = [DiagPdh]::ThermalZones() } catch { return $null }
+    if ($null -eq $z) { return $null }
+    $l = @(foreach ($x in @($z)) { if ($x -and $x.Name) { [pscustomobject]@{ Name = [string]$x.Name; HighPrecisionTemperature = $(if ([double]::IsNaN([double]$x.Kelvin)) { 0 } else { [math]::Round([double]$x.Kelvin * 10) }); Temperature = 0 } } })
+    return [pscustomobject]@{ Zonen = $l }
+}
 function Get-ThermalZoneData([int]$TimeoutSec = 5) {
     if ($script:ThermalZoneStatus -eq 'aus') { return @() }
-    if ($script:ThermalZoneStatus -eq 'ok') { return @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue) }
-    $raw = @(); $ps = $null
+    if ($script:ThermalZoneStatus -eq 'pdh') { $p = Get-ThermalZonePdh; if ($p) { return @($p.Zonen) }; return @() }
+    if ($script:ThermalZoneStatus -eq '') {
+        $p = Get-ThermalZonePdh
+        if ($p) {
+            $script:ThermalZoneStatus = $(if (@($p.Zonen).Count) { 'pdh' } else { 'aus' })
+            return @($p.Zonen)
+        }
+    }
+    # WMI: Zonen ändern sich langsam, deshalb höchstens alle 10 s neu abfragen, und jede Abfrage mit Zeitlimit
+    if ($script:ThermalZoneStatus -eq 'ok' -and ((Get-Date) - $script:ThermalZoneAt).TotalSeconds -lt 10) { return @($script:ThermalZoneCache) }
+    $w = Invoke-ThermalZoneWmi $TimeoutSec
+    if (-not $w -or -not $w.Ok) {
+        $script:ThermalZoneStatus = 'aus'; $script:ThermalZoneCache = @()
+        try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in diesem Lauf abgeschaltet' -f $TimeoutSec) } catch { }
+        return @()
+    }
+    $raw = @($w.Zonen | Where-Object { $_ })
+    if ($script:ThermalZoneStatus -ne 'ok') { $script:ThermalZoneStatus = $(if ($raw.Count) { 'ok' } else { 'aus' }) }
+    $script:ThermalZoneCache = $raw; $script:ThermalZoneAt = Get-Date
+    return $raw
+}
+$script:ThermalZoneCache = @(); $script:ThermalZoneAt = [datetime]::MinValue
+
+# WMI-Abfrage der Thermalzonen in einem eigenen Runspace. Ok = $false, wenn sie nicht innerhalb des Zeitlimits antwortet
+# (Ergebnis als Objekt: Eine leere Liste käme beim Aufrufer sonst als $null an).
+function Invoke-ThermalZoneWmi([int]$TimeoutSec = 5) {
+    $raw = @(); $ps = $null; $ok = $true
     try {
         $ps = [powershell]::Create()
         [void]$ps.AddScript('@(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue)')
         $h = $ps.BeginInvoke()
-        if ($h.AsyncWaitHandle.WaitOne([math]::Max(1, $TimeoutSec) * 1000)) {
-            $raw = @($ps.EndInvoke($h) | Where-Object { $_ })
-            $script:ThermalZoneStatus = $(if ($raw.Count) { 'ok' } else { 'aus' })
-        } else {
+        if ($h.AsyncWaitHandle.WaitOne([math]::Max(1, $TimeoutSec) * 1000)) { $raw = @($ps.EndInvoke($h) | Where-Object { $_ }) }
+        else {
+            $ok = $false
             try { [void]$ps.BeginStop($null, $null) } catch { }
             $ps = $null   # nicht freigeben: Dispose würde auf die hängende Abfrage warten
-            $script:ThermalZoneStatus = 'aus'
-            try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in diesem Lauf abgeschaltet' -f $TimeoutSec) } catch { }
         }
     } catch { $raw = @() }
     finally { if ($ps) { try { $ps.Dispose() } catch { } } }
-    return $raw
+    return [pscustomobject]@{ Ok = $ok; Zonen = @($raw) }
 }
 
 function Get-CpuSample {
@@ -35732,7 +35838,7 @@ function Add-SmartLimitMarks([string]$Text) {
 
 function Get-KiPrompt {
     $rep = ''
-    try { $c = Get-ModuleContract 'Reparatur'; if ($c) { $rep = (@($c.Schritte | ForEach-Object { $_.Titel }) -join ', ') } } catch { }
+    try { $c = Get-ModuleContract 'Wartung'; if ($c) { $rep = (@($c.Schritte | ForEach-Object { $_.Titel }) -join ', ') } } catch { }
     $text = @'
 AUFTRAG AN DIE KI (bitte zuerst lesen)
 
@@ -35749,7 +35855,7 @@ Antwortformat (auf Deutsch, sachlich und knapp)
 A. Kurzfazit: Zustand des PCs in höchstens fünf Sätzen mit Ampel (grün, gelb, rot).
 B. Probleme nach Dringlichkeit als Tabelle: Problem, Beleg aus den Daten, wahrscheinliche Ursache, Sicherheit der Einschätzung (hoch, mittel, niedrig).
 C. Lösung je Problem aus B, nummeriert vom einfachsten und risikoärmsten zum aufwendigsten. Je Schritt immer beide Wege:
-   1. In der Oberfläche: der genaue Klickpfad (Windows-Einstellungen, Systemsteuerung, Geräte-Manager, Datenträgerverwaltung, BIOS/UEFI mit dem üblichen Menünamen) oder die passende Reparatur in Leos Minibench (Seite Reparatur, Liste unten).
+   1. In der Oberfläche: der genaue Klickpfad (Windows-Einstellungen, Systemsteuerung, Geräte-Manager, Datenträgerverwaltung, BIOS/UEFI mit dem üblichen Menünamen) oder die passende Aufgabe in Leos Minibench (Seite Wartung, Liste unten).
    2. Sofort per PowerShell: ein fertiger Befehlsblock zum Kopieren in PowerShell als Administrator, der die Änderung direkt umsetzt. Werte aus den Daten einsetzen (Laufwerksbuchstaben, Gerätenamen, Dienstnamen, Energieplan-GUIDs), keine Platzhalter, die erst ersetzt werden müssen; anonymisierte Angaben in spitzen Klammern nie in Befehle übernehmen. Danach eine Zeile, die den Erfolg prüft, und der Befehl zum Rückgängigmachen.
    Geht ein Schritt nicht per Befehl (BIOS-Einstellung, Hardwaretausch, Treiber von der Herstellerseite), das ausdrücklich sagen und nur den Weg in der Oberfläche nennen. Dazu je Schritt: Risiko, ob ein Neustart nötig ist und woran man den Erfolg erkennt. Vor Schritten mit Datenverlustrisiko auf eine Sicherung hinweisen.
    Zum Schluss von C alle PowerShell-Befehle noch einmal in einem einzigen Block, in der empfohlenen Reihenfolge, mit Kommentarzeilen je Schritt. Befehle mit Datenverlust- oder Startrisiko darin nur auskommentiert und mit Warnung.
@@ -35780,7 +35886,7 @@ Hinweise zu den Daten
 9. Auf Geräten mit Grafikkarte und Prozessorgrafik nennt der Benchmark je Wert die gemessene Grafikeinheit. Werte der Prozessorgrafik sagen nichts über die Grafikkarte.
 10. Akku: Verschleiß = 1 minus volle Ladekapazität durch Designkapazität. Ab 30 % spürbar kürzere Laufzeit, ab 50 % Austausch sinnvoll.
 '@
-    if ($rep) { $text += "`r`n11. Reparaturen in Leos Minibench (Seite Reparatur, mit Wiederherstellungspunkt und Protokoll): $rep." }
+    if ($rep) { $text += "`r`n11. Aufgaben der Wartung in Leos Minibench (Seite Wartung, mit Wiederherstellungspunkt und Protokoll): $rep." }
     return $text
 }
 
@@ -36089,7 +36195,8 @@ function Save-DbEntry {
     $dev = Get-DeviceIdentity
     $o = [ordered]@{
         Format    = $script:DbFormat
-        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } else { '{0} ({1})' -f $env:COMPUTERNAME, ((@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }) -join ', ') })
+        # ohne Hardwareangaben (Lauf nur mit Optimierung oder Wartung) nur der PC-Name; bis v4.14 "PC ()" (Deck-Karte 239)
+        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } else { $hwTeile = @(@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }); if ($hwTeile.Count) { '{0} ({1})' -f $env:COMPUTERNAME, ($hwTeile -join ', ') } else { $env:COMPUTERNAME } })
         Computer  = $env:COMPUTERNAME
         Geraet    = [ordered]@{ Id = $dev.Id; Guete = $dev.Guete; Quellen = @($dev.Quellen) }
         Datum     = (Get-Date).ToString('yyyy-MM-dd HH:mm', $script:Inv)
@@ -37416,6 +37523,7 @@ public static class DiagSensors
 {
     static Assembly lhm;
     static object computer;
+    static Type tComputer;
     static string lhmDir = "";
     static PropertyInfo pHwList, pHwName, pHwType, pHwSensors, pHwSub, pSName, pSType, pSValue, pSId, pSParams, pParName, pParValue;
     static MethodInfo mUpdate;
@@ -37482,6 +37590,7 @@ public static class DiagSensors
             Set(tc, c, "IsMemoryEnabled", memory); Set(tc, c, "IsStorageEnabled", storage); Set(tc, c, "IsBatteryEnabled", battery);
             Set(tc, c, "IsControllerEnabled", controller); Set(tc, c, "IsNetworkEnabled", false); Set(tc, c, "IsPsuEnabled", controller);
             tc.GetMethod("Open", Type.EmptyTypes).Invoke(c, null);
+            tComputer = tc;
             computer = c;
             return true;
         }
@@ -37514,6 +37623,65 @@ public static class DiagSensors
         {
             Hung = true;
             LastError = "LibreHardwareMonitor antwortet nicht (Öffnen dauerte länger als " + (Math.Max(1000, timeoutMs) / 1000) + " s)";
+            return false;
+        }
+        LastError = err;
+        return ok;
+    }
+
+    // Stufenweises Öffnen (ab v4.15). Praxistest vom 04.12.2026 (Core i5-6600K, ASRock Z170 Gaming K4, frisch installiertes
+    // Windows 11): Das Öffnen aller Gruppen in einem Aufruf dauerte mit PawnIO länger als 30 s, in zwei Läufen hintereinander.
+    // Danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet OpenTimed nur
+    // den Prozessor, die übrigen Gruppen schaltet EnableTimed einzeln zu (die Bibliothek legt eine Gruppe beim Setzen von
+    // IsXxxEnabled an, außerhalb ihrer Sperre). Antwortet eine Gruppe nicht, bleibt nur sie aus: Sie steht in LateGroups,
+    // ihre Geräte liest Read nicht (auch wenn sie später doch noch fertig wird), und Close ruft die Bibliothek nicht mehr
+    // auf, solange ein Zuschalten hängt. Gruppennamen: Gpu, Motherboard, Battery, Memory, Storage, Controller.
+    static readonly object stageGate = new object();
+    static List<string> lateGroups = new List<string>();
+    static List<string> skipTypes = new List<string>();
+    static volatile bool stageHung;
+    public static string[] LateGroups { get { lock (stageGate) return lateGroups.ToArray(); } }
+
+    static string[] GroupTypes(string group)
+    {
+        switch (group)
+        {
+            case "Gpu": return new string[] { "GpuNvidia", "GpuAmd", "GpuIntel" };
+            case "Motherboard": return new string[] { "Motherboard", "SuperIO", "EmbeddedController" };
+            case "Battery": return new string[] { "Battery" };
+            case "Memory": return new string[] { "Memory" };
+            case "Storage": return new string[] { "Storage" };
+            case "Controller": return new string[] { "Cooler", "Psu", "PowerMonitor" };
+            default: return new string[0];
+        }
+    }
+
+    static bool IsSkippedType(string type)
+    {
+        lock (stageGate) return skipTypes.Count > 0 && skipTypes.Contains(type);
+    }
+
+    public static bool EnableTimed(string group, int timeoutMs)
+    {
+        if (Hung || computer == null || tComputer == null) { LastError = "LibreHardwareMonitor ist nicht geöffnet"; return false; }
+        string[] types = GroupTypes(group);
+        if (types.Length == 0) { LastError = "unbekannte Gruppe " + group; return false; }
+        lock (stageGate) { if (lateGroups.Contains(group)) { LastError = group + " hat in diesem Lauf schon einmal nicht geantwortet"; return false; } }
+        object c = computer; Type tc = tComputer;
+        string[] props = group == "Controller" ? new string[] { "IsControllerEnabled", "IsPsuEnabled" } : new string[] { "Is" + group + "Enabled" };
+        bool ok = false; string err = "";
+        System.Threading.Thread t = new System.Threading.Thread(delegate()
+        {
+            try { foreach (string p in props) Set(tc, c, p, true); ok = true; }
+            catch (Exception ex) { Exception x = ex; while (x is TargetInvocationException && x.InnerException != null) x = x.InnerException; err = x.GetType().Name + ": " + x.Message; }
+        });
+        t.IsBackground = true; t.Name = "LHM " + group; t.Priority = System.Threading.ThreadPriority.Highest;
+        t.Start();
+        if (!t.Join(Math.Max(500, timeoutMs)))
+        {
+            lock (stageGate) { lateGroups.Add(group); foreach (string ty in types) if (!skipTypes.Contains(ty)) skipTypes.Add(ty); }
+            stageHung = true;
+            LastError = group + " antwortet nicht (Öffnen dauerte länger als " + (Math.Max(500, timeoutMs) / 1000.0).ToString("0.#", CultureInfo.InvariantCulture) + " s)";
             return false;
         }
         LastError = err;
@@ -37601,7 +37769,8 @@ public static class DiagSensors
         System.Threading.Thread r = readThread, d = storageThread;
         // Zustand der Abfragen vergessen; ein hängender Thread läuft im Hintergrund aus und endet mit dem Prozess
         readThread = null; storageThread = null; storageDone = false; storageAt = DateTime.MinValue; lastGood = new SensorReading[0]; lastGoodAt = DateTime.MinValue;
-        if (Hung) { computer = null; return; }   // hängende Bibliothek nicht noch einmal aufrufen
+        // hängende Bibliothek nicht noch einmal aufrufen; ab v4.15 auch nicht, solange eine Gruppe beim Zuschalten hängt
+        if (Hung || stageHung) { computer = null; return; }
         // laufende Abfragen kurz abwarten; hängen sie, nicht schließen (Close würde mit ihnen hängen)
         if ((r != null && r.IsAlive && !r.Join(10000)) || (d != null && d.IsAlive && !d.Join(20000))) { computer = null; return; }
         try { computer.GetType().GetMethod("Close", Type.EmptyTypes).Invoke(computer, null); } catch { }
@@ -37759,6 +37928,7 @@ public static class DiagSensors
         {
             string type = "";
             try { type = Convert.ToString(pHwType.GetValue(hw, null)); } catch { }
+            if (IsSkippedType(type)) continue;   // Gruppe hat beim Zuschalten nicht geantwortet (ab v4.15)
             if (type == "Storage") disks.Add(hw); else rest.Add(hw);
         }
         UpdateStorage(disks);
@@ -37922,9 +38092,80 @@ public static class DiagPdh
         return r;
     }
 
+    // ACPI-Thermalzonen über PDH (ab v4.15). Bis v4.14 fragte jeder CPU-Messpunkt (im Benchmark alle 300 ms) die
+    // WMI-Leistungsklasse Win32_PerfFormattedData_Counters_ThermalZoneInformation ab, nach der ersten Abfrage ohne
+    // Zeitlimit; WMI kann dabei minutenlang hängen (Fallstrick 21) und belastet die CPU während der Messung. PDH liest
+    // denselben Zählersatz ohne WMI. Rückgabe: je Zone Name (\_TZ.xxx) und Temperatur in Kelvin (NaN = fehlt);
+    // null, wenn der Zählersatz fehlt (dann bleibt der Weg über WMI mit Zeitlimit).
+    public class Zone { public string Name = ""; public double Kelvin = double.NaN; }
+    static IntPtr tzq = IntPtr.Zero, tzHigh = IntPtr.Zero, tzTemp = IntPtr.Zero;
+    static bool tzTried;
+
+    static Dictionary<string, double> Instances(IntPtr c)
+    {
+        Dictionary<string, double> res = new Dictionary<string, double>();
+        if (c == IntPtr.Zero) return res;
+        uint size = 0, count;
+        uint r = PdhGetFormattedCounterArray(c, FMT_DOUBLE | FMT_NOCAP100, ref size, out count, IntPtr.Zero);
+        if (r != MORE_DATA || size == 0) return res;
+        IntPtr buf = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (PdhGetFormattedCounterArray(c, FMT_DOUBLE | FMT_NOCAP100, ref size, out count, buf) != 0) return res;
+            int step = Marshal.SizeOf(typeof(FmtItem));
+            for (int i = 0; i < count; i++)
+            {
+                FmtItem it = (FmtItem)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + (long)i * step), typeof(FmtItem));
+                string n = Marshal.PtrToStringUni(it.Name) ?? "";
+                if (n.Length == 0 || (it.Value.CStatus != 0 && it.Value.CStatus != 1)) continue;
+                res[n] = it.Value.Value;
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+        return res;
+    }
+
+    public static Zone[] ThermalZones()
+    {
+        lock (gate)
+        {
+            try
+            {
+                if (tzq == IntPtr.Zero)
+                {
+                    if (tzTried) return null;
+                    tzTried = true;
+                    IntPtr h;
+                    if (PdhOpenQuery(null, IntPtr.Zero, out h) != 0) return null;
+                    if (PdhAddEnglishCounter(h, @"\Thermal Zone Information(*)\High Precision Temperature", IntPtr.Zero, out tzHigh) != 0) tzHigh = IntPtr.Zero;
+                    if (PdhAddEnglishCounter(h, @"\Thermal Zone Information(*)\Temperature", IntPtr.Zero, out tzTemp) != 0) tzTemp = IntPtr.Zero;
+                    if (tzHigh == IntPtr.Zero && tzTemp == IntPtr.Zero) { PdhCloseQuery(h); return null; }
+                    tzq = h;
+                }
+                if (PdhCollectQueryData(tzq) != 0) return new Zone[0];
+                Dictionary<string, double> hi = Instances(tzHigh), lo = Instances(tzTemp);
+                List<Zone> res = new List<Zone>();
+                foreach (string n in hi.Count > 0 ? hi.Keys : lo.Keys)
+                {
+                    Zone z = new Zone(); z.Name = n;
+                    double v;
+                    if (hi.TryGetValue(n, out v) && v > 0) z.Kelvin = v / 10.0;
+                    else if (lo.TryGetValue(n, out v) && v > 0) z.Kelvin = v;
+                    res.Add(z);
+                }
+                return res.ToArray();
+            }
+            catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; return new Zone[0]; }
+        }
+    }
+
     public static void Close()
     {
-        lock (gate) { if (q != IntPtr.Zero) { try { PdhCloseQuery(q); } catch { } q = IntPtr.Zero; } }
+        lock (gate)
+        {
+            if (q != IntPtr.Zero) { try { PdhCloseQuery(q); } catch { } q = IntPtr.Zero; }
+            if (tzq != IntPtr.Zero) { try { PdhCloseQuery(tzq); } catch { } tzq = IntPtr.Zero; tzTried = false; }
+        }
     }
 }
 
@@ -38366,7 +38607,7 @@ function Test-IsArm64 {
 
 function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
     if ($script:Sens) { return $script:Sens }
-    $s = [pscustomobject]@{ Lhm = $false; LhmVersion = ''; LhmFehler = ''; LhmGrund = ''; LhmLief = $false; Treiber = 'nicht verwendet'; TreiberOk = $false; NvSmi = (Find-NvidiaSmi); Quellen = @(); Hinweise = New-Object System.Collections.Generic.List[string]; Geoeffnet = Get-Date; StorageCache = @(); StorageZeit = [datetime]::MinValue; GpuLimits = @{}; StorageTimeout = $false; LhmVerzoegert = $false }
+    $s = [pscustomobject]@{ Lhm = $false; LhmVersion = ''; LhmFehler = ''; LhmGrund = ''; LhmLief = $false; Treiber = 'nicht verwendet'; TreiberOk = $false; NvSmi = (Find-NvidiaSmi); Quellen = @(); Hinweise = New-Object System.Collections.Generic.List[string]; Geoeffnet = Get-Date; StorageCache = @(); StorageZeit = [datetime]::MinValue; GpuLimits = @{}; StorageTimeout = $false; LhmVerzoegert = $false; LhmStufen = '' }
     $script:Sens = $s
     Remove-PawnIoLeftover -Uebernehmen:$Treiber
     $tools = Get-SensorToolState
@@ -38399,9 +38640,7 @@ function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
             $s.Treiber = $r.Text; $s.TreiberOk = $r.Ok
             if (-not $r.Ok) { $s.Hinweise.Add($r.Text) }
         } else { $s.Treiber = 'ohne PawnIO (CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter fehlen)' }
-        if ([DiagSensors]::OpenTimed($tools.LhmDll, $true, $true, $true, $true, (-not $OhneDatentraeger), $true, $false, 30000)) {
-            $s.Lhm = $true; $s.LhmLief = $true; $s.LhmVersion = [DiagSensors]::LibVersion
-        } else { $s.LhmGrund = 'Startfehler'; $s.LhmFehler = [DiagSensors]::LastError; $s.Hinweise.Add(('LibreHardwareMonitor ließ sich nicht starten: {0}' -f [DiagSensors]::LastError)) }
+        Open-SensorLibrary $s $tools.LhmDll -OhneDatentraeger:$OhneDatentraeger
     }
     # Power-Limit der NVIDIA-Karten als Plausibilitätsgrenze für die GPU-Leistung
     if ($s.NvSmi) { try { $s.GpuLimits = Get-NvidiaPowerLimits $s.NvSmi } catch { } }
@@ -38415,6 +38654,67 @@ function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
     $st = Get-SensorGlobalState $s
     Send-GuiEvent 'SENSSTAT' $st.State $st.Text
     return $s
+}
+
+# LibreHardwareMonitor stufenweise öffnen (ab v4.15): zuerst der Prozessor (höchstens 20 s), danach Grafik, Mainboard,
+# Akku, Arbeitsspeicher und Datenträger einzeln, je höchstens 8 s und zusammen höchstens 20 s. Bis v4.14 öffnete ein
+# einziger Aufruf alle Gruppen mit 30 s Zeitlimit: Im Praxistest vom 04.12.2026 (Core i5-6600K, Z170, PawnIO) lief er
+# zweimal ab, der Lauf stand jedes Mal so lange still und hatte danach keinen einzigen Wert der Bibliothek. Arbeitsspeicher
+# (SPD über SMBus) und Datenträger (SMART) kommen zuletzt, weil sie am ehesten warten. Jede Stufe steht mit ihrer Dauer
+# im Prüfprotokoll; eine Gruppe, die nicht antwortet, bleibt für diesen Lauf aus und wird als Hinweis genannt.
+$script:SensorStufen = @(
+    @{ Gruppe = 'Gpu'; Text = 'Grafik' }, @{ Gruppe = 'Motherboard'; Text = 'Mainboard' }, @{ Gruppe = 'Battery'; Text = 'Akku' },
+    @{ Gruppe = 'Memory'; Text = 'Arbeitsspeicher' }, @{ Gruppe = 'Storage'; Text = 'Datenträger' })
+$script:SensorOeffnenMs = @{ Prozessor = 20000; Stufe = 8000; Gesamt = 20000 }
+# Fortschritt: im Lauf als Unterzeile, in der Live-Ansicht der Seite Sensoren als Statuszeile
+function Show-SensorOpenStep([string]$Text) {
+    if ($SensorLive) { Send-GuiEvent 'SENSINFO' ('Sensoren: ' + $Text); return }
+    try { Show-Sub 'Sensoren' $Text -1 } catch { }
+}
+function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
+    $s = $Session
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    Show-SensorOpenStep 'Prozessor wird geöffnet'
+    if (-not [DiagSensors]::OpenTimed($Dll, $true, $false, $false, $false, $false, $false, $false, [int]$script:SensorOeffnenMs.Prozessor)) {
+        $s.LhmGrund = 'Startfehler'; $s.LhmFehler = [DiagSensors]::LastError
+        $s.Hinweise.Add(('LibreHardwareMonitor ließ sich nicht starten: {0}' -f [DiagSensors]::LastError))
+        try { Write-Checkpoint 'INFO' ('Sensoren: LibreHardwareMonitor Prozessor nach {0:N1} s ohne Erfolg ({1}), {2}' -f $sw.Elapsed.TotalSeconds, [DiagSensors]::LastError, $s.Treiber) } catch { }
+        return
+    }
+    $s.Lhm = $true; $s.LhmLief = $true; $s.LhmVersion = [DiagSensors]::LibVersion
+    $log = New-Object System.Collections.Generic.List[string]
+    $log.Add(('Prozessor {0:N1} s' -f $sw.Elapsed.TotalSeconds))
+    $budget = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($st in $script:SensorStufen) {
+        if ($OhneDatentraeger -and $st.Gruppe -eq 'Storage') { continue }
+        $rest = [int]$script:SensorOeffnenMs.Gesamt - [int]$budget.ElapsedMilliseconds
+        if ($rest -lt 1000) {
+            $log.Add(('{0} nicht geöffnet (Zeitrahmen verbraucht)' -f $st.Text))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} nicht geöffnet, weil andere Gruppen den Zeitrahmen fürs Öffnen verbraucht haben' -f $st.Text))
+            continue
+        }
+        if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
+            # hing schon beim vorigen Öffnen in diesem Prozess (Live-Ansicht): nicht noch einmal aufrufen
+            $log.Add(('{0} bleibt aus (antwortete vorher nicht)' -f $st.Text))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in diesem Lauf schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
+            continue
+        }
+        Show-SensorOpenStep ('{0} wird geöffnet' -f $st.Text)
+        $t0 = $budget.ElapsedMilliseconds
+        $ok = [DiagSensors]::EnableTimed([string]$st.Gruppe, [int][math]::Min([int]$script:SensorOeffnenMs.Stufe, $rest))
+        $dauer = ($budget.ElapsedMilliseconds - $t0) / 1000.0
+        if ($ok) { $log.Add(('{0} {1:N1} s' -f $st.Text, $dauer)); continue }
+        $err = [string][DiagSensors]::LastError
+        if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
+            $log.Add(('{0} antwortet nicht ({1:N0} s, abgeschaltet)' -f $st.Text, $dauer))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer))
+        } else {
+            $log.Add(('{0} Fehler ({1})' -f $st.Text, $err))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} ließ sich nicht öffnen ({1})' -f $st.Text, $err))
+        }
+    }
+    $s.LhmStufen = ($log -join ', ')
+    try { Write-Checkpoint 'INFO' ('Sensoren: LibreHardwareMonitor {0} geöffnet in {1:N1} s ({2}), {3}' -f [DiagSensors]::LibVersion, $sw.Elapsed.TotalSeconds, $s.LhmStufen, $s.Treiber) } catch { }
 }
 
 function Get-SensorGlobalState($Session = $null) {
@@ -38800,9 +39100,47 @@ function Get-StorageTempReadings([int]$TimeoutSec = 15) {
         }
     } catch { $raw = @() }
     finally { if ($ps) { try { $ps.Dispose() } catch { } } }
+    return (ConvertFrom-StorageTempRaw $raw)
+}
+
+function ConvertFrom-StorageTempRaw($Raw) {
     $res = @()
-    foreach ($d in $raw) { if ($d -and $d.Temp -gt 0) { $res += New-SensorReading ('win/disk/{0}/temp' -f $d.Id) 'Windows' 'Datenträger' ([string]$d.Name) 'Temperatur' 'Temperatur' '°C' $d.Temp 'Storage' } }
+    foreach ($d in @($Raw)) { if ($d -and $d.Temp -gt 0) { $res += New-SensorReading ('win/disk/{0}/temp' -f $d.Id) 'Windows' 'Datenträger' ([string]$d.Name) 'Temperatur' 'Temperatur' '°C' $d.Temp 'Storage' } }
     return $res
+}
+
+# Zuverlässigkeitszähler im Hintergrund (ab v4.15): Benchmark und Lasttest warten nicht mehr auf sie. Bis v4.14 wartete
+# schon der erste Messpunkt vor dem CPU-Benchmark bis zu 15 s (Praxistest vom 04.12.2026: die Abfrage antwortete nie).
+# Jetzt startet ein Aufruf die Abfrage und kehrt sofort zurück; ein späterer Aufruf holt das Ergebnis ab. Nur die
+# Momentaufnahme (-Warten) wartet, insgesamt höchstens $TimeoutSec. Läuft eine Abfrage länger, bleibt sie für den Lauf aus.
+$script:StorageQuery = $null
+function Update-StorageTempCache($Session, [switch]$Warten, [int]$TimeoutSec = 15) {
+    $s = $Session
+    if (-not $s -or $s.StorageTimeout) { return }
+    $q = $script:StorageQuery
+    if (-not $q) {
+        if (-not $Warten -and ((Get-Date) - $s.StorageZeit).TotalSeconds -lt 30) { return }   # höchstens alle 30 s
+        try {
+            $ps = [powershell]::Create()
+            [void]$ps.AddScript(${function:Get-StorageTempRaw}.ToString())
+            $q = [pscustomobject]@{ Ps = $ps; Handle = $ps.BeginInvoke(); Uhr = [Diagnostics.Stopwatch]::StartNew() }
+            $script:StorageQuery = $q
+        } catch { $s.StorageZeit = Get-Date; return }
+    }
+    $wait = $(if ($Warten) { [int][math]::Max(0, $TimeoutSec * 1000 - $q.Uhr.ElapsedMilliseconds) } else { 0 })
+    if ($q.Handle.AsyncWaitHandle.WaitOne($wait)) {
+        $raw = @(); try { $raw = @($q.Ps.EndInvoke($q.Handle)) } catch { }
+        try { $q.Ps.Dispose() } catch { }
+        $script:StorageQuery = $null
+        $s.StorageCache = @(ConvertFrom-StorageTempRaw $raw); $s.StorageZeit = Get-Date
+        return
+    }
+    if ($q.Uhr.Elapsed.TotalSeconds -lt $TimeoutSec) { return }
+    try { [void]$q.Ps.BeginStop($null, $null) } catch { }
+    $script:StorageQuery = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
+    $s.StorageTimeout = $true
+    $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec))
+    try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
 }
 
 function Get-BatteryReadings {
@@ -38870,9 +39208,9 @@ function Get-SensorReadings([switch]$MitDatentraeger, $CpuSample = $null) {
     if (-not (& $has 'Akku' 'Spannung')) { foreach ($r in (Get-BatteryReadings)) { $all.Add($r) } }
     $diskReal = @($all | Where-Object { $_.Gruppe -eq 'Datenträger' -and $_.Art -eq 'Temperatur' -and $_.Name -notmatch $script:SensorLimitPattern -and -not [double]::IsNaN($_.Wert) }).Count
     if (-not $diskReal) {
-        # Zuverlässigkeitszähler sind langsam: höchstens alle 30 Sekunden neu lesen
-        if ($s -and ($MitDatentraeger -or ((Get-Date) - $s.StorageZeit).TotalSeconds -ge 30)) { $s.StorageCache = @(Get-StorageTempReadings); $s.StorageZeit = Get-Date }
-        if ($s) { foreach ($r in $s.StorageCache) { $all.Add(($r | Select-Object *)) } } elseif ($MitDatentraeger) { foreach ($r in (Get-StorageTempReadings)) { $all.Add($r) } }
+        # Zuverlässigkeitszähler sind langsam: höchstens alle 30 Sekunden neu lesen, im Hintergrund (ab v4.15)
+        if ($s) { Update-StorageTempCache $s -Warten:$MitDatentraeger; foreach ($r in @($s.StorageCache)) { $all.Add(($r | Select-Object *)) } }
+        elseif ($MitDatentraeger) { foreach ($r in (Get-StorageTempReadings)) { $all.Add($r) } }
     }
     Set-SensorClassification $all $(if ($s) { $s.GpuLimits } else { $null })
     return , [object[]](Sort-SensorReadings $all)
@@ -39210,7 +39548,7 @@ function Start-BenchSensors {
     $b = [pscustomobject]@{ On = $false; T0 = (Get-Date); Samples = (New-Object System.Collections.ArrayList); Teil = ''; Teile = (New-Object System.Collections.ArrayList)
         Zuletzt = [datetime]::MinValue; IntervallMs = 2000; Idle = $null; TjMax = $null; Bad = @{}; StorageMs = $null; Fehler = '' }
     $script:BenchSens = $b
-    Show-Sub 'Benchmark' 'Sensoren werden geöffnet (höchstens 30 Sekunden)' -1
+    Show-Sub 'Benchmark' 'Sensoren werden geöffnet' -1
     try { [void](Open-SensorSession -Treiber:$SensorTreiber) } catch { $b.Fehler = $_.Exception.Message }
     try { [DiagSensors]::ResetStats() } catch { }
     $s = $null; try { $s = Get-CpuSample } catch { }
@@ -39384,6 +39722,18 @@ function Test-OnBattery {
     return $false
 }
 
+# Verursacher der Hintergrundlast als Text: die drei größten Prozesse ab 1 %, dazu der Rest, wenn er mindestens 3 % ausmacht
+function Format-HintergrundlastText([double]$Gesamt, $Prozesse) {
+    $top = @(@($Prozesse) | Where-Object { $_ -and $_.Anteil -ge 1 } | Sort-Object Anteil -Descending | Select-Object -First 3)
+    $teile = @($top | ForEach-Object { '{0} ({1:N0} % CPU)' -f $_.Name, $_.Anteil })
+    $summe = [double](@($top | ForEach-Object { [double]$_.Anteil }) | Measure-Object -Sum).Sum
+    $rest = $Gesamt - $summe
+    if (-not $teile.Count) { return 'kein einzelner Prozess über 1 %, die Last verteilt sich auf Systemdienste, Treiber und viele kleine Prozesse' }
+    $txt = $teile -join ', '
+    if ($rest -ge 3) { $txt += ('; die übrigen {0:N0} % verteilen sich auf Systemdienste, Treiber und weitere Prozesse' -f $rest) }
+    return $txt
+}
+
 # Hintergrundlast vor Messungen (Benchmark, Lasttest) erkennen
 function Test-HintergrundlastVorMessung([string]$Phase = 'Benchmark') {
     Show-Sub $Phase 'Hintergrundlast vor der Messung wird geprüft' -1
@@ -39406,19 +39756,22 @@ function Test-HintergrundlastVorMessung([string]$Phase = 'Benchmark') {
             $currLoad = if ($s -and $null -ne $s.Last) { [double]$s.Last } else { 0.0 }
             if ($currLoad -le 15.0) { break }
         }
+        # Gesamtlast und Verursacher im selben Fenster von 2 s (ab v4.15). Bis v4.14 stammte die Gesamtlast aus einem
+        # anderen Messpunkt als die Prozesse, und der eigene Prozess fehlte: Im Praxistest vom 04.12.2026 standen 23 % CPU
+        # neben Prozessen, die zusammen 7 % ergaben. Der eigene Prozess zählt mit (Sensorabfragen laufen dort), der Rest
+        # (Systemdienste, Treiber, Interrupts, viele kleine Prozesse) wird ausdrücklich genannt.
+        $t0 = @{}
+        foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue)) { try { $t0[$pr.Id] = $pr.TotalProcessorTime.TotalMilliseconds } catch { } }
+        try { [void](Get-CpuSample) } catch { }
+        $swP = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 2000; $span = [math]::Max(1.0, $swP.Elapsed.TotalMilliseconds) * [Environment]::ProcessorCount
         $s = $null; try { $s = Get-CpuSample } catch { }
         $finalLoad = if ($s -and $null -ne $s.Last) { [double]$s.Last } else { $avgLoad }
         if ($finalLoad -gt 15.0) {
-            # Verursacher aus der CPU-Zeit der letzten 2 Sekunden, ohne diesen Prozess. Bis v4.01 die seit dem Prozessstart
-            # gesammelte CPU-Zeit: Das nannte Prozesse, die gerade gar nichts taten, und die eigene PowerShell.
-            $t0 = @{}
-            foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue)) { try { $t0[$pr.Id] = $pr.TotalProcessorTime.TotalMilliseconds } catch { } }
-            $swP = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep -Milliseconds 2000; $span = [math]::Max(1.0, $swP.Elapsed.TotalMilliseconds) * [Environment]::ProcessorCount
-            $topProcs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.Id -ne 0 -and $t0.ContainsKey($_.Id) } | ForEach-Object {
+            $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne 0 -and $t0.ContainsKey($_.Id) } | ForEach-Object {
                     $ms = $null; try { $ms = $_.TotalProcessorTime.TotalMilliseconds } catch { }
-                    if ($null -ne $ms) { [pscustomobject]@{ Name = $_.ProcessName; Anteil = ($ms - $t0[$_.Id]) / $span * 100 } }
-                } | Where-Object { $_.Anteil -ge 1 } | Sort-Object Anteil -Descending | Select-Object -First 3 | ForEach-Object { '{0} ({1:N0} % CPU)' -f $_.Name, $_.Anteil })
-            $procText = if ($topProcs.Count) { $topProcs -join ', ' } else { 'keine ermittelbar' }
+                    if ($null -ne $ms) { [pscustomobject]@{ Name = $(if ($_.Id -eq $PID) { 'Leos Minibench (Messprozess)' } else { $_.ProcessName }); Anteil = ($ms - $t0[$_.Id]) / $span * 100 } }
+                })
+            $procText = Format-HintergrundlastText $finalLoad $procs
             $script:AblaufHintergrundlast = $true
             Add-Finding INFO $Phase ('Erhöhte Hintergrundlast vor {0} ({1:N0} % CPU): {2}. Die Messwerte können dadurch niedriger ausfallen.' -f $Phase, $finalLoad, $procText)
             Add-Line ('  Hinweis: Erhöhte Hintergrundlast vor {0} ({1:N0} % CPU): {2}' -f $Phase, $finalLoad, $procText)
@@ -39666,6 +40019,14 @@ function Add-RenderFindings($Res, [string]$Context, $Tdr = @()) {
     return $st
 }
 
+# Von zwei Lesungen der PCIe-Anbindung die höhere (Generation, dann Breite); fehlt eine, gilt die andere
+function Select-PcieLinkBest($A, $B) {
+    if (-not $A) { return $B }
+    if (-not $B) { return $A }
+    if ([int]$B.GenNow -gt [int]$A.GenNow -or ([int]$B.GenNow -eq [int]$A.GenNow -and [int]$B.WidthNow -gt [int]$A.WidthNow)) { return $B }
+    return $A
+}
+
 # Benchmark: jede Grafikeinheit nacheinander (Messungen nie parallel), Aufwärmen und Messen mit fester Szene
 function Invoke-RenderBenchmark($Adapters, [int]$Width, [int]$Height, [int]$Preview, [int]$WarmupMs, [int]$MeasureMs) {
     $out = New-Object System.Collections.Generic.List[object]
@@ -39681,15 +40042,25 @@ function Invoke-RenderBenchmark($Adapters, [int]$Width, [int]$Height, [int]$Prev
         [void][DiagGpu]::Start($r)
         $total = [double]($WarmupMs + $MeasureMs + 6600)
         $sw = [Diagnostics.Stopwatch]::StartNew()
-        # ab v4.03: PCIe-Anbindung während des Aufwärmens lesen (Karte unter Last). Danach senken viele Karten die
+        # ab v4.03: PCIe-Anbindung während des Rendertests lesen (Karte unter Last). Danach senken viele Karten die
         # Generation sofort wieder ab; die GTX 1070 stand im Bericht so mit "PCIe 1.0".
-        $linkDone = -not ($script:RenderLinkIds -and @($script:RenderLinkIds).Count)
-        $linkAt = [math]::Max(1500, [math]::Min(2500, $WarmupMs - 500))
+        # ab v4.15: erst 1 s nachdem der Test wirklich rendert (Aufwärmen oder Messung) und ein zweites Mal 3 s in der
+        # Messung, der höhere Wert gilt. Bis v4.14 fest 2,5 s nach dem Start: Auf der GTX 1060 des Praxistests vom
+        # 04.12.2026 waren Gerät und Shader dann noch nicht fertig, der Bericht nannte "PCIe 1.0 x16 (gemessen unter Last)".
+        $linkIds = @($script:RenderLinkIds | Where-Object { $_ })
+        $linkReads = 0; $loadSince = $null; $measSince = $null
         while (-not $r.Done) {
-            if (-not $linkDone -and $sw.ElapsedMilliseconds -ge $linkAt) {
-                $linkDone = $true
-                if (-not $script:RenderLinkLoad) { $script:RenderLinkLoad = @{} }
-                foreach ($lid in @($script:RenderLinkIds)) { if (-not $script:RenderLinkLoad.ContainsKey($lid)) { try { $lk = Get-PcieLink $lid; if ($lk) { $script:RenderLinkLoad[$lid] = $lk } } catch { } } }
+            if ($linkIds.Count -and $linkReads -lt 2) {
+                $ph = [string]$r.Phase
+                if (-not $loadSince -and $ph -in 'Aufwärmen', 'Messung') { $loadSince = [Diagnostics.Stopwatch]::StartNew() }
+                if (-not $measSince -and $ph -eq 'Messung') { $measSince = [Diagnostics.Stopwatch]::StartNew() }
+                $due = $(if ($linkReads -eq 0) { $loadSince -and $loadSince.ElapsedMilliseconds -ge 1000 } else { $measSince -and $measSince.ElapsedMilliseconds -ge 3000 })
+                if ($due) {
+                    $linkReads++
+                    if (-not $script:RenderLinkLoad) { $script:RenderLinkLoad = @{} }
+                    foreach ($lid in $linkIds) { try { $lk = Select-PcieLinkBest $script:RenderLinkLoad[$lid] (Get-PcieLink $lid); if ($lk) { $script:RenderLinkLoad[$lid] = $lk } } catch { } }
+                    if ($linkReads -eq 1 -and $MeasureMs -le 0) { $linkReads = 2 }
+                }
             }
             if ((Get-Command Test-SkipRequested -ErrorAction SilentlyContinue) -and (Test-SkipRequested)) {
                 $r.Stop = $true
@@ -42623,6 +42994,14 @@ function Test-CpuHybridName([string]$Name) {
     if ($n -match '(?i)\bi[3579]-1[23]\d\d[A-Z]*\b') { return $true }
     return $false
 }
+# Leistung des Kerns unter Einzelkernlast in % des Nenntakts (ab v4.15): je Messpunkt der höhere Wert aus dem
+# höchsten Kern (MaxLeistung) und dem Gesamtwert (Leistung), davon der Median. Bis v4.14 nur der höchste Kern: Auf dem
+# Core i5-6600K (Praxistest vom 04.12.2026) wandert der eine Thread zwischen den vier Kernen, jeder Kern meldete nur
+# den Anteil seiner Rechenzeit (47 %), der Gesamtwert gleichzeitig 103 bis 120 %. Die Warnung "läuft nur mit 47 % des
+# Basistakts" war falsch; die Sensoren zeigten im selben Abschnitt im Mittel 3.729 MHz.
+function Get-CpuEinzelkernLeistung($Samples) {
+    return (Get-Median (@($Samples) | Where-Object { $_ } | ForEach-Object { [math]::Max([double]$_.MaxLeistung, [double]$_.Leistung) } | Where-Object { $_ -gt 0 }))
+}
 function Get-CpuHybrid([string]$Name) {
     $k = @(Get-CpuKernklassen)
     if ($k.Count) { return [pscustomobject]@{ Hybrid = (@($k | Select-Object -Unique).Count -gt 1); Quelle = 'Kerntypen' } }
@@ -42693,7 +43072,7 @@ if ($script:BenchSel['CPU']) {
             $expScal = $(if ($hybrid) { $cores * 0.8 + $smt * 0.9 } else { $cores + $smt * 0.9 })
             if ($expScal -lt 1) { $expScal = 1 }
             $scalIdx = [int][math]::Round($scal / $expScal * 100)
-            $stPerf = Get-Median ($sST | ForEach-Object { $_.MaxLeistung } | Where-Object { $_ -gt 0 })
+            $stPerf = Get-CpuEinzelkernLeistung $sST
             $mtPerf = Get-Median ($sMT | ForEach-Object { $_.Leistung } | Where-Object { $_ -gt 0 })
             $keyCpu = 'CPU|' + $cpuName
             Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Einzelkern' -Wert $ptsST -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $ptsST) -Key ($keyCpu + '|ST') -RefKey 'CPU|ST' -Hinweis 'eigene Rechenlast aus Ganzzahl- und Gleitkommaoperationen, ein Thread'
@@ -42912,12 +43291,12 @@ if ($script:BenchSel['GPU']) {
             }
             # Anbindung bevorzugt aus dem Rendertest (unter Last, ab v4.03), sonst direkt danach; im Leerlauf senken
             # Grafikkarten die PCIe-Generation oft ab
-            $glink = $null
+            $glink = $null; $glinkLast = $false
             foreach ($g in $gpus) {
                 $unterLast = [bool]($script:RenderLinkLoad -and $script:RenderLinkLoad.ContainsKey([string]$g.PNPDeviceID))
                 $link = $(if ($unterLast) { $script:RenderLinkLoad[[string]$g.PNPDeviceID] } else { Get-PcieLink $g.PNPDeviceID })
                 if (-not $link) { continue }
-                if ($g -eq $gMain) { $glink = $link }
+                if ($g -eq $gMain) { $glink = $link; $glinkLast = $unterLast }
                 Add-Line ('  {0}: angebunden mit {1}{3}, möglich {2}' -f $g.Name, (Format-Pcie $link), (Format-Pcie $link -Max), $(if ($unterLast) { ' (gemessen unter Last)' } else { '' }))
                 if ((& $isDisc $g) -and $link.WidthMax -gt 0 -and $link.WidthNow -lt $link.WidthMax) {
                     Add-Finding WARNUNG 'Leistung' ('{0} ist nur mit x{1} statt x{2} angebunden: falscher Steckplatz, Riser-Kabel oder Kontaktproblem.' -f $g.Name, $link.WidthNow, $link.WidthMax)
@@ -42925,7 +43304,9 @@ if ($script:BenchSel['GPU']) {
             }
             if ($glink) {
                 $lStat = $(if ((& $isDisc $gMain) -and $glink.WidthMax -gt 0 -and $glink.WidthNow -lt $glink.WidthMax) { 'Warnung' } elseif ($glink.GenMax -gt 0 -and $glink.GenNow -lt $glink.GenMax) { 'Info' } else { 'OK' })
-                $lHint = $(if ($lStat -eq 'Info') { 'möglich {0}. Im Leerlauf schalten viele Grafikkarten die PCIe-Generation zum Stromsparen herunter.' -f (Format-Pcie $glink -Max) } else { 'möglich ' + (Format-Pcie $glink -Max) })
+                # ab v4.15: Wurde unter Last gemessen, ist der Hinweis auf den Leerlauf keine Erklärung mehr
+                $lHint = $(if ($lStat -eq 'Info' -and $glinkLast) { 'möglich {0}, gemessen während des Rendertests. Bleibt die Generation auch unter Last niedriger, PCIe-Einstellung im BIOS, Steckplatz und Grafiktreiber prüfen.' -f (Format-Pcie $glink -Max) }
+                    elseif ($lStat -eq 'Info') { 'möglich {0}. Im Leerlauf schalten viele Grafikkarten die PCIe-Generation zum Stromsparen herunter.' -f (Format-Pcie $glink -Max) } else { 'möglich ' + (Format-Pcie $glink -Max) })
                 Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Anbindung' + $(if ($adapters.Count -gt 1) { ' ' + $gpuName })) -Wert ($glink.GenNow * 100 + $glink.WidthNow) -Einheit '' -Anzeige (Format-Pcie $glink) -Status $lStat -Hinweis $lHint
             }
             $vramOf = {
@@ -43163,8 +43544,8 @@ if ($ModLast -and (Test-StepEnabled 'Last:alle')) {
 
         # Sensoren öffnen und Leerlaufwerte messen, bevor die Last beginnt
         # Sensoren sind Beiwerk: Fehler beim Öffnen oder Lesen dürfen die Last nie verhindern
-        # Öffnen höchstens 30 Sekunden (DiagSensors.OpenTimed), danach geht es mit den Windows-Werten weiter
-        Show-Sub 'Lasttest' 'Sensoren werden geöffnet (höchstens 30 Sekunden)' -1
+        # Öffnen stufenweise mit Zeitlimits (Open-SensorLibrary), danach geht es mit den Windows-Werten weiter
+        Show-Sub 'Lasttest' 'Sensoren werden geöffnet' -1
         try { [void](Open-SensorSession -Treiber:$SensorTreiber) } catch { Add-Line ('  Sensoren ließen sich nicht öffnen: {0}. Der Lasttest läuft mit Windows-Werten.' -f $_.Exception.Message) }
         $script:LoadBadSeen = @{}
         # verzögerte Sensorabfragen nur für den Lasttest zählen (nicht aus der Diagnose davor)

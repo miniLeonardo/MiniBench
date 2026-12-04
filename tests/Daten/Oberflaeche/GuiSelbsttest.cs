@@ -84,6 +84,7 @@ public static class GuiSelbsttest
         Fall("Aenderungen.Seite", AenderungenSeite);
         Fall("Sensoren.Seite", SensorenSeite);
         Fall("Datenbank.Seite", DatenbankSeite);
+        Fall("Datenbank.KleinesFenster", DatenbankKleinesFenster);
         Fall("Versionen.Spaeter", VersionenSpaeter);
         Fall("Hintergrund.Sperre", HintergrundSperre);
         Fall("Update.Pruefsumme", UpdatePruefsumme);
@@ -1647,6 +1648,40 @@ public static class GuiSelbsttest
                 Ist(g.lvDb.SortSpalte == 2 && g.DbMarkierte().Count == 1, "Sortieren hält die Markierung");
                 g.OrdneDbDetail();
                 Ist(g.dbDetail.AutoScrollMinSize.Height > 100, "Detailbereich misst seinen Inhalt: " + g.dbDetail.AutoScrollMinSize.Height);
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.15 (Deck-Karte 239): Namen ohne doppelte Hardware, schmale Liste ohne entbehrliche Spalten, im niedrigen Fenster
+    // ohne Detailbereich
+    static void DatenbankKleinesFenster()
+    {
+        Ist(DbEntry.KurzName("TORRENT (Ryzen 5 7600X, 32 GB DDR5-6000, Radeon RX 6800)", "TORRENT") == "TORRENT", "automatischer Name wird gekürzt");
+        Ist(DbEntry.KurzName("DESKTOP-5F7D9V7 ()", "DESKTOP-5F7D9V7") == "DESKTOP-5F7D9V7", "leere Klammer entfällt");
+        Ist(DbEntry.KurzName("TORRENT (alt)", "TORRENT") == "TORRENT (alt)", "eigener Name mit Klammer bleibt");
+        Ist(DbEntry.KurzName("Alex PC", "DESKTOP-F9HRMRR") == "Alex PC", "eigener Name bleibt");
+        Ist(DbEntry.KurzName("", "PC") == "", "ohne Namen leer");
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-02 19:05", false, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                // die Seite legt die Liste (wie beim Ändern der Fenstergröße)
+                g.dbSeite.Seite.Size = new Size(UI.S(1500), UI.S(1000)); g.dbSeite.Ordne();
+                Ist(g.lvDb.Spalten[3].Breite > 0 && g.lvDb.Spalten[4].Breite > 0 && g.lvDb.Spalten[5].Breite > 0, "breit: alle Spalten, Liste " + g.lvDb.Width);
+                g.dbSeite.Seite.Size = new Size(UI.S(700), UI.S(1000)); g.dbSeite.Ordne();
+                int nw = g.lvDb.Zelle(0, new Rectangle(0, 0, g.lvDb.Width, 40)).Width;
+                Ist(g.lvDb.Spalten[4].Breite == 0 && g.lvDb.Spalten[3].Breite == 0 && nw >= UI.S(220), "schmal: RAM lesen und CPU multi entfallen, der Name behält 220 Punkte: " + nw);
+                Ist(g.lvDb.Spalten[1].Breite > 0 && g.lvDb.Spalten[2].Breite > 0 && g.lvDb.Spalten[5].Breite > 0 && g.lvDb.Spalten[6].Breite > 0, "Datum, Punkte, Grafik und Befunde bleiben");
+                g.dbSeite.Seite.Size = new Size(UI.S(1500), UI.S(1000)); g.dbSeite.Ordne();
+                Ist(g.lvDb.Spalten[3].Breite > 0 && g.lvDb.Spalten[4].Breite > 0, "wieder breit: Spalten zurück");
+                Ist(g.dbSeite.Unter.Text == "" && g.dbSeite.Anzahl.Text.Length > 0, "Datenordner nur im Fuß, nicht noch einmal im Kopf");
+                g.dbSeite.Seite.Size = new Size(UI.S(700), UI.S(520)); g.dbSeite.Ordne();
+                Ist(g.dbSeite.SeitenteilAus && g.lvDb.Height > UI.S(150), "niedrig: Liste ohne Detailbereich, Höhe " + g.lvDb.Height);
+                g.dbSeite.Seite.Size = new Size(UI.S(700), UI.S(1100)); g.dbSeite.Ordne();
+                Ist(!g.dbSeite.SeitenteilAus && g.dbDetail.Top > g.lvDb.Bottom, "hoch genug: Detailbereich unter der Liste");
             }
         }
         finally { Raeume(d); }

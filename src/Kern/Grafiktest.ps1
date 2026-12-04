@@ -237,6 +237,14 @@ function Add-RenderFindings($Res, [string]$Context, $Tdr = @()) {
     return $st
 }
 
+# Von zwei Lesungen der PCIe-Anbindung die höhere (Generation, dann Breite); fehlt eine, gilt die andere
+function Select-PcieLinkBest($A, $B) {
+    if (-not $A) { return $B }
+    if (-not $B) { return $A }
+    if ([int]$B.GenNow -gt [int]$A.GenNow -or ([int]$B.GenNow -eq [int]$A.GenNow -and [int]$B.WidthNow -gt [int]$A.WidthNow)) { return $B }
+    return $A
+}
+
 # Benchmark: jede Grafikeinheit nacheinander (Messungen nie parallel), Aufwärmen und Messen mit fester Szene
 function Invoke-RenderBenchmark($Adapters, [int]$Width, [int]$Height, [int]$Preview, [int]$WarmupMs, [int]$MeasureMs) {
     $out = New-Object System.Collections.Generic.List[object]
@@ -252,15 +260,25 @@ function Invoke-RenderBenchmark($Adapters, [int]$Width, [int]$Height, [int]$Prev
         [void][DiagGpu]::Start($r)
         $total = [double]($WarmupMs + $MeasureMs + 6600)
         $sw = [Diagnostics.Stopwatch]::StartNew()
-        # ab v4.03: PCIe-Anbindung während des Aufwärmens lesen (Karte unter Last). Danach senken viele Karten die
+        # ab v4.03: PCIe-Anbindung während des Rendertests lesen (Karte unter Last). Danach senken viele Karten die
         # Generation sofort wieder ab; die GTX 1070 stand im Bericht so mit "PCIe 1.0".
-        $linkDone = -not ($script:RenderLinkIds -and @($script:RenderLinkIds).Count)
-        $linkAt = [math]::Max(1500, [math]::Min(2500, $WarmupMs - 500))
+        # ab v4.15: erst 1 s nachdem der Test wirklich rendert (Aufwärmen oder Messung) und ein zweites Mal 3 s in der
+        # Messung, der höhere Wert gilt. Bis v4.14 fest 2,5 s nach dem Start: Auf der GTX 1060 des Praxistests vom
+        # 04.12.2026 waren Gerät und Shader dann noch nicht fertig, der Bericht nannte "PCIe 1.0 x16 (gemessen unter Last)".
+        $linkIds = @($script:RenderLinkIds | Where-Object { $_ })
+        $linkReads = 0; $loadSince = $null; $measSince = $null
         while (-not $r.Done) {
-            if (-not $linkDone -and $sw.ElapsedMilliseconds -ge $linkAt) {
-                $linkDone = $true
-                if (-not $script:RenderLinkLoad) { $script:RenderLinkLoad = @{} }
-                foreach ($lid in @($script:RenderLinkIds)) { if (-not $script:RenderLinkLoad.ContainsKey($lid)) { try { $lk = Get-PcieLink $lid; if ($lk) { $script:RenderLinkLoad[$lid] = $lk } } catch { } } }
+            if ($linkIds.Count -and $linkReads -lt 2) {
+                $ph = [string]$r.Phase
+                if (-not $loadSince -and $ph -in 'Aufwärmen', 'Messung') { $loadSince = [Diagnostics.Stopwatch]::StartNew() }
+                if (-not $measSince -and $ph -eq 'Messung') { $measSince = [Diagnostics.Stopwatch]::StartNew() }
+                $due = $(if ($linkReads -eq 0) { $loadSince -and $loadSince.ElapsedMilliseconds -ge 1000 } else { $measSince -and $measSince.ElapsedMilliseconds -ge 3000 })
+                if ($due) {
+                    $linkReads++
+                    if (-not $script:RenderLinkLoad) { $script:RenderLinkLoad = @{} }
+                    foreach ($lid in $linkIds) { try { $lk = Select-PcieLinkBest $script:RenderLinkLoad[$lid] (Get-PcieLink $lid); if ($lk) { $script:RenderLinkLoad[$lid] = $lk } } catch { } }
+                    if ($linkReads -eq 1 -and $MeasureMs -le 0) { $linkReads = 2 }
+                }
             }
             if ((Get-Command Test-SkipRequested -ErrorAction SilentlyContinue) -and (Test-SkipRequested)) {
                 $r.Stop = $true

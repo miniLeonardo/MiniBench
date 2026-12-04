@@ -288,10 +288,11 @@ Describe 'KI-Datei' {
         $script:P | Should -Match 'Zum Schluss von C alle PowerShell-Befehle noch einmal in einem einzigen Block'
         $script:P | Should -Not -Match '(?m)^F\. '
     }
-    It 'nennt alle Reparaturen von Leos Minibench aus dem Modulvertrag' {
-        $titel = @((MinibenchTest\Get-ModuleContract 'Reparatur').Schritte | ForEach-Object { $_.Titel })
+    It 'nennt alle Aufgaben der Wartung aus dem Modulvertrag' {
+        $titel = @((MinibenchTest\Get-ModuleContract 'Wartung').Schritte | ForEach-Object { $_.Titel })
         $titel.Count | Should -BeGreaterThan 3
-        $script:P | Should -Match 'Reparaturen in Leos Minibench \(Seite Reparatur'
+        $script:P | Should -Match 'Aufgaben der Wartung in Leos Minibench \(Seite Wartung'
+        $script:P | Should -Not -Match 'Seite Reparatur'
         foreach ($t in $titel) { $script:P | Should -Match ([regex]::Escape($t)) }
     }
     It 'erklärt die Unterbrechungsmessung' { $script:P | Should -Match 'Unterbrechungen der Last' }

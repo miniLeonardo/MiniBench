@@ -5,6 +5,16 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.15  (04.12.2026)  PRAXISTEST VOM 04.12.2026: SENSOREN STUFENWEISE, KEIN STILLSTAND VOR DEM BENCHMARK, DATENBANK AUFGERÄUMT
+====================================================================================================================================
+• Behoben, Sensoren: Auf einem PC mit Core i5-6600K hing das Öffnen von LibreHardwareMonitor mit PawnIO jedes Mal 30 s, danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet zuerst der Prozessor, danach Grafik, Mainboard, Akku, Arbeitsspeicher und Datenträger einzeln mit eigenem Zeitlimit. Antwortet eine Gruppe nicht, bleibt nur sie aus; das Prüfprotokoll nennt jede Stufe mit Dauer.
+• Behoben: Vor dem CPU-Benchmark und in der Momentaufnahme stand der Lauf bis zu 40 s still. ACPI-Thermalzonen kommen jetzt über die Windows-Leistungszähler (PDH) statt über WMI, die Zuverlässigkeitszähler der Datenträger laufen im Hintergrund.
+• Behoben, Benchmark: falsche Warnung „läuft nur mit 47 % des Basistakts“ unter Einzelkernlast, obwohl die Sensoren über 3.700 MHz zeigten. PCIe-Anbindung wird erst gelesen, wenn der Rendertest wirklich rendert, und ein zweites Mal in der Messung (bisher „PCIe 1.0“ auf einer GTX 1060).
+• Behoben, Optimierung: „Netzwerkadapter nicht zum Energiesparen abschalten“ scheiterte an jedem Adapter (Parameter gibt es nicht). Reservierter Speicher während laufender Updates (0x800F0975) steht als übersprungen mit Hinweis auf den nächsten Neustart da, nicht als Fehler.
+• Hintergrundlast: Gesamtlast und Verursacher stammen aus demselben Messfenster, der eigene Messprozess zählt mit, der Rest steht ausdrücklich da (bisher 23 % neben Prozessen mit zusammen 7 %).
+• Datenbank: Gerätenamen ohne doppelte Hardwareangaben, eigene Namen gehen vor, Hardwarezeile auch für Geräte, deren neuester Lauf nur eine Optimierung war, Datenordner nur noch einmal genannt. Im kleinen Fenster entfallen zuerst entbehrliche Spalten und der Detailbereich, die Liste behält ihren Platz.
+• KI-Datei nennt die Seite Wartung statt Reparatur; das Startprotokoll misst den Schreibtest im Datenordner als eigene Phase.
+
 VERSION 4.14  (24.11.2026)  WAS IST NEU BEIM UPDATE, TASTEN IN DER DATENBANK, HERVORGEHOBENE KURVEN
 ===================================================================================================
 • Neu, Update: Die Rückfrage vor dem Update zeigt, was die neue Version bringt (Text des Releases, höchstens 15 Zeilen, mit Bildlauf).

@@ -317,27 +317,62 @@ function Get-Median($Values) {
 # danach 20 ms). Bis v4.11 stand der Lauf deshalb vor dem CPU-Benchmark fast zwei Minuten bei "Hintergrundlast wird
 # geprüft". Die erste Abfrage läuft in einem eigenen Runspace; antwortet sie nicht oder gibt es keine Zone, fragt der
 # Lauf nicht mehr nach.
+# Ab v4.15 bevorzugt über PDH (DiagPdh.ThermalZones, ohne WMI): Bis v4.14 lief nach der ersten Abfrage jede weitere
+# ohne Zeitlimit über WMI, im Benchmark bei jedem CPU-Messpunkt (alle 300 ms). Im Praxistest vom 04.12.2026 standen
+# Benchmark und Momentaufnahme danach jeweils rund 40 s ohne erkennbaren Schritt. Ohne PDH-Zählersatz bleibt WMI, und
+# auch dort läuft jetzt jede Abfrage mit Zeitlimit.
 $script:ThermalZoneStatus = ''
+# Thermalzonen über PDH wie die WMI-Klasse (Name, HighPrecisionTemperature in Zehntel Kelvin); $null ohne Zählersatz
+function Get-ThermalZonePdh {
+    if (-not ('DiagPdh' -as [type])) { return $null }
+    $z = $null
+    try { $z = [DiagPdh]::ThermalZones() } catch { return $null }
+    if ($null -eq $z) { return $null }
+    $l = @(foreach ($x in @($z)) { if ($x -and $x.Name) { [pscustomobject]@{ Name = [string]$x.Name; HighPrecisionTemperature = $(if ([double]::IsNaN([double]$x.Kelvin)) { 0 } else { [math]::Round([double]$x.Kelvin * 10) }); Temperature = 0 } } })
+    return [pscustomobject]@{ Zonen = $l }
+}
 function Get-ThermalZoneData([int]$TimeoutSec = 5) {
     if ($script:ThermalZoneStatus -eq 'aus') { return @() }
-    if ($script:ThermalZoneStatus -eq 'ok') { return @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue) }
-    $raw = @(); $ps = $null
+    if ($script:ThermalZoneStatus -eq 'pdh') { $p = Get-ThermalZonePdh; if ($p) { return @($p.Zonen) }; return @() }
+    if ($script:ThermalZoneStatus -eq '') {
+        $p = Get-ThermalZonePdh
+        if ($p) {
+            $script:ThermalZoneStatus = $(if (@($p.Zonen).Count) { 'pdh' } else { 'aus' })
+            return @($p.Zonen)
+        }
+    }
+    # WMI: Zonen ändern sich langsam, deshalb höchstens alle 10 s neu abfragen, und jede Abfrage mit Zeitlimit
+    if ($script:ThermalZoneStatus -eq 'ok' -and ((Get-Date) - $script:ThermalZoneAt).TotalSeconds -lt 10) { return @($script:ThermalZoneCache) }
+    $w = Invoke-ThermalZoneWmi $TimeoutSec
+    if (-not $w -or -not $w.Ok) {
+        $script:ThermalZoneStatus = 'aus'; $script:ThermalZoneCache = @()
+        try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in diesem Lauf abgeschaltet' -f $TimeoutSec) } catch { }
+        return @()
+    }
+    $raw = @($w.Zonen | Where-Object { $_ })
+    if ($script:ThermalZoneStatus -ne 'ok') { $script:ThermalZoneStatus = $(if ($raw.Count) { 'ok' } else { 'aus' }) }
+    $script:ThermalZoneCache = $raw; $script:ThermalZoneAt = Get-Date
+    return $raw
+}
+$script:ThermalZoneCache = @(); $script:ThermalZoneAt = [datetime]::MinValue
+
+# WMI-Abfrage der Thermalzonen in einem eigenen Runspace. Ok = $false, wenn sie nicht innerhalb des Zeitlimits antwortet
+# (Ergebnis als Objekt: Eine leere Liste käme beim Aufrufer sonst als $null an).
+function Invoke-ThermalZoneWmi([int]$TimeoutSec = 5) {
+    $raw = @(); $ps = $null; $ok = $true
     try {
         $ps = [powershell]::Create()
         [void]$ps.AddScript('@(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue)')
         $h = $ps.BeginInvoke()
-        if ($h.AsyncWaitHandle.WaitOne([math]::Max(1, $TimeoutSec) * 1000)) {
-            $raw = @($ps.EndInvoke($h) | Where-Object { $_ })
-            $script:ThermalZoneStatus = $(if ($raw.Count) { 'ok' } else { 'aus' })
-        } else {
+        if ($h.AsyncWaitHandle.WaitOne([math]::Max(1, $TimeoutSec) * 1000)) { $raw = @($ps.EndInvoke($h) | Where-Object { $_ }) }
+        else {
+            $ok = $false
             try { [void]$ps.BeginStop($null, $null) } catch { }
             $ps = $null   # nicht freigeben: Dispose würde auf die hängende Abfrage warten
-            $script:ThermalZoneStatus = 'aus'
-            try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in diesem Lauf abgeschaltet' -f $TimeoutSec) } catch { }
         }
     } catch { $raw = @() }
     finally { if ($ps) { try { $ps.Dispose() } catch { } } }
-    return $raw
+    return [pscustomobject]@{ Ok = $ok; Zonen = @($raw) }
 }
 
 function Get-CpuSample {
