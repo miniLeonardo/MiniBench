@@ -6,7 +6,7 @@ BeforeAll {
     $b = Get-MinibenchBuild
     $gui = @(Get-GuiQuellen | ForEach-Object { [IO.File]::ReadAllText($_, [Text.Encoding]::UTF8) }) -join "`n"
     $cmd = Get-RepoText 'Bauen.cmd'
-    Import-MinibenchTestModule -Parts 'Kern\Startzeit.ps1' -Functions 'Write-StartPhase', 'Add-CachedType', 'Test-WritableDir' `
+    Import-MinibenchTestModule -Parts 'Kern\Startzeit.ps1' -Functions 'Write-StartPhase', 'Get-CachedTypeKey', 'Add-CachedType', 'Test-WritableDir' `
         -Setup '$script:CacheDir = ''''; $script:CacheInfo = New-Object System.Collections.Generic.List[string]'
 }
 
@@ -238,6 +238,19 @@ Describe 'C#-Teile übersetzen (Add-CachedType)' {
         ($n -as [type]) | Should -Not -BeNullOrEmpty
         ([type]$n)::F() | Should -Be 2
         @(Get-ModuleVar 'CacheInfo') | Should -Contain ('{0} übersetzt (ohne Cache)' -f $n)
+    }
+    It 'Cache-Schlüssel hängt nicht von der Schreibweise des Windows-Ordners ab (ab v4.16)' {
+        # Praxistest vom 04. bis 06.12.2026: C:\WINDOWS auf einem PC, C:\Windows auf dem anderen; jeder Wechsel übersetzte neu
+        $a = MinibenchTest\Get-CachedTypeKey 'class A {}' @('C:\WINDOWS\Microsoft.Net\assembly\GAC_MSIL\System.Windows.Forms\v4.0_4.0.0.0__b77a5c561934e089\System.Windows.Forms.dll') '4.0.30319.42000'
+        $b2 = MinibenchTest\Get-CachedTypeKey 'class A {}' @('C:\Windows\Microsoft.Net\assembly\GAC_MSIL\System.Windows.Forms\v4.0_4.0.0.0__b77a5c561934e089\System.Windows.Forms.dll') '4.0.30319.42000'
+        $a | Should -Be $b2
+        $a | Should -Match '^[0-9a-f]{12}$'
+    }
+    It 'Cache-Schlüssel ändert sich mit Code, Referenzen und Laufzeit' {
+        $k = MinibenchTest\Get-CachedTypeKey 'class A {}' @('x\System.Drawing.dll') '4.0.30319.42000'
+        MinibenchTest\Get-CachedTypeKey 'class B {}' @('x\System.Drawing.dll') '4.0.30319.42000' | Should -Not -Be $k
+        MinibenchTest\Get-CachedTypeKey 'class A {}' @('x\System.Web.Extensions.dll') '4.0.30319.42000' | Should -Not -Be $k
+        MinibenchTest\Get-CachedTypeKey 'class A {}' @('x\System.Drawing.dll') '4.0.30319.36000' | Should -Not -Be $k
     }
 }
 

@@ -26,6 +26,23 @@ Describe 'SHA-256' {
     }
 }
 
+Describe 'Gerätedatei sicher schreiben (ab v4.16)' {
+    It 'legt die Datei an, ersetzt sie vollständig und lässt keine Zwischendatei zurück' {
+        $f = Join-Path $TestDrive ('Geraete_{0}.json' -f $PID)
+        MinibenchTest\Write-TextFileSafe $f 'erste Fassung mit langem Inhalt' (New-Object Text.UTF8Encoding($false))
+        [IO.File]::ReadAllText($f) | Should -Be 'erste Fassung mit langem Inhalt'
+        MinibenchTest\Write-TextFileSafe $f 'zweite' (New-Object Text.UTF8Encoding($false))
+        [IO.File]::ReadAllText($f) | Should -Be 'zweite'
+        Test-Path -LiteralPath ($f + '.neu') | Should -BeFalse
+    }
+    It 'Save-DeviceSettings schreibt über die Zwischendatei' {
+        $f = Join-Path $TestDrive ('Geraete2_{0}.json' -f $PID)
+        MinibenchTest\Save-DeviceSettings @{ 'G-1' = [ordered]@{ Name = 'PC'; SensorAus = @('Storage|2026-12-07') } } $f | Should -BeTrue
+        (Get-Content -LiteralPath $f -Raw -Encoding UTF8) | Should -Match 'Storage\|2026-12-07'
+        Test-Path -LiteralPath ($f + '.neu') | Should -BeFalse
+    }
+}
+
 Describe 'Manifest' {
     BeforeEach { $tools = New-ToolsDir; $exe = Join-Path $tools 'smartmontools/bin/smartctl.exe' }
     It 'nimmt eine Datei auf und gibt sie danach frei' {

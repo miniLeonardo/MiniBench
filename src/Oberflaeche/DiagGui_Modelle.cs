@@ -473,7 +473,7 @@ public static class NasAblage
         d["NasPfad"] = Vereinheitlichen(pfad);
         if (!String.IsNullOrEmpty(benutzer)) d["Benutzer"] = benutzer.Trim();
         Directory.CreateDirectory(dataDir);
-        File.WriteAllText(KonfigDatei(dataDir), new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(d), new UTF8Encoding(true));
+        DiagGui.SchreibeDateiSicher(KonfigDatei(dataDir), new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(d), new UTF8Encoding(true));
     }
 
     public static void LoescheKonfig(string dataDir)

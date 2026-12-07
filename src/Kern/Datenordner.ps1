@@ -104,6 +104,16 @@ if ($script:DbDir) { Initialize-DbDir }
 # C#-Code einmal kompilieren und als DLL im Datenordner zwischenspeichern (spart bei jedem Start einige Sekunden).
 # Ab v2.6: Liegt die DLL zum Hash schon vor, wird sie ohne Schreibprobe direkt geladen (kein Schreibzugriff auf den Stick).
 $script:CacheInfo = New-Object System.Collections.Generic.List[string]
+# Schlüssel der zwischengespeicherten DLL (ab v4.16): Code, Dateinamen der Referenzen (klein geschrieben) und Version der
+# Laufzeit. Bis v4.15 gingen die vollen Pfade der Referenzen ein. Die schreiben Windows-Installationen verschieden
+# ("C:\WINDOWS\Microsoft.Net\..." auf ULB-PC10039, "C:\Windows\..." auf DESKTOP-5F7D9V7): Jeder Wechsel des Sticks
+# zwischen solchen PCs übersetzte Oberfläche, Testroutinen, Grafiktest und Sensoren neu (3 bis 10 s je Teil) und
+# löschte dabei die DLL des anderen PCs.
+function Get-CachedTypeKey([string]$Code, [string[]]$References = @(), [string]$Clr = [string]$PSVersionTable.CLRVersion) {
+    $namen = @(@($References) | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFileName([string]$_).ToLowerInvariant() })
+    $sha = [Security.Cryptography.SHA256]::Create()
+    return (-join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Code + ($namen -join ';') + $Clr)) | Select-Object -First 6 | ForEach-Object { $_.ToString('x2') }))
+}
 function Add-CachedType([string]$Name, [string]$Code, [string[]]$References = @()) {
     $refList = [System.Collections.Generic.List[string]]::new()
     if ($References) {
@@ -134,8 +144,7 @@ function Add-CachedType([string]$Name, [string]$Code, [string[]]$References = @(
             }
         }
     }
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Code + ($refList -join ';') + $PSVersionTable.CLRVersion)) | Select-Object -First 6 | ForEach-Object { $_.ToString('x2') })
+    $hash = Get-CachedTypeKey $Code $refList.ToArray()
     # IgnoreWarnings: Windows PowerShell 5.1 wertet Compilerwarnungen sonst als Fehler (eine Warnung genügt, und alle Routinen fehlen)
     $p = @{ TypeDefinition = $Code; ErrorAction = 'Stop'; IgnoreWarnings = $true }
     if ($refList.Count) { $p.ReferencedAssemblies = $refList.ToArray() }

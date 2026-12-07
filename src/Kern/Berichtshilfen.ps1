@@ -117,7 +117,20 @@ function Get-CimCached([string]$Class, [string]$Namespace = '') {
 
 # ab v4.11: freier Arbeitsspeicher in Byte, frisch abgefragt (Get-CimCached liefert den Stand vom Laufbeginn; ein RAM-Test
 # danach konnte mehr belegen als frei war). Ersatz bei Fehler: Wert aus dem Cache.
+# Verfügbarer Arbeitsspeicher ohne WMI (GlobalMemoryStatusEx, derselbe Wert wie FreePhysicalMemory); 0, wenn nicht lesbar
+function Get-FreeRamBytesNative {
+    try {
+        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
+        $frei = [double](New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory
+        if ($frei -gt 0) { return [long]$frei }
+    } catch { }
+    return [long]0
+}
 function Get-FreeRamBytes {
+    # ab v4.16 zuerst ohne WMI: Vor dem Lasttest stand die WMI-Abfrage im Praxistest vom 05.12.2026 hinter hängenden
+    # Speicherabfragen an
+    $nativ = Get-FreeRamBytesNative
+    if ($nativ -gt 0) { return $nativ }
     try {
         $os = @(Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory -ErrorAction Stop) | Select-Object -First 1
         if ($os -and [double]$os.FreePhysicalMemory -gt 0) { return [long]([double]$os.FreePhysicalMemory * 1KB) }

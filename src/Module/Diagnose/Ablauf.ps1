@@ -540,6 +540,8 @@ Invoke-Section 'Sensoren (Momentaufnahme)' {
     $rd = Get-SensorReadings -MitDatentraeger
     Start-Sleep -Milliseconds 1000
     $rd = Get-SensorReadings
+    # ab v4.16: Werte auch für die Seite Sensoren live, die während des Laufs über die Seitenleiste erreichbar ist
+    try { Send-SensorRows $rd } catch { }
     Hide-Sub
     $lead = Get-SensorLead $rd
     $script:SensorSnapshot = $rd

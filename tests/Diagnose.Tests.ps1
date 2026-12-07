@@ -302,15 +302,27 @@ Describe 'Resizable BAR / SAM Erkennung (Test-RebarStatus)' {
 # Cache vom Laufbeginn
 Describe 'Freier Arbeitsspeicher für RAM-Tests (ab v4.11)' {
     BeforeAll {
-        Import-MinibenchTestModule -Functions 'Get-FreeRamBytes', 'Get-CimCached' -Setup '$script:CimCache = @{}'
+        Import-MinibenchTestModule -Functions 'Get-FreeRamBytesNative', 'Get-FreeRamBytes', 'Get-CimCached' -Setup '$script:CimCache = @{}'
+    }
+    It 'nimmt zuerst den Wert ohne WMI (ab v4.16)' {
+        Mock -ModuleName MinibenchTest Get-FreeRamBytesNative { [long]3GB }
+        Mock -ModuleName MinibenchTest Get-CimInstance { [pscustomobject]@{ FreePhysicalMemory = 4194304 } }
+        MinibenchTest\Get-FreeRamBytes | Should -Be 3GB
+        Should -Invoke -ModuleName MinibenchTest Get-CimInstance -Times 0 -Exactly
+    }
+    It 'liest ohne WMI einen Wert über 0' {
+        if (-not (Test-IstWindows)) { Set-ItResult -Skipped -Because 'Microsoft.VisualBasic.Devices.ComputerInfo nur unter Windows'; return }
+        MinibenchTest\Get-FreeRamBytesNative | Should -BeGreaterThan 0
     }
     It 'fragt FreePhysicalMemory frisch ab' {
+        Mock -ModuleName MinibenchTest Get-FreeRamBytesNative { [long]0 }
         Mock -ModuleName MinibenchTest Get-CimInstance { [pscustomobject]@{ FreePhysicalMemory = 4194304 } }
         Mock -ModuleName MinibenchTest Get-CimCached { @([pscustomobject]@{ FreePhysicalMemory = 16777216 }) }
         MinibenchTest\Get-FreeRamBytes | Should -Be 4GB
         Should -Invoke -ModuleName MinibenchTest Get-CimCached -Times 0 -Exactly
     }
     It 'nimmt bei Fehler den Wert aus dem Cache' {
+        Mock -ModuleName MinibenchTest Get-FreeRamBytesNative { [long]0 }
         Mock -ModuleName MinibenchTest Get-CimInstance { throw 'WMI nicht erreichbar' }
         Mock -ModuleName MinibenchTest Get-CimCached { @([pscustomobject]@{ FreePhysicalMemory = 2097152 }) }
         MinibenchTest\Get-FreeRamBytes | Should -Be 2GB

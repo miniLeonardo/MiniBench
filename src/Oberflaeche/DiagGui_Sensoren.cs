@@ -96,7 +96,7 @@ public partial class DiagGui
             ed["Geaendert"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             Directory.CreateDirectory(dataDir);
             System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-            File.WriteAllText(DeviceFile, js.Serialize(d), new UTF8Encoding(false));
+            SchreibeDateiSicher(DeviceFile, js.Serialize(d), new UTF8Encoding(false));
         }
         catch { }
     }
@@ -200,7 +200,7 @@ public partial class DiagGui
     internal KennzahlZeile sensKpi;
     internal ToolRow rowSensLhm, rowSensPawn;
     internal SettingRow rowSensTreiber, rowSensBehalten;
-    internal Label lblSensAufz, lblSensVoll, lblSensAnzahl;
+    internal Label lblSensAufz, lblSensVoll, lblSensAnzahl, lblSensVerlauf;
     Badge badgeSensSeite;
     internal Dictionary<int, SensorWert> sensWerte = new Dictionary<int, SensorWert>();
     internal List<string> sensGruppen = new List<string>();
@@ -235,13 +235,84 @@ public partial class DiagGui
         }
     }
 
-    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während eines Laufs ist die Live-Ansicht aus. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
+    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während eines Laufs zeigt die Seite die Werte des Laufs. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
+    internal const string LaufTipp = "Zurück zur Laufansicht mit Fortschritt, Befunden, Tests und Protokoll. Die Seite Sensoren live bleibt über die Seitenleiste erreichbar.";
+    internal const string LaufLeerText = "Kurven erscheinen, sobald der Lauf die Sensoren liest: Momentaufnahme der Diagnose, Benchmark und Lasttest.";
+    internal const string LiveLeerText = "Noch keine Messwerte. \"Live-Ansicht starten\" öffnet die Sensoren.";
+
+    // ab v4.16 (Deck-Karte 243): Während eines Laufs ist die Seite Sensoren live über die Seitenleiste erreichbar und zeigt
+    // die Werte, die der Lauf ohnehin liest (@@SENSDEF, @@SENSVAL, @@SENSLEAD aus Diagnose, Benchmark und Lasttest). Ein
+    // eigener Sensorprozess neben der Messung entfällt (Vorgabe 7). Bis v4.15 hatte die Laufansicht dafür einen Reiter
+    // Sensoren mit nur den Leitwerten, und die Seite selbst war während des Laufs gesperrt.
+    internal bool laufSensorenOffen;
+    int laufVorSeite = -1;
+    DateTime laufSensStart = DateTime.MinValue;
+    internal bool sensGeaendert;
+
+    // Beim Start eines Laufs: Werte der Seite leeren, Kurve über den ganzen Lauf, Bedienelemente für den Lauf
+    internal void SensorenFuerLaufVorbereiten()
+    {
+        sensWerte.Clear(); sensMinMax.Clear(); sensUnit.Clear(); sensNames.Clear(); sensRows.Clear(); sensGruppen.Clear(); sensZu.Clear();
+        sensVoll = false; sensErsteSek = double.NaN; sensLetzteSek = double.NaN; sensListeNeu = false; sensGeaendert = false;
+        if (chartLive != null) { chartLive.Clear(); chartLive.WindowSec = 0; }
+        LeereKennzahlen();
+        FillSensList();
+        laufSensStart = DateTime.Now;
+        SetzeSensorSeiteLauf(true);
+    }
+
+    // Bedienelemente der Seite für einen Lauf (lauf = true) oder danach
+    internal void SetzeSensorSeiteLauf(bool lauf)
+    {
+        if (btnLive == null) return;
+        btnLive.Text = lauf ? "Zurück zum Lauf" : "Live-Ansicht starten";
+        btnLive.Enabled = true;
+        Tip(btnLive, lauf ? LaufTipp : LiveTipp);
+        if (btnSensTools != null) btnSensTools.Enabled = !lauf;
+        if (btnSensSave != null) btnSensSave.Enabled = !lauf && sensRows.Count > 0;
+        if (rowSensTreiber != null) rowSensTreiber.Enabled = !lauf;
+        if (rowSensBehalten != null) rowSensBehalten.Enabled = !lauf;
+        if (chartLive != null) chartLive.Empty = lauf ? LaufLeerText : LiveLeerText;
+        if (lblSensVerlauf != null) SetText(lblSensVerlauf, lauf ? "ganzer Lauf" : (sensRows.Count > 0 ? "letzter Lauf" : "letzte zehn Minuten"));
+        if (lblSensInfo != null)
+            lblSensInfo.Text = lauf ? "Lauf aktiv: Die Seite zeigt die Werte, die Diagnose, Benchmark und Lasttest gerade lesen. \"Zurück zum Lauf\" oder ein anderer Eintrag der Seitenleiste führt zur Laufansicht."
+                : (sensRows.Count > 0 ? "Werte des letzten Laufs. \"Als CSV speichern\" sichert sie, \"Live-Ansicht starten\" beginnt eine neue Aufzeichnung." : "Live-Ansicht nicht gestartet.");
+        if (!lauf) UpdateLiveKnopf();
+        UpdateSensStand();
+    }
+
+    // Seitenleiste während eines Laufs: Seite Sensoren live statt der Laufansicht
+    internal void ZeigeSensorenImLauf()
+    {
+        if (!running || runView == null || contentHost == null) return;
+        int i = nav.IndexOf(navSens); if (i < 0) return;
+        if (!laufSensorenOffen) laufVorSeite = curPage;
+        laufSensorenOffen = true;
+        // erst die Seite wählen (ohne Überblendung, solange der Inhalt verborgen ist), dann zeigen und ordnen
+        ShowPage(i);
+        runView.Visible = false;
+        contentHost.Visible = true;
+        if (foot != null) foot.Visible = false;
+        OrdneModulSeiten();
+        FillSensList(); UpdateSensStand();
+    }
+
+    // zurück zur Laufansicht; die vorher gewählte Seite bleibt im Hintergrund gewählt
+    internal void ZeigeLaufansicht()
+    {
+        if (!laufSensorenOffen) return;
+        laufSensorenOffen = false;
+        if (contentHost != null) contentHost.Visible = false;
+        if (runView != null) runView.Visible = true;
+        if (laufVorSeite >= 0 && laufVorSeite < pages.Count) ShowPage(laufVorSeite);
+        laufVorSeite = -1;
+    }
 
     // ab v4.14: Solange eine Hintergrundarbeit läuft, ist "Live-Ansicht starten" ausgegraut und nennt den Grund
     bool liveSperreGezeigt;
     internal void UpdateLiveKnopf()
     {
-        if (btnLive == null || liveRunning) return;
+        if (btnLive == null || liveRunning || running) return;
         string s = HintergrundSperre("Die Live-Ansicht");
         btnLive.Enabled = s.Length == 0;
         Tip(btnLive, s.Length > 0 ? s : LiveTipp);
@@ -276,12 +347,17 @@ public partial class DiagGui
             TimeSpan t = DateTime.Now - liveStart;
             SetText(sensSeite.Anzahl, "Live seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
         }
+        else if (running && laufSensStart != DateTime.MinValue)
+        {
+            TimeSpan t = DateTime.Now - laufSensStart;
+            SetText(sensSeite.Anzahl, "Lauf seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
+        }
         else SetText(sensSeite.Anzahl, "Live-Ansicht aus");
         SetText(sensSeite.Dauer, sensWerte.Count > 0 ? Mehrzahl(sensWerte.Count, "Sensor", "Sensoren") : "keine Messwerte");
         SetText(lblSensAnzahl, sensWerte.Count > 0 ? Mehrzahl(sensWerte.Count, "Wert", "Werte") : "keine Werte");
         string z = sensRows.Count.ToString("N0", CultureInfo.GetCultureInfo("de-DE"));
         SetText(lblSensAufz, sensRows.Count == 0 ? "Noch nichts aufgezeichnet." : "Dauer " + DauerText(sensLetzteSek - sensErsteSek) + "  \u00B7  " + z + (sensRows.Count == 1 ? " Messzeile" : " Messzeilen") + "  \u00B7  " + Mehrzahl(sensWerte.Count, "Sensor", "Sensoren"));
-        if (lblSensVoll != null && lblSensVoll.Visible != sensVoll) lblSensVoll.Visible = sensVoll;
+        if (lblSensVoll != null) lblSensVoll.Visible = sensVoll;
     }
 
     // Zeilen der Sensorliste aus Gruppen und Werten
@@ -338,10 +414,10 @@ public partial class DiagGui
     // Geraete.json), angezeigt werden Schalter.
     Control BuildSensorPage()
     {
-        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während eines Laufs ist die Live-Ansicht aus; der Lasttest zeigt seine Kurven im Reiter Sensoren.", -1);
+        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während eines Laufs zeigt die Seite die Werte, die Diagnose, Benchmark und Lasttest messen.", -1);
         sensSeite = NeueModulSeite(f);
         btnLive = UI.Primary("Live-Ansicht starten"); btnLive.Margin = new Padding(0); btnLive.Padding = new Padding(UI.S(14), UI.S(4), UI.S(14), UI.S(4)); btnLive.Font = new Font("Segoe UI Semibold", 9.75f);
-        btnLive.Click += delegate { if (liveRunning) StopLive(); else StartLive(); };
+        btnLive.Click += delegate { if (running) { ZeigeLaufansicht(); return; } if (liveRunning) StopLive(); else StartLive(); };
         Tip(btnLive, LiveTipp);
         sensSeite.KopfKnopf(btnLive);
 
@@ -358,9 +434,9 @@ public partial class DiagGui
 
         // links: Verlauf und alle Sensoren
         ZeilenKarte kv = sensSeite.Karte("Verlauf", true);
-        Label lz = Lbl("letzte zehn Minuten", UI.SchriftHinweis, false, UI.Muted); lz.Margin = new Padding(0, UI.S(2), 0, 0); kv.KopfRechts.Controls.Add(lz);
+        lblSensVerlauf = Lbl("letzte zehn Minuten", UI.SchriftHinweis, false, UI.Muted); lblSensVerlauf.Margin = new Padding(0, UI.S(2), 0, 0); kv.KopfRechts.Controls.Add(lblSensVerlauf);
         chartLive = new SensorChart(); chartLive.Rahmen = false; chartLive.Height = UI.S(330); chartLive.WindowSec = 600; chartLive.Margin = new Padding(0, 0, 0, UI.S(2));
-        chartLive.Empty = "Noch keine Messwerte. \"Live-Ansicht starten\" öffnet die Sensoren.";
+        chartLive.Empty = LiveLeerText;
         kv.Zeile(chartLive);
 
         ZeilenKarte kl = sensSeite.Karte("Alle Sensoren", true);
@@ -449,7 +525,7 @@ public partial class DiagGui
         liveProc.Exited += delegate { liveExited = true; };
         sensWerte.Clear(); sensMinMax.Clear(); sensUnit.Clear(); sensNames.Clear(); sensRows.Clear(); sensGruppen.Clear(); sensZu.Clear();
         sensVoll = false; sensErsteSek = double.NaN; sensLetzteSek = double.NaN;
-        FillSensList(); chartLive.Clear(); LeereKennzahlen();
+        FillSensList(); chartLive.Clear(); chartLive.WindowSec = 600; chartLive.Empty = LiveLeerText; SetText(lblSensVerlauf, "letzte zehn Minuten"); LeereKennzahlen();
         string dummy; while (liveQueue.TryDequeue(out dummy)) { }
         liveExited = false; liveEof = false; liveStopping = false; liveExitSeen = DateTime.MinValue;
         try { liveProc.Start(); liveProc.BeginOutputReadLine(); liveProc.BeginErrorReadLine(); try { liveProc.StandardInput.Close(); } catch { } }

@@ -95,6 +95,8 @@ public static class GuiSelbsttest
         Fall("Update.WasIstNeu", UpdateWasIstNeu);
         Fall("Datenbank.Tasten", DatenbankTasten);
         Fall("Sensoren.Hervorhebung", SensorenHervorhebung);
+        Fall("Sensoren.ImLauf", SensorenImLauf);
+        Fall("Einstellungen.SicherSchreiben", EinstellungenSicherSchreiben);
         Fall("Hintergrund.Startknopf", HintergrundStartknopf);
         foreach (string l in outLines) System.Console.WriteLine(l);
         return 0;
@@ -1073,6 +1075,15 @@ public static class GuiSelbsttest
         System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.Combine(d, "Datenbank"), pc + "_" + datum.Replace("-", "").Replace(" ", "_").Replace(":", "") + ".json"), b.ToString(), new System.Text.UTF8Encoding(false));
     }
 
+    // Sichtbarkeit des Elements selbst, unabhängig von den Eltern (Control.Visible liefert false, solange ein Elternteil verborgen ist).
+    // .NET Framework: interner Zustand 2 (STATE_VISIBLE); Mono hat GetState nicht, dort gilt die Prüfung als bestanden.
+    static bool EigeneSichtbarkeit(Control c)
+    {
+        System.Reflection.MethodInfo m = typeof(Control).GetMethod("GetState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new System.Type[] { typeof(int) }, null);
+        if (m == null) return false;
+        return (bool)m.Invoke(c, new object[] { 2 });
+    }
+
     static bool HatText(Control c, string teil)
     {
         if (c is Label && c.Text.IndexOf(teil, System.StringComparison.Ordinal) >= 0) return true;
@@ -1618,6 +1629,60 @@ public static class GuiSelbsttest
         finally { Raeume(d); }
     }
 
+    // Seite Sensoren live während eines Laufs (ab v4.16, Deck-Karte 243): Seitenleiste führt hin, Werte kommen aus dem Lauf
+    static void SensorenImLauf()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.running = true;
+                g.SensorenFuerLaufVorbereiten();
+                Ist(g.btnLive.Text == "Zurück zum Lauf" && g.btnLive.Enabled && g.chartLive.WindowSec == 0, "Knopf führt zurück zum Lauf, Kurve über den ganzen Lauf");
+                StringBuilder log = new StringBuilder();
+                g.HandleLine("@@SENSDEF|0|CPU|Core i5-6600K|Temperatur|CPU Package|°C|LHM", log);
+                g.HandleLine("@@SENSDEF|1|GPU|GeForce GTX 1060 6GB|Temperatur|GPU Core|°C|LHM", log);
+                g.HandleLine("@@SENSVAL|0|0:45;1:42", log);
+                g.HandleLine("@@SENSLIM|100|90|100", log);
+                g.HandleLine("@@SENSLEAD|0|45|4401|58|42|2114|111|900|100", log);
+                g.FillSensList();
+                Ist(g.sensWerte.Count == 2 && g.sensWerte[0].Aktuell == "45 °C" && g.lvSens.Zeilen.Count == 4, "Liste aus dem Lauf: " + g.lvSens.Zeilen.Count);
+                Ist(g.sensKpi.Wert(0) == "45" && g.chartLive.Count == 1 && g.chartLive.CpuLimit == 100, "Kennzahlen, Kurve und Abbruchschwelle aus dem Lauf");
+                Ist(log.Length == 0, "Sensorzeilen landen nicht im Protokoll");
+                g.ZeigeSensorenImLauf();
+                Ist(g.laufSensorenOffen && g.curPage == g.nav.IndexOf(g.navSens), "Seitenleiste zeigt die Seite Sensoren live");
+                g.ZeigeLaufansicht();
+                Ist(!g.laufSensorenOffen, "zurück zur Laufansicht");
+                g.running = false;
+                g.SetzeSensorSeiteLauf(false);
+                Ist(g.btnLive.Text == "Live-Ansicht starten" && g.sensWerte.Count == 2, "nach dem Lauf: Live-Ansicht wieder startbar, Werte des Laufs bleiben");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.16: Einstellungen über eine Zwischendatei schreiben (leere Einstellungen.json nach gezogenem Stick)
+    static void EinstellungenSicherSchreiben()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            string f = System.IO.Path.Combine(d, "Einstellungen.json");
+            DiagGui.SchreibeEinstellung(f, "Akzent", "Pink");
+            Ist((DiagGui.LiesEinstellung(f, "Akzent") as string) == "Pink" && System.Convert.ToBoolean(DiagGui.LiesEinstellung(f, "UpdatePruefung")) == false, "Wert geschrieben, übrige Schlüssel erhalten");
+            Ist(!System.IO.File.Exists(f + ".neu"), "keine Zwischendatei nach dem Austausch");
+            // eine liegengebliebene Zwischendatei eines abgebrochenen Schreibens stört nicht
+            System.IO.File.WriteAllText(f + ".neu", "", System.Text.Encoding.UTF8);
+            DiagGui.SchreibeEinstellung(f, "Akzent", "Blau");
+            Ist((DiagGui.LiesEinstellung(f, "Akzent") as string) == "Blau" && !System.IO.File.Exists(f + ".neu"), "Rest eines abgebrochenen Schreibens wird ersetzt");
+            string neu = System.IO.Path.Combine(d, "Neu.json");
+            DiagGui.SchreibeDateiSicher(neu, "{}", System.Text.Encoding.UTF8);
+            Ist(System.IO.File.Exists(neu) && !System.IO.File.Exists(neu + ".neu"), "neue Datei ohne Zwischendatei");
+        }
+        finally { Raeume(d); }
+    }
+
     static DiagGui.DbZeile DbErste(DiagGui g, bool gruppe) { foreach (ListenZeile z in g.lvDb.Zeilen) { DiagGui.DbZeile x = (DiagGui.DbZeile)z; if (x.Gruppe == gruppe) return x; } return null; }
 
     // Seite Datenbank (ab v4.10): Gerät steht für den neuesten Lauf, ältere darunter; Haken und Band; Markierung und Detailbereich
@@ -1632,6 +1697,8 @@ public static class GuiSelbsttest
                 Ist(g.lvDb.Zeilen.Count == 1 && DbErste(g, true).Anzahl == 3 && DbErste(g, true).Aufklappbar && DbErste(g, true).E.Datum == "2026-11-10 14:20", "ein Gerät mit drei Läufen, Zeile zeigt den neuesten");
                 Ist(g.dbSeite.Anzahl.Text.StartsWith("1 Gerät") && g.dbSeite.Anzahl.Text.EndsWith("3 Läufe"), "Kopf: " + g.dbSeite.Anzahl.Text);
                 Ist(!g.dbSeite.BandSichtbar && !g.btnDashboard.Enabled && g.SelectedDbEntry() == null && !g.DbSoll(g.btnOpenReport) && !g.DbSoll(g.lnkDbDelete), "ohne Haken und Markierung keine Aktionen");
+                // ab v4.16: Die Seite steht im Hintergrund; die Aktionen dürfen trotzdem nicht selbst sichtbar bleiben (lagen bis v4.15 beim ersten Öffnen übereinander)
+                Ist(!EigeneSichtbarkeit(g.btnOpenReport) && !EigeneSichtbarkeit(g.lnkDbName) && !EigeneSichtbarkeit(g.lnkDbDelete), "Aktionen ohne Markierung verborgen, auch solange die Seite im Hintergrund steht");
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
                 Ist(g.lvDb.Zeilen.Count == 3 && DbErste(g, false).E.Datum == "2026-11-02 19:05", "aufgeklappt folgen die älteren Läufe");
                 g.lvDb.LoeseHaken(DbErste(g, true)); g.lvDb.LoeseHaken(DbErste(g, false));

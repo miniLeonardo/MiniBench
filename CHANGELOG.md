@@ -2,6 +2,20 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.16 (07.12.2026)
+
+Rückmeldungen aus Läufen auf dem PC mit Core i5-6600K (langer Start, lange Initialisierung von Benchmark und Lasttest) und Deck-Karte 243.
+
+### Neu
+* **Sensoren live während des Laufs:** Die Seitenleiste führt während eines Laufs zur Seite Sensoren live, gefüllt mit den Werten, die der Lauf ohnehin liest (Kennzahlen, Kurven über den ganzen Lauf, Abbruchschwelle, alle Sensoren). Der Reiter Sensoren der Laufansicht entfällt.
+
+### Verbessert
+* **Start:** Die übersetzte Oberfläche im Cache gilt auf jedem PC; der Schlüssel hängt nicht mehr an der Schreibweise des Windows-Ordners.
+* **Benchmark und Lasttest:** Sensorgruppen, die auf einem PC nicht antworten, bleiben dort 14 Tage aus (Geraete.json, Feld SensorAus). Keine Wartezeit mehr auf Datenträgertemperaturen vor der Last, Akku nur einmal je Lauf, freier Arbeitsspeicher ohne WMI.
+
+### Behoben
+* **Datenbank:** Aktionen des Detailbereichs lagen beim ersten Öffnen ohne markierten Lauf übereinander.
+* **Einstellungsdateien:** werden über eine Zwischendatei gespeichert; ein gezogener Stick hinterlässt keine leere Datei mehr.
 ## v4.15 (04.12.2026)
 
 Rückmeldungen aus Läufen auf einem PC mit Core i5-6600K (ASRock Z170, GeForce GTX 1060, frisches Windows 11) und Deck-Karte 239.

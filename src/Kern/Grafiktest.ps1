@@ -73,7 +73,8 @@ function Select-RenderAdapters($Adapters, [string]$Auswahl = 'Alle') {
 # Bildwiederholraten der angeschlossenen Monitore (für die Erkennung einer Bildratengrenze)
 function Get-DisplayRefreshRates {
     $r = @()
-    try { $r = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { [int]$_.CurrentRefreshRate } | Where-Object { $_ -gt 20 -and $_ -lt 1000 } | Sort-Object -Unique) } catch { }
+    # ab v4.16 nur die gebrauchte Eigenschaft (Fallstrick 7): ohne -Property liest WMI alle Eigenschaften jeder Grafikeinheit
+    try { $r = @(Get-CimInstance Win32_VideoController -Property CurrentRefreshRate -ErrorAction Stop | ForEach-Object { [int]$_.CurrentRefreshRate } | Where-Object { $_ -gt 20 -and $_ -lt 1000 } | Sort-Object -Unique) } catch { }
     return $r
 }
 

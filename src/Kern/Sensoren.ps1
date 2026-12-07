@@ -290,6 +290,9 @@ function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
     if ($script:Sens) { return $script:Sens }
     $s = [pscustomobject]@{ Lhm = $false; LhmVersion = ''; LhmFehler = ''; LhmGrund = ''; LhmLief = $false; Treiber = 'nicht verwendet'; TreiberOk = $false; NvSmi = (Find-NvidiaSmi); Quellen = @(); Hinweise = New-Object System.Collections.Generic.List[string]; Geoeffnet = Get-Date; StorageCache = @(); StorageZeit = [datetime]::MinValue; GpuLimits = @{}; StorageTimeout = $false; LhmVerzoegert = $false; LhmStufen = '' }
     $script:Sens = $s
+    # ab v4.16: Zuverlässigkeitszähler, die auf diesem PC schon nicht antworteten, gar nicht erst abfragen (Get-SensorAus)
+    $za = Get-SensorAus
+    if ($za.ContainsKey('Zuverlaessigkeit')) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworteten auf diesem PC am {0:dd.MM.yyyy} nicht und werden bis {1:dd.MM.yyyy} nicht abgefragt' -f $za['Zuverlaessigkeit'], $za['Zuverlaessigkeit'].AddDays($script:SensorAusTage))) }
     Remove-PawnIoLeftover -Uebernehmen:$Treiber
     $tools = Get-SensorToolState
     if (Test-IsArm64) {
@@ -347,6 +350,45 @@ $script:SensorStufen = @(
     @{ Gruppe = 'Gpu'; Text = 'Grafik' }, @{ Gruppe = 'Motherboard'; Text = 'Mainboard' }, @{ Gruppe = 'Battery'; Text = 'Akku' },
     @{ Gruppe = 'Memory'; Text = 'Arbeitsspeicher' }, @{ Gruppe = 'Storage'; Text = 'Datenträger' })
 $script:SensorOeffnenMs = @{ Prozessor = 20000; Stufe = 8000; Gesamt = 20000 }
+
+# Gruppen, die auf diesem PC nicht antworten (ab v4.16). Im Praxistest vom 04. und 05.12.2026 (Core i5-6600K, Z170) hing
+# bei jedem Lauf die Gruppe Datenträger 8 s und die Zuverlässigkeitszähler 15 s. Beide fragen den Speicheranbieter von
+# WMI; die hängenden Abfragen liefen dort weiter und bremsten danach jede andere WMI-Abfrage (Lasttest allein: 2:46 min
+# bis zur Last). Jetzt merkt sich Geraete.json je Gerät, was nicht antwortete (SensorAus = "Gruppe|yyyy-MM-dd"), und die
+# folgenden Läufe rufen es $script:SensorAusTage Tage lang nicht auf. Danach gibt es einen neuen Versuch.
+$script:SensorAusTage = 14
+$script:SensorAusCache = $null
+# gültige Einträge als Gruppe -> Datum; ältere als die Frist und unlesbare entfallen
+function Select-SensorAusAktiv($Eintraege, [datetime]$Jetzt = (Get-Date), [int]$Tage = $script:SensorAusTage) {
+    $res = @{}
+    foreach ($e in @($Eintraege)) {
+        $x = @(([string]$e) -split '\|', 2)
+        if ($x.Count -lt 2 -or -not $x[0]) { continue }
+        $d = [datetime]::MinValue
+        if (-not [datetime]::TryParseExact($x[1], 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)) { continue }
+        $alter = ($Jetzt.Date - $d.Date).TotalDays
+        if ($alter -ge 0 -and $alter -lt $Tage) { $res[$x[0]] = $d }
+    }
+    return $res
+}
+function Get-SensorAus {
+    if ($null -ne $script:SensorAusCache) { return $script:SensorAusCache }
+    $r = @{}
+    # Test-Path statt Aufruf: Ein fehlender Befehl löst die Modulsuche von PowerShell aus (Sekunden, Tests ohne Geräteidentität)
+    if (Test-Path function:Get-DeviceIdentity) { try { $id = [string](Get-DeviceIdentity).Id; if ($id) { $r = Select-SensorAusAktiv (Get-DeviceSetting $id).SensorAus } } catch { } }
+    $script:SensorAusCache = $r
+    return $r
+}
+function Add-SensorAus([string]$Gruppe) {
+    if (-not $Gruppe) { return }
+    $heute = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    if ($null -ne $script:SensorAusCache) { $script:SensorAusCache[$Gruppe] = (Get-Date).Date }
+    if (-not (Test-Path function:Get-DeviceIdentity)) { return }
+    try {
+        $id = [string](Get-DeviceIdentity).Id
+        if ($id) { [void](Update-DeviceSetting $id ({ param($e) $e.SensorAus = @(@(@($e.SensorAus) | Where-Object { $_ -and ([string]$_) -notlike ($Gruppe + '|*') }) + @($Gruppe + '|' + $heute)) }.GetNewClosure())) }
+    } catch { }
+}
 # Fortschritt: im Lauf als Unterzeile, in der Live-Ansicht der Seite Sensoren als Statuszeile
 function Show-SensorOpenStep([string]$Text) {
     if ($SensorLive) { Send-GuiEvent 'SENSINFO' ('Sensoren: ' + $Text); return }
@@ -380,6 +422,14 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
             $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in diesem Lauf schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
             continue
         }
+        $aus = Get-SensorAus
+        if ($aus.ContainsKey([string]$st.Gruppe)) {
+            # ab v4.16: hing auf diesem PC bei einem früheren Lauf, wird bis zum Ablauf der Frist nicht mehr aufgerufen
+            $seit = $aus[[string]$st.Gruppe]
+            $log.Add(('{0} übersprungen (antwortete auf diesem PC am {1:dd.MM.yyyy} nicht)' -f $st.Text, $seit))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete auf diesem PC am {1:dd.MM.yyyy} beim Öffnen nicht und bleibt bis {2:dd.MM.yyyy} aus, danach versucht Leos Minibench es erneut' -f $st.Text, $seit, $seit.AddDays($script:SensorAusTage)))
+            continue
+        }
         Show-SensorOpenStep ('{0} wird geöffnet' -f $st.Text)
         $t0 = $budget.ElapsedMilliseconds
         $ok = [DiagSensors]::EnableTimed([string]$st.Gruppe, [int][math]::Min([int]$script:SensorOeffnenMs.Stufe, $rest))
@@ -387,8 +437,9 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
         if ($ok) { $log.Add(('{0} {1:N1} s' -f $st.Text, $dauer)); continue }
         $err = [string][DiagSensors]::LastError
         if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
+            Add-SensorAus ([string]$st.Gruppe)
             $log.Add(('{0} antwortet nicht ({1:N0} s, abgeschaltet)' -f $st.Text, $dauer))
-            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf und {2} Tage lang auf diesem PC aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer, $script:SensorAusTage))
         } else {
             $log.Add(('{0} Fehler ({1})' -f $st.Text, $err))
             $s.Hinweise.Add(('LibreHardwareMonitor: {0} ließ sich nicht öffnen ({1})' -f $st.Text, $err))
@@ -777,6 +828,7 @@ function Get-StorageTempReadings([int]$TimeoutSec = 15) {
             try { [void]$ps.BeginStop($null, $null) } catch { }
             $ps = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
             if ($s) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec)) }
+            Add-SensorAus 'Zuverlaessigkeit'
             try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
         }
     } catch { $raw = @() }
@@ -816,24 +868,33 @@ function Update-StorageTempCache($Session, [switch]$Warten, [int]$TimeoutSec = 1
         $s.StorageCache = @(ConvertFrom-StorageTempRaw $raw); $s.StorageZeit = Get-Date
         return
     }
-    if ($q.Uhr.Elapsed.TotalSeconds -lt $TimeoutSec) { return }
+    # Mit -Warten ist die Frist nach WaitOne abgelaufen. Die Uhr startet erst nach BeginInvoke und kann dann knapp unter
+    # der Frist stehen; bis v4.15 galt die Abfrage deshalb gelegentlich nicht als hängend (Zeitrennen, ab v4.16 behoben).
+    if (-not $Warten -and $q.Uhr.Elapsed.TotalSeconds -lt $TimeoutSec) { return }
     try { [void]$q.Ps.BeginStop($null, $null) } catch { }
     $script:StorageQuery = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
     $s.StorageTimeout = $true
     $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec))
+    Add-SensorAus 'Zuverlaessigkeit'
     try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
 }
 
+# ab v4.16: Ohne Akku (Desktop) fragt nur der erste Messpunkt eines Laufs WMI. Bis v4.15 lief die Abfrage bei jedem
+# Messpunkt von Benchmark und Lasttest, ohne Zeitlimit, auch während WMI durch hängende Speicherabfragen gebremst war.
+$script:AkkuWmiLeer = $false
 function Get-BatteryReadings {
     $res = @()
+    if ($script:AkkuWmiLeer) { return $res }
     try {
-        foreach ($b in @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction Stop)) {
+        $alle = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction Stop)
+        if (-not $alle.Count) { $script:AkkuWmiLeer = $true }
+        foreach ($b in $alle) {
             $n = 'Akku'
             if ($b.Voltage) { $res += New-SensorReading 'wmi/akku/spannung' 'WMI' 'Akku' $n 'Spannung' 'Spannung' 'V' ([math]::Round($b.Voltage / 1000.0, 3)) 'Battery' }
             if ($b.DischargeRate) { $res += New-SensorReading 'wmi/akku/entladen' 'WMI' 'Akku' $n 'Leistung' 'Entladeleistung' 'W' ([math]::Round($b.DischargeRate / 1000.0, 2)) 'Battery' }
             if ($b.ChargeRate) { $res += New-SensorReading 'wmi/akku/laden' 'WMI' 'Akku' $n 'Leistung' 'Ladeleistung' 'W' ([math]::Round($b.ChargeRate / 1000.0, 2)) 'Battery' }
         }
-    } catch { }
+    } catch { $script:AkkuWmiLeer = $true }
     return $res
 }
 
@@ -999,6 +1060,31 @@ function Format-SensorValue($v) {
 # (die beiden Bilder/s-Felder ab v2.6, nur während der Grafiklast des Lasttests)
 function Send-SensorLead($T, $Lead, $Fps = $null, $Fps2 = $null) {
     Send-GuiEvent 'SENSLEAD' ([int]$T) (Format-SensorValue $Lead.CpuTemp) (Format-SensorValue $Lead.CpuMHz) (Format-SensorValue $Lead.CpuW) (Format-SensorValue $Lead.GpuTemp) (Format-SensorValue $Lead.GpuMHz) (Format-SensorValue $Lead.GpuW) (Format-SensorValue $Lead.Fan) (Format-SensorValue $Lead.CpuLoad) (Format-SensorValue $Lead.CpuMHzMax) (Format-SensorValue $Lead.IGpuTemp) (Format-SensorValue $Lead.IGpuMHz) (Format-SensorValue $Lead.IGpuW) (Format-SensorValue $Fps) (Format-SensorValue $Fps2)
+}
+
+# Alle Werte einer Messung für die Liste der Seite Sensoren live: @@SENSDEF einmal je Sensor, @@SENSVAL je Messung,
+# @@SENSBAD für verworfene Werte. Ab v4.16 auch aus Diagnose, Benchmark und Lasttest: Während eines Laufs zeigt die Seite
+# die Werte, die der Lauf ohnehin liest (kein zweiter Prozess mit eigener Sensorabfrage neben der Messung, Vorgabe 7).
+# Bis v4.15 hatte die Laufansicht dafür einen eigenen Reiter Sensoren mit nur den Leitwerten.
+$script:SensRowIdx = @{}
+$script:SensRowUhr = $null
+function Send-SensorRows($Readings, $T = $null) {
+    if (-not $script:SensRowUhr) { $script:SensRowUhr = [Diagnostics.Stopwatch]::StartNew() }
+    $sek = $(if ($null -ne $T) { [int]$T } else { [int]$script:SensRowUhr.Elapsed.TotalSeconds })
+    $vals = New-Object System.Collections.Generic.List[string]
+    foreach ($r in @(ConvertTo-FlatReadings $Readings)) {
+        if (-not $r -or -not $r.Key) { continue }
+        if (-not $script:SensRowIdx.ContainsKey($r.Key)) {
+            $script:SensRowIdx[$r.Key] = $script:SensRowIdx.Count
+            Send-GuiEvent 'SENSDEF' $script:SensRowIdx[$r.Key] $r.Gruppe $r.Geraet $r.Art $r.Name $r.Einheit $r.Quelle
+        }
+        $i = $script:SensRowIdx[$r.Key]
+        $v = Format-SensorValue $r.Wert
+        if ($v) { $vals.Add(('{0}:{1}' -f $i, $v)) }
+        # unplausible Werte nicht anzeigen, sondern als solche kennzeichnen (@@SENSBAD|idx|Rohwert|Grund)
+        elseif ($r.Status -eq 'unplausibel') { Send-GuiEvent 'SENSBAD' $i (Format-SensorValue $r.Roh) $r.Hinweis }
+    }
+    Send-GuiEvent 'SENSVAL' $sek ($vals -join ';')
 }
 
 # Unplausible Werte je Sensor zählen (Anzahl, höchster Rohwert). Ab v2.6 ohne Zuweisung an $tabelle[$k].Eigenschaft:
@@ -1245,6 +1331,7 @@ function Read-BenchSensorLead($CpuSample) {
     $rd = @()
     try { $rd = ConvertTo-FlatReadings (Get-SensorReadings -CpuSample $CpuSample) } catch { try { $rd = @(ConvertFrom-CpuSampleReadings $CpuSample) } catch { $rd = @() } }
     if ($script:BenchSens) { try { Register-BadReadings $rd $script:BenchSens.Bad } catch { } }
+    try { Send-SensorRows $rd } catch { }
     try { return (Get-SensorLead $rd) } catch { return (Get-SensorLead @()) }
 }
 

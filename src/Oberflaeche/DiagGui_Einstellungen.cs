@@ -20,6 +20,24 @@ public partial class DiagGui
         return new Dictionary<string, object>();
     }
 
+    // ab v4.16: Dateien im Datenordner erst vollständig in eine Zwischendatei schreiben, dann austauschen. Bis v4.15 schrieb
+    // File.WriteAllText direkt; wurde der Stick dabei gezogen, blieb eine leere Datei (Einstellungen.json mit 0 Byte, alle
+    // Einstellungen weg). Bleibt eine Zwischendatei liegen, ist die alte Datei unverändert und die nächste Speicherung räumt sie ab.
+    public static void SchreibeDateiSicher(string datei, string text, Encoding enc)
+    {
+        string neu = datei + ".neu";
+        File.WriteAllText(neu, text, enc);
+        if (File.Exists(datei))
+        {
+            try { File.Replace(neu, datei, null); return; }
+            catch (PlatformNotSupportedException) { }
+            catch (IOException) { }
+            File.Copy(neu, datei, true);
+            File.Delete(neu);
+        }
+        else File.Move(neu, datei);
+    }
+
     public static object LiesEinstellung(string datei, string key)
     {
         object v; return LiesEinstellungen(datei).TryGetValue(key, out v) ? v : null;
@@ -35,7 +53,7 @@ public partial class DiagGui
             if (File.Exists(datei)) { try { d = js.DeserializeObject(File.ReadAllText(datei, Encoding.UTF8)) as Dictionary<string, object>; } catch { } }
             if (d == null) d = new Dictionary<string, object>();
             d[key] = value;
-            File.WriteAllText(datei, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(datei, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -90,7 +108,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["DarkMode"] = dark;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -144,7 +162,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["StartseiteZeigen"] = show;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -180,7 +198,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["GeseheneVersion"] = ver;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -216,7 +234,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["UpdatePruefung"] = enabled;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -399,7 +417,7 @@ public partial class DiagGui
             }
             d["WindowState"] = (int)WindowState;
             d["LastPage"] = curPage;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }

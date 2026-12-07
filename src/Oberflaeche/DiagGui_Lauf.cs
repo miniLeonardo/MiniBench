@@ -33,7 +33,7 @@ public partial class DiagGui
         cards.Controls.Add(cardK); cards.Controls.Add(cardW); cards.Controls.Add(cardI); cards.Controls.Add(cardT);
         t.Controls.Add(cards, 0, 5);
 
-        tabs = new TabStrip(); tabs.Dock = DockStyle.Fill; tabs.Items.Add("Befunde"); tabs.Items.Add("Tests"); tabs.Items.Add("Leistung"); tabs.Items.Add("Sensoren"); tabs.Items.Add("Protokoll");
+        tabs = new TabStrip(); tabs.Dock = DockStyle.Fill; tabs.Items.Add("Befunde"); tabs.Items.Add("Tests"); tabs.Items.Add("Leistung"); tabs.Items.Add("Protokoll");
         t.Controls.Add(tabs, 0, 6);
 
         CardPanel host = new CardPanel(); host.Dock = DockStyle.Fill; host.Padding = new Padding(UI.S(6)); host.Margin = new Padding(0, UI.S(6), 0, UI.S(12));
@@ -44,15 +44,12 @@ public partial class DiagGui
         txtLog = new TextBox(); txtLog.Multiline = true; txtLog.ReadOnly = true; txtLog.ScrollBars = ScrollBars.Vertical; txtLog.WordWrap = true;
         txtLog.Dock = DockStyle.Fill; txtLog.Font = new Font("Consolas", 9.75f); txtLog.BorderStyle = BorderStyle.None;
         ThemeLog();
-        Panel sensHost = new Panel(); sensHost.Dock = DockStyle.Fill; sensHost.BackColor = UI.Panel; sensHost.Padding = new Padding(10, 6, 10, 6);
-        chartRun = new SensorChart(); chartRun.Dock = DockStyle.Fill; chartRun.WindowSec = 0;
-        chartRun.Empty = "Kurven erscheinen hier während des Benchmarks und des Lasttests (Temperatur, Takt, Leistung von CPU und GPU).";
-        lblRunSens = Lbl(" ", 9f, false, UI.Muted); lblRunSens.Dock = DockStyle.Top; lblRunSens.AutoSize = false; lblRunSens.Height = 22;
-        sensHost.Controls.Add(chartRun); sensHost.Controls.Add(lblRunSens);
-        host.Controls.Add(lvFind); host.Controls.Add(lvTests); host.Controls.Add(lvBench); host.Controls.Add(sensHost); host.Controls.Add(txtLog);
-        lvTests.Visible = false; lvBench.Visible = false; sensHost.Visible = false; txtLog.Visible = false;
+        // ab v4.16 ohne Reiter Sensoren: Die Seite Sensoren live ist während des Laufs über die Seitenleiste erreichbar und
+        // zeigt dort alle Werte des Laufs mit Kennzahlen und Verlauf (Deck-Karte 243, Wunsch Leonardo vom 07.12.2026)
+        host.Controls.Add(lvFind); host.Controls.Add(lvTests); host.Controls.Add(lvBench); host.Controls.Add(txtLog);
+        lvTests.Visible = false; lvBench.Visible = false; txtLog.Visible = false;
         tabs.SelectedChanged += delegate {
-            lvFind.Visible = tabs.Selected == 0; lvTests.Visible = tabs.Selected == 1; lvBench.Visible = tabs.Selected == 2; sensHost.Visible = tabs.Selected == 3; txtLog.Visible = tabs.Selected == 4;
+            lvFind.Visible = tabs.Selected == 0; lvTests.Visible = tabs.Selected == 1; lvBench.Visible = tabs.Selected == 2; txtLog.Visible = tabs.Selected == ReiterProtokoll;
         };
         t.Controls.Add(host, 0, 7);
 
@@ -285,8 +282,8 @@ public partial class DiagGui
         runOutDir = ""; runWorkDir = ""; runArgs = args; runStarted = DateTime.Now;
         lblResult.Text = ""; lblStep.ForeColor = UI.Text; lblStep.Text = "Wird gestartet ..."; lblCounter.Text = title;
         barAll.Value = 0; barAll.Marquee = false; barSub.Value = 0; barSub.Marquee = true; barAll.Fill = UI.Accent;
-        tabs.SetText(0, "Befunde"); tabs.SetText(1, "Tests"); tabs.SetText(2, "Leistung"); tabs.SetText(3, "Sensoren"); tabs.Selected = 0;
-        chartRun.Clear(); lblRunSens.Text = " ";
+        tabs.SetText(0, "Befunde"); tabs.SetText(1, "Tests"); tabs.SetText(2, "Leistung"); tabs.Selected = 0;
+        SensorenFuerLaufVorbereiten();
         parJobs.Clear(); parOrder.Clear(); lblPar.Text = " "; lblPar.Visible = false;
         try
         {
@@ -329,7 +326,10 @@ public partial class DiagGui
             try { while (n < 800 && queue.TryDequeue(out line)) { n++; HandleLine(line, log); } }
             finally { lvFind.EndUpdate(); lvTests.EndUpdate(); lvBench.EndUpdate(); runView.ResumeLayout(false); }
         }
-        chartRun.Flush();
+        if (sensListeNeu) { sensListeNeu = false; FillSensList(); } else if (sensGeaendert && lvSens != null) lvSens.Invalidate();
+        sensGeaendert = false;
+        chartLive.Flush();
+        if (laufSensorenOffen) UpdateSensStand();
         if (log.Length > 0)
         {
             if (txtLog.TextLength > 1500000) txtLog.Text = txtLog.Text.Substring(txtLog.TextLength - 500000);
@@ -340,7 +340,7 @@ public partial class DiagGui
         if (exited && !done && (eof || (DateTime.Now - exitSeen).TotalSeconds > 5) && queue.IsEmpty) Finish();
     }
 
-    void HandleLine(string line, StringBuilder log)
+    internal void HandleLine(string line, StringBuilder log)
     {
         if (!line.StartsWith("@@")) { log.AppendLine(line); return; }
         string[] p = line.Substring(2).Split('|');
@@ -379,33 +379,12 @@ public partial class DiagGui
             case "OPTE": UpdateOptResult(p); break;
             case "STOP": btnStopWait.Visible = Get(p, 1) == "1"; btnStopWait.Enabled = true; break;
             case "ORDNER": runOutDir = Get(p, 1); runWorkDir = Get(p, 2); break;
-            case "SENSLIM": chartRun.SetLimits(p); break;
+            case "SENSLIM": chartLive.SetLimits(p); break;
             case "UMZUG": break;
             case "SENSSTAT": UpdateSensStatusBadge(Get(p, 1), Get(p, 2)); break;
-            case "SENSLEAD":
-                {
-                    bool firstLead = chartRun.Count == 0;
-                    double[] r = chartRun.Add(p);
-                    List<string> parts = new List<string>();
-                    if (!double.IsNaN(r[1])) parts.Add("CPU " + SensorChart.Fmt(r[1], "°C"));
-                    if (!double.IsNaN(r[3])) parts.Add(SensorChart.Fmt(r[3], "W"));
-                    if (!double.IsNaN(r[2])) parts.Add("Takt " + SensorChart.Fmt(r[2], "MHz"));
-                    if (!double.IsNaN(r[9])) parts.Add("höchster Kern " + SensorChart.Fmt(r[9], "MHz"));
-                    if (!double.IsNaN(r[4]) || !double.IsNaN(r[5]) || !double.IsNaN(r[6]))
-                    {
-                        List<string> g = new List<string>();
-                        if (!double.IsNaN(r[4])) g.Add(SensorChart.Fmt(r[4], "°C"));
-                        if (!double.IsNaN(r[5])) g.Add(SensorChart.Fmt(r[5], "MHz"));
-                        if (!double.IsNaN(r[6])) g.Add(SensorChart.Fmt(r[6], "W"));
-                        parts.Add("GPU " + String.Join(" ", g.ToArray()));
-                    }
-                    if (!double.IsNaN(r[10])) parts.Add("iGPU " + SensorChart.Fmt(r[10], "°C"));
-                    if (!double.IsNaN(r[7])) parts.Add("Lüfter " + SensorChart.Fmt(r[7], "U/min"));
-                    if (!double.IsNaN(r[13])) parts.Add(SensorChart.Fmt(r[13], "Bilder/s") + (!double.IsNaN(r[14]) ? " und " + SensorChart.Fmt(r[14], "Bilder/s") : ""));
-                    SetText(lblRunSens, parts.Count > 0 ? "Aktuell: " + String.Join("   ·   ", parts.ToArray()) : "Aktuell: keine Sensorwerte");
-                    if (firstLead) tabs.SetText(3, "Sensoren (live)");
-                    break;
-                }
+            // ab v4.16 an die Seite Sensoren live (Kennzahlen, Verlauf, alle Sensoren)
+            case "SENSLEAD": SetzeKennzahlen(chartLive.Add(p)); break;
+            case "SENSDEF": case "SENSVAL": case "SENSBAD": case "SENSINFO": HandleLiveLine(line); sensGeaendert = true; break;
             case "DONE":
                 htmlPath = Get(p, 2); outDir = Get(p, 3); nK = ToInt(p, 4); nW = ToInt(p, 5); nI = ToInt(p, 6); kurzPath = Get(p, 7); kiPath = Get(p, 8); gotDone = true;
                 break;
@@ -490,12 +469,17 @@ public partial class DiagGui
         tabs.SetText(1, String.Format("Tests ({0})", lvTests.Items.Count));
     }
 
+    // Reiter der Laufansicht: 0 Befunde, 1 Tests, 2 Leistung, 3 Protokoll (bis v4.15 stand Sensoren an Stelle 3)
+    internal const int ReiterProtokoll = 3;
+
     void Finish()
     {
+        // stand während des Laufs die Seite Sensoren live, zuerst zurück zur Laufansicht (Ergebnis oder Fehlermeldung)
+        ZeigeLaufansicht();
         done = true; running = false; timer.Stop();
         barSub.Marquee = false; barSub.Value = 0; lblSub.Text = " ";
         btnCancel.Visible = false; btnStopWait.Visible = false; btnSkipStep.Visible = false; btnNew.Visible = true;
-        if (chartRun.Count > 0) tabs.SetText(3, "Sensoren");
+        SetzeSensorSeiteLauf(false);
         int code = -1; try { code = proc.ExitCode; } catch { }
         for (int i = 0; i < nav.Count; i++) { if (nav[i].Running) { nav[i].Running = false; nav[i].Invalidate(); } }
         if (gotDone)
@@ -535,7 +519,7 @@ public partial class DiagGui
             CleanupDriver();
             string saved = SaveFailureLog(code);
             if (saved.Length > 0) { lblResult.Text = "Protokoll gesichert: " + saved; lblResult.ForeColor = UI.Muted; outDir = runOutDir; btnFolder.Visible = Directory.Exists(outDir); }
-            if (!cancelled) tabs.Selected = 4;
+            if (!cancelled) tabs.Selected = ReiterProtokoll;
         }
         try { if (!ContainsFocus) FlashWindow(Handle, true); } catch { }
     }

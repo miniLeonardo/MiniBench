@@ -155,7 +155,7 @@ public partial class DiagGui : Form
     CheckBox chkLCpu, chkLRam, chkLGpu, chkLDisk;
     ComboBox cmbLCpu, cmbLRam, cmbLGpu, cmbLDisk, cmbLRamPct, cmbLDiskDrive, cmbLAbortCpu, cmbLAbortGpu;
     // Sensoren (Live-Seite)
-    NavItem navStart, navSens, navDb, navChg, navTools, navUmzug;
+    internal NavItem navStart, navSens, navDb, navChg, navTools, navUmzug;
     Process liveProc;
     ConcurrentQueue<string> liveQueue = new ConcurrentQueue<string>();
     Timer liveTimer;
@@ -168,13 +168,12 @@ public partial class DiagGui : Form
     int psuWattage = 650; bool psuEingegeben;
     string psuRating = "80 PLUS Bronze";
     internal Label lblSensInfo;
-    internal SensorChart chartLive, chartRun;
+    internal SensorChart chartLive;
     internal ZeilenListe lvSens;
     Dictionary<int, double[]> sensMinMax = new Dictionary<int, double[]>();
     Dictionary<int, string> sensUnit = new Dictionary<int, string>();
     List<string> sensNames = new List<string>();
     List<string> sensRows = new List<string>();
-    Label lblRunSens;
     // Reparatur
     string[] repKeys = new string[] {
         "DismRestore", "Sfc", "Komponentenbereinigung", "Dateisystem", "WindowsUpdate", "Netzwerk", "Temp", "WMI", "Zeit", "Druck",
@@ -629,9 +628,11 @@ public partial class DiagGui : Form
         {
             int idx = i;
             nav[i].Picked += delegate {
+                // ab v4.16: Während eines Laufs führt Sensoren live auf die Seite mit allen Werten des Laufs, jeder andere
+                // Eintrag zurück zur Laufansicht (bis v4.15 nur auf den Reiter Sensoren der Laufansicht)
                 if (running)
                 {
-                    if (nav[idx] == navSens && tabs != null) tabs.Selected = 3;
+                    if (nav[idx] == navSens) ZeigeSensorenImLauf(); else ZeigeLaufansicht();
                     return;
                 }
                 ShowPage(idx);
@@ -880,7 +881,7 @@ public partial class DiagGui : Form
         if (i == ergebnisPage) ErgebnisSeiteGezeigt();
         if (i == versionPage) FuelleVersionen();
         // ab v4.0: Auf Werkzeugseiten (Tools bis Versionen) nur Ablaufzeile und Startknopf, ohne Vorlagen
-        if (fo != null && foot != null) { bool modulSeite = i <= 5; if (fo.Visible != modulSeite) { fo.Visible = modulSeite; foot.Height = UI.S(modulSeite ? 76 : 62); } }
+        if (fo != null && foot != null) { bool modulSeite = i <= 5; fo.Visible = modulSeite; int fh = UI.S(modulSeite ? 76 : 62); if (foot.Height != fh) foot.Height = fh; }
         if (i == 3) UpdateLoadExtras();
         // ab v4.05: installierte Softwarepakete beim ersten Öffnen der Seite Tools im Hintergrund erkennen
         if (i == 6) { if (!paketGeprueft) StartSoftwareStateCheck(); if (toolsLayout != null) toolsLayout(); }

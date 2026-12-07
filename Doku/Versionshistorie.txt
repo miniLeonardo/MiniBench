@@ -5,6 +5,14 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.16  (07.12.2026)  PRAXISTEST 6600K: SCHNELLERER START, SENSOREN LIVE WÄHREND DES LAUFS
+================================================================================================
+• Neu, Sensoren live während des Laufs (Deck-Karte 243): Die Seitenleiste führt während Diagnose, Benchmark und Lasttest zur Seite Sensoren live. Sie zeigt alle Werte, die der Lauf ohnehin liest, mit Kennzahlen, Kurven über den ganzen Lauf und Abbruchschwelle; ein zweiter Sensorprozess entsteht nicht. Der Reiter Sensoren der Laufansicht entfällt.
+• Schnellerer Start: Die übersetzte Oberfläche im Cache gilt jetzt auf jedem PC. Der Schlüssel hing bisher an der Schreibweise des Windows-Ordners (C:\Windows oder C:\WINDOWS), ein Stick zwischen zwei PCs übersetzte die Oberfläche deshalb jedes Mal neu (3 bis 11 s).
+• Benchmark und Lasttest beginnen schneller: Sensorgruppen, die auf einem PC beim Öffnen nicht antworten (auf dem i5-6600K die Datenträger mit 8 s und die Zuverlässigkeitszähler), bleiben dort 14 Tage aus und werden danach erneut versucht. Die Leerlaufmessung des Lasttests wartet nicht mehr auf Datenträgertemperaturen, auf PCs ohne Akku entfällt die wiederholte Akkuabfrage, der freie Arbeitsspeicher kommt ohne WMI.
+• Behoben, Datenbank: Beim ersten Öffnen ohne markierten Lauf lagen „Name ändern“, „Bericht öffnen“ und die Verweise übereinander in der Ecke des Detailbereichs.
+• Behoben: Einstellungen, Gerätedatei, Vorlagen und Netzlaufwerk werden über eine Zwischendatei gespeichert. Bisher blieb eine leere Datei zurück, wenn der Stick beim Speichern gezogen wurde (auf dem Stick gefunden: Einstellungen.json mit 0 Byte).
+
 VERSION 4.15  (04.12.2026)  PRAXISTEST VOM 04.12.2026: SENSOREN STUFENWEISE, KEIN STILLSTAND VOR DEM BENCHMARK, DATENBANK AUFGERÄUMT
 ====================================================================================================================================
 • Behoben, Sensoren: Auf einem PC mit Core i5-6600K hing das Öffnen von LibreHardwareMonitor mit PawnIO jedes Mal 30 s, danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet zuerst der Prozessor, danach Grafik, Mainboard, Akku, Arbeitsspeicher und Datenträger einzeln mit eigenem Zeitlimit. Antwortet eine Gruppe nicht, bleibt nur sie aus; das Prüfprotokoll nennt jede Stufe mit Dauer.

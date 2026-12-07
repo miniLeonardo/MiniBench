@@ -110,6 +110,8 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Update.WasIstNeu' }
         @{ Fall = 'Datenbank.Tasten' }
         @{ Fall = 'Sensoren.Hervorhebung' }
+        @{ Fall = 'Sensoren.ImLauf' }
+        @{ Fall = 'Einstellungen.SicherSchreiben' }
         @{ Fall = 'Hintergrund.Startknopf' }
     ) {
         Assert-GuiSelbsttest $Fall
@@ -242,6 +244,11 @@ Describe 'Projektregeln der Oberfläche' {
         }
         $ohne = @($felder | Where-Object { $ausnahmen -notcontains $_ -and -not $mitTip.Contains($_) })
         ($ohne -join ', ') | Should -BeNullOrEmpty
+    }
+    It 'Sichtbarkeit nie über Visible vergleichen, sonst bleibt ein Element bei verborgener Seite stehen (Fallstrick 9, ab v4.16)' {
+        # Control.Visible ist falsch, solange ein Elternteil verborgen ist: "if (c.Visible != an) c.Visible = an" setzt dann
+        # nichts. So blieben bis v4.15 die Aktionen der Datenbank beim ersten Öffnen übereinander in der Ecke stehen.
+        @([regex]::Matches($script:Gui, '\.Visible\s*!=\s*\w+\)\s*\{?\s*\w+(\[\w+\])?\.Visible\s*=') | ForEach-Object { $_.Value }) | Should -BeNullOrEmpty
     }
     It 'Hinweise ohne Spiegelstrich-Aufzählung' {
         foreach ($m in [regex]::Matches($script:Gui, 'Tip\([^,]+, "([^"]+)"')) { $m.Groups[1].Value | Should -Not -Match '(^|\\n)\s*[-–] ' }

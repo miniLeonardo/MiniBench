@@ -443,11 +443,104 @@ namespace LibreHardwareMonitor.PawnIo { public class PawnIo { public static bool
             [DiagSensors]::Close()
         }
     }
+    It 'Open-SensorLibrary überspringt eine Gruppe, die auf diesem PC zuletzt nicht antwortete (ab v4.16)' {
+        $alt = Get-ModuleVar 'SensorOeffnenMs'
+        $s = [pscustomobject]@{ Lhm = $false; LhmLief = $false; LhmGrund = ''; LhmFehler = ''; LhmVersion = ''; LhmStufen = ''; Treiber = 'PawnIO 2.2'; Hinweise = (New-Object System.Collections.Generic.List[string]) }
+        # Datenträger hängt (wie auf dem Core i5-6600K): wird nicht aufgerufen, kostet also keine Zeit
+        [LibreHardwareMonitor.Hardware.Computer]::EnableDelay['Storage'] = 5000
+        try {
+            Set-ModuleVar 'SensorOeffnenMs' @{ Prozessor = 5000; Stufe = 3000; Gesamt = 10000 }
+            Set-ModuleVar 'SensorAusCache' @{ Storage = (Get-Date).Date.AddDays(-2) }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            MinibenchTest\Open-SensorLibrary $s $script:fakeDll
+            $sw.ElapsedMilliseconds | Should -BeLessThan 2500
+            $s.LhmStufen | Should -Match 'Datenträger übersprungen \(antwortete auf diesem PC am \d\d\.\d\d\.\d{4} nicht\)'
+            # Gruppen, die frühere Tests als hängend markiert haben (LateGroups), bleiben im selben Prozess aus
+            $s.LhmStufen | Should -Match 'Mainboard \d'
+            ($s.Hinweise -join ' ') | Should -Match 'Datenträger antwortete auf diesem PC am .* und bleibt bis .* aus'
+        } finally {
+            Set-ModuleVar 'SensorOeffnenMs' $alt
+            Set-ModuleVar 'SensorAusCache' $null
+            [LibreHardwareMonitor.Hardware.Computer]::EnableDelay.Clear()
+            [DiagSensors]::Close()
+        }
+    }
+    It 'eine Gruppe ohne Antwort wird für dieses Gerät vermerkt' {
+        $alt = Get-ModuleVar 'SensorOeffnenMs'
+        $s = [pscustomobject]@{ Lhm = $false; LhmLief = $false; LhmGrund = ''; LhmFehler = ''; LhmVersion = ''; LhmStufen = ''; Treiber = 'PawnIO 2.2'; Hinweise = (New-Object System.Collections.Generic.List[string]) }
+        [LibreHardwareMonitor.Hardware.Computer]::EnableDelay['Motherboard'] = 1500
+        Mock -ModuleName MinibenchTest Add-SensorAus { }
+        try {
+            Set-ModuleVar 'SensorOeffnenMs' @{ Prozessor = 5000; Stufe = 500; Gesamt = 10000 }
+            Set-ModuleVar 'SensorAusCache' @{}
+            MinibenchTest\Open-SensorLibrary $s $script:fakeDll -OhneDatentraeger
+            $s.LhmStufen | Should -Match 'Mainboard antwortet nicht'
+            Should -Invoke -ModuleName MinibenchTest Add-SensorAus -Times 1 -Exactly -ParameterFilter { $Gruppe -eq 'Motherboard' }
+        } finally {
+            Set-ModuleVar 'SensorOeffnenMs' $alt
+            Set-ModuleVar 'SensorAusCache' $null
+            [LibreHardwareMonitor.Hardware.Computer]::EnableDelay.Clear()
+            [DiagSensors]::Close()
+        }
+    }
     It 'Grundwerte für das stufenweise Öffnen: Prozessor 20 s, je Gruppe 8 s, alle Gruppen zusammen 20 s' {
         $m = Get-ModuleVar 'SensorOeffnenMs'
         $m.Prozessor | Should -Be 20000; $m.Stufe | Should -Be 8000; $m.Gesamt | Should -Be 20000
         @((Get-ModuleVar 'SensorStufen') | ForEach-Object { $_.Gruppe }) | Should -Be @('Gpu', 'Motherboard', 'Battery', 'Memory', 'Storage')
         (Get-PartText 'Kern\Sensoren.ps1') | Should -Match '\[DiagSensors\]::EnableTimed\('
+    }
+}
+
+Describe 'Sensorgruppen je Gerät aussetzen und Werte für die Seite Sensoren live (ab v4.16)' {
+    It 'Select-SensorAusAktiv nimmt Einträge innerhalb der Frist, ältere und unlesbare entfallen' {
+        $jetzt = [datetime]'2026-12-07 10:00'
+        $r = MinibenchTest\Select-SensorAusAktiv @('Storage|2026-12-05', 'Memory|2026-11-20', 'Zuverlaessigkeit|2026-12-07', 'kaputt', '|2026-12-01', 'Gpu|gestern') $jetzt 14
+        @($r.Keys | Sort-Object) | Should -Be @('Storage', 'Zuverlaessigkeit')
+        $r['Storage'] | Should -Be ([datetime]'2026-12-05')
+        @((MinibenchTest\Select-SensorAusAktiv $null $jetzt 14).Keys).Count | Should -Be 0
+    }
+    It 'Add-SensorAus schreibt Gruppe und Datum in Geraete.json und ersetzt einen älteren Eintrag derselben Gruppe' {
+        $d = Join-Path $TestDrive ('aus_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $d -Force | Out-Null
+        Set-ModuleVar 'DataDir' $d
+        & (Get-Module MinibenchTest) { function script:Get-DeviceIdentity { [pscustomobject]@{ Id = 'G-test' } } }
+        try {
+            Set-ModuleVar 'SensorAusCache' $null
+            MinibenchTest\Add-SensorAus 'Storage'
+            MinibenchTest\Add-SensorAus 'Zuverlaessigkeit'
+            MinibenchTest\Add-SensorAus 'Storage'
+            $e = MinibenchTest\Get-DeviceSetting 'G-test'
+            @($e.SensorAus).Count | Should -Be 2
+            @($e.SensorAus | Where-Object { $_ -like 'Storage|*' }).Count | Should -Be 1
+            $e.SensorAus | Should -Contain ('Zuverlaessigkeit|' + (Get-Date).ToString('yyyy-MM-dd'))
+            Set-ModuleVar 'SensorAusCache' $null
+            @((MinibenchTest\Get-SensorAus).Keys | Sort-Object) | Should -Be @('Storage', 'Zuverlaessigkeit')
+        } finally {
+            Set-ModuleVar 'SensorAusCache' $null
+            & (Get-Module MinibenchTest) { Remove-Item function:script:Get-DeviceIdentity -ErrorAction SilentlyContinue }
+        }
+    }
+    It 'Send-SensorRows meldet jeden Sensor einmal und je Messung alle Werte, unplausible gesondert' {
+        $script:ev = New-Object System.Collections.Generic.List[string]
+        Mock -ModuleName MinibenchTest Send-GuiEvent { $script:ev.Add((@($Kind) + @($Parts)) -join '|') }
+        Set-ModuleVar 'SensRowIdx' @{}
+        $a = New-Rd 'CPU' 'Temperatur' 'CPU Package' 45
+        $b = New-Rd 'GPU' 'Temperatur' 'GPU Core' 42
+        $c = New-Rd 'Mainboard' 'Spannung' 'Vcore' $null
+        $c.Status = 'unplausibel'; $c.Roh = 255; $c.Hinweis = 'außerhalb des Bereichs'
+        MinibenchTest\Send-SensorRows @($a, $b, $c) 3
+        MinibenchTest\Send-SensorRows @($a, $b) 5
+        @($script:ev | Where-Object { $_ -like 'SENSDEF|*' }).Count | Should -Be 3
+        $script:ev | Should -Contain 'SENSVAL|3|0:45;1:42'
+        $script:ev | Should -Contain 'SENSVAL|5|0:45;1:42'
+        @($script:ev | Where-Object { $_ -like 'SENSBAD|2|255|*' }).Count | Should -Be 1
+    }
+    It 'Lauf und Live-Ansicht senden über dieselbe Funktion, der Lasttest wartet im Leerlauf nicht auf die Datenträger' {
+        (Get-PartText 'Module\Sensoren\Ablauf.ps1') | Should -Match 'Send-SensorRows \$rd \$el'
+        (Get-PartText 'Module\Lasttest\Ablauf.ps1') | Should -Match 'Send-SensorRows \$rd'
+        (Get-PartText 'Module\Lasttest\Ablauf.ps1') | Should -Not -Match '-Disk:\(\$i -eq 0\)'
+        (Get-PartText 'Module\Diagnose\Ablauf.ps1') | Should -Match 'Send-SensorRows \$rd'
+        (Get-PartText 'Kern\Sensoren.ps1') | Should -Match 'function Read-BenchSensorLead[\s\S]+?Send-SensorRows \$rd'
     }
 }
 

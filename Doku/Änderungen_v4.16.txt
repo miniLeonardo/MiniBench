@@ -1,0 +1,114 @@
+﻿LEOS MINIBENCH 4.16: ÄNDERUNGEN
+===============================
+
+Auftrag vom 07.12.2026 nach den Läufen mit 4.15 auf DESKTOP-5F7D9V7 (Core i5-6600K, ASRock Z170, GeForce GTX 1060
+6GB): "Minibench hat sehr lange zum Starten gebraucht. Und wenn es gestartet ist, hat der Benchmark bzw. Lasttest
+auch sehr lange zum Initialisieren gebraucht." Dazu Deck-Karte 243: Die Sensorübersicht der Laufansicht ist neben der
+Seite Sensoren live überflüssig, die Seitenleiste soll während des Laufs zu dieser Seite führen. Ausgewertet wurden
+die Läufe 6666K_20261204_1436, _1624, _1942 und _20261205_1531 (Prüfprotokoll, Konsole.log, Diagnosebericht,
+Lasttest-Verlauf.csv), Laufzeit\Start.log und der Cache-Ordner des Sticks. Ereignisarten, Datenbankformat, Format des
+Änderungsprotokolls, Vorlagen und Messverfahren sind unverändert; Benchmark- und Lasttestwerte bleiben vergleichbar
+($script:MessreiheAb unverändert).
+
+
+1. START: OBERFLÄCHE AUS DEM CACHE AUF JEDEM PC
+  Befund                      Start.log: Die Oberfläche wurde bei Starts auf dem 6600K neu übersetzt (3,0 s und 10,6 s),
+                              obwohl im Ordner Cache eine übersetzte Oberfläche derselben Version lag
+                              (LeosMinibench-Oberflaeche-4396597c58de.dll, am 06.12. auf einem anderen PC entstanden).
+  Ursache                     Add-CachedType bildete den Schlüssel aus Quelltext und den vollen Pfaden der Verweise. Der
+                              Windows-Ordner heißt je nach Installation C:\Windows oder C:\WINDOWS. Nachgerechnet ergibt
+                              derselbe Quelltext mit C:\Windows 4396597c58de, mit C:\WINDOWS 7627682fbc6b: Ein Stick, der
+                              zwischen zwei PCs wechselt, übersetzte die Oberfläche jedes Mal neu.
+  Neu                         Get-CachedTypeKey (Kern\Datenordner.ps1) nimmt nur die Dateinamen der Verweise in
+                              Kleinschreibung, dazu wie bisher Quelltext und CLR-Version.
+
+2. BENCHMARK UND LASTTEST: KEIN WARTEN MEHR AUF SENSOREN, DIE NICHT ANTWORTEN
+  Befund                      In jedem Lauf hing beim Öffnen von LibreHardwareMonitor die Gruppe Datenträger 8 s, und die
+                              Zuverlässigkeitszähler der Datenträger liefen in ihr Zeitlimit. Beide fragen den
+                              Speicheranbieter von WMI; die hängenden Abfragen laufen im Hintergrund weiter und bremsen
+                              danach andere WMI-Abfragen (Lauf 1531, nur Lasttest: 2:46 min bis zur Last, "Datenträger
+                              und Volumes" in der Diagnose 38 s).
+  Neu                         Antwortet eine Gruppe beim Öffnen nicht, steht sie mit Datum in Geraete.json (neues Feld
+                              SensorAus, Einträge "Gruppe|yyyy-MM-dd"). Die folgenden Läufe dieses PCs öffnen sie 14 Tage
+                              lang nicht ($script:SensorAusTage), danach gibt es einen neuen Versuch. Das Prüfprotokoll
+                              nennt jede übersprungene Gruppe mit dem Datum, an dem sie nicht antwortete. Für die
+                              Zuverlässigkeitszähler gilt dasselbe (Eintrag Zuverlaessigkeit).
+  Weiter                      Die Leerlaufmessung des Lasttests las beim ersten Messpunkt die Datenträgertemperaturen
+                              (bis zu 15 s Wartezeit vor der Last); das entfällt, die Temperaturen stehen in der
+                              Diagnose. PCs ohne Akku fragen BatteryStatus nur einmal je Lauf statt bei jedem Messpunkt.
+                              Der freie Arbeitsspeicher kommt zuerst aus Microsoft.VisualBasic.Devices.ComputerInfo
+                              (ohne WMI, gleiche Bedeutung wie bisher), die Bildwiederholrate mit -Property.
+
+3. SENSOREN LIVE WÄHREND DES LAUFS (DECK-KARTE 243)
+  Bisher                      Die Laufansicht hatte einen Reiter Sensoren mit sechs Leitwerten und einer kleinen Kurve.
+                              Die Seite Sensoren live war während eines Laufs gesperrt.
+  Neu                         Der Reiter entfällt (Befunde, Tests, Leistung, Protokoll). Während des Laufs führt der
+                              Eintrag Sensoren live der Seitenleiste zur vollen Seite: Kennzahlen mit Min und Max, Kurven
+                              über den ganzen Lauf mit Abbruchschwelle, Liste aller Sensoren. Gefüllt wird sie mit den
+                              Werten, die der Lauf ohnehin liest (Momentaufnahme der Diagnose, Messpunkte von Benchmark und
+                              Lasttest über Send-SensorRows, Ereignisse @@SENSDEF, @@SENSVAL, @@SENSBAD wie bei der
+                              Live-Ansicht). Ein zweiter Sensorprozess neben der Messung entsteht nicht (Vorgabe 7).
+                              "Zurück zum Lauf" oder jeder andere Eintrag der Seitenleiste führt zur Laufansicht.
+                              Sensorwerkzeuge holen, Speichern und die beiden Schalter sind während des Laufs gesperrt.
+                              Nach dem Lauf bleiben die Werte stehen ("letzter Lauf"), "Als CSV speichern" sichert sie.
+
+4. DATENBANK: AKTIONEN BEIM ERSTEN ÖFFNEN
+  Befund                      Beim ersten Öffnen der Seite Datenbank, ohne markierten Lauf, lagen "Name ändern",
+                              "Bericht öffnen" und die Verweise des Detailbereichs übereinander in dessen linker oberer
+                              Ecke (auf den Bildern aller Seiten gefunden, vor 4.16 schon so).
+  Ursache                     DbZeige setzte Visible nur, wenn es vom Wunsch abwich. Solange die Seite im Hintergrund
+                              steht, liefert Visible immer false (Fallstrick 9); das Verbergen fiel deshalb aus.
+  Neu                         Visible wird immer gesetzt. Dasselbe Muster stand noch in der Fußzeile (Zeile Ablauf), bei
+                              den Etiketten "läuft nebenher" der Diagnose und beim Hinweis auf eine volle Aufzeichnung
+                              der Sensoren; alle drei setzen jetzt ebenfalls unbedingt. Ein Vertragstest verbietet das
+                              Muster.
+
+5. EINSTELLUNGSDATEIEN SICHER SCHREIBEN
+  Befund                      Einstellungen.json auf dem Stick hatte 0 Byte (Stand 04.12.2026 13:31): Farbschema,
+                              Akzentfarbe, Netzteilleistung und Update-Prüfung waren verloren.
+  Ursache                     Die Dateien wurden mit File.WriteAllText direkt überschrieben. Wird der Stick in diesem
+                              Augenblick gezogen, bleibt eine leere Datei.
+  Neu                         Einstellungen.json, Geraete.json, Voreinstellungen.json und Netzwerk.json entstehen erst
+                              vollständig als <Datei>.neu und ersetzen dann die alte Datei (SchreibeDateiSicher in der
+                              Oberfläche, Write-TextFileSafe im Arbeitsprozess). Bricht das Schreiben ab, bleibt die alte
+                              Datei unverändert.
+
+
+GEFUNDEN UND BEHOBEN
+  Datenbank: übereinanderliegende Aktionen im Detailbereich beim ersten Öffnen (Abschnitt 4), dazu drei Stellen mit
+  demselben Muster.
+  Der erste Test für die übersprungenen Sensorgruppen brach die Zeitprüfung von Open-SensorLibrary (4,3 s statt höchstens
+  2,5 s): Ohne Get-DeviceIdentity startete der Aufruf die Befehlssuche von PowerShell. Get-SensorAus und Add-SensorAus
+  prüfen jetzt mit Test-Path function:, ob es die Funktion gibt.
+  Zeitrennen in Update-StorageTempCache (seit 4.15): Mit -Warten (Momentaufnahme) wartet die Funktion bis zur Frist, die
+  Stoppuhr startet aber erst nach BeginInvoke und stand danach gelegentlich knapp darunter. Die hängende Abfrage galt dann
+  nicht als hängend und wurde beim nächsten Aufruf erneut abgewartet. Aufgefallen im Testlauf von Bauen.cmd.
+  Ein Test erwartete "Arbeitsspeicher übersprungen", obwohl die Gruppe aus einem früheren Test schon als nachträglich
+  geöffnet galt; er prüft jetzt das Mainboard.
+
+
+GRENZEN
+  Gemessen ist die Wirkung noch nicht: Wie viel kürzer Start und Initialisierung auf dem 6600K sind, zeigt erst der
+  nächste Lauf dort (Start.log und Prüfprotokoll nennen jede Phase mit Dauer). Der erste Lauf nach dem Update hängt
+  noch einmal an Datenträgern und Zuverlässigkeitszählern, weil erst er die Gruppen in Geraete.json einträgt.
+  Der Start von powershell.exe selbst dauerte bei einzelnen Starts 12 s, bei anderen unter 2 s. Die Ursache ist nicht
+  belegt (vermutet: Prüfung des frisch entpackten 2,6-MB-Skripts durch den Virenschutz); 4.16 ändert daran nichts.
+  Nach der Momentaufnahme der Diagnose stehen im Prüfprotokoll Lücken von 30 bis 54 s ohne Ausgabe. Sie fallen zusammen
+  mit den hängenden Speicherabfragen; ob sie mit Abschnitt 2 verschwinden, zeigt der nächste Lauf.
+  Lauf 1531: Das Protokoll ohne Bericht nennt "abgebrochen" um 15:38:28, der Checkpoint "regulär abgeschlossen". Nicht
+  geklärt.
+  Während eines Laufs zeigt die Seite Sensoren live nur, was der Lauf gerade liest: in Pausen zwischen Messungen bleibt
+  die Kurve stehen, die Wartung liest keine Sensoren.
+  Die Bilder aller Seiten entstanden mit den Daten des Sticks bei 1440 x 920 Punkten und 100 % Skalierung, die
+  Laufansicht mit nachgestellten Ereignissen statt eines echten Laufs.
+
+
+UMSTIEG
+  Nichts zu tun. Geraete.json bekommt das Feld SensorAus beim ersten Lauf, der eine Gruppe nicht öffnen kann; ältere
+  Versionen lesen die Datei weiter. Soll eine ausgesetzte Gruppe vor Ablauf der 14 Tage wieder versucht werden, den
+  Eintrag in Geraete.json löschen.
+
+
+QUELLEN
+  Berichte 6666K_20261204_1436, _1624, _1942 und 6666K_20261205_1531, Laufzeit\Start.log und Cache des Sticks,
+  Deck-Karte 243; Microsoft-Dokumentation zu File.Replace und Microsoft.VisualBasic.Devices.ComputerInfo.

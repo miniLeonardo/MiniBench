@@ -151,7 +151,7 @@ public partial class DiagGui
         segUmfang.SetUnterzeile(0, DiagProfilText(diagSchnell));
         segUmfang.SetUnterzeile(1, DiagProfilText(diagVoll));
         // "läuft nebenher" nur, solange parallel ausgeführt wird
-        for (int i = 0; diagNebenEtikett != null && i < diagNebenEtikett.Length; i++) if (diagNebenEtikett[i] != null && diagNebenEtikett[i].Visible != par) diagNebenEtikett[i].Visible = par;
+        for (int i = 0; diagNebenEtikett != null && i < diagNebenEtikett.Length; i++) if (diagNebenEtikett[i] != null) diagNebenEtikett[i].Visible = par;
     }
 
     // Unterzeile eines Profils in der Auswahl des Umfangs: "4 Prüfungen · ca. 4 Min."

@@ -419,7 +419,9 @@ public partial class DiagGui
     // Sichtbarkeit der Aktionen als eigener Zustand: Control.Visible ist falsch, solange die Seite im Hintergrund steht
     // (Neuladen nach einem Lauf), und der Detailbereich ordnete sich dann ohne seine Knöpfe
     internal Dictionary<Control, bool> dbSoll = new Dictionary<Control, bool>();
-    void DbZeige(Control c, bool an) { dbSoll[c] = an; if (c.Visible != an) c.Visible = an; }
+    // Visible immer setzen: Steht die Seite im Hintergrund, liefert c.Visible false, auch wenn das Element selbst sichtbar
+    // ist. Bis v4.15 blieben die Aktionen deshalb beim ersten Öffnen ohne markierten Lauf übereinander an der Ecke stehen.
+    void DbZeige(Control c, bool an) { dbSoll[c] = an; c.Visible = an; }
     internal bool DbSoll(Control c) { bool an; return dbSoll.TryGetValue(c, out an) && an; }
 
     DbZeile NeueDbZeile(DbEntry e, string name, string key, bool gruppe, int anzahl)

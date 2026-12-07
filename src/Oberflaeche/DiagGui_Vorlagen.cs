@@ -150,7 +150,7 @@ public partial class DiagGui
             Dictionary<string, object> e = SubDict(d, "Eintraege"); if (e != null) e.Remove(n);
             object st; if (d.TryGetValue("BeimStart", out st) && Convert.ToString(st) == n) d["BeimStart"] = "";
             System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-            File.WriteAllText(PresetFile, js.Serialize(d), new UTF8Encoding(false));
+            SchreibeDateiSicher(PresetFile, js.Serialize(d), new UTF8Encoding(false));
             if (presetActive == n) presetActive = "";
             FillPresets(false); UpdateSummary();
         }
@@ -221,7 +221,7 @@ public partial class DiagGui
                 if (cs.Checked) d["BeimStart"] = name; else if (start == name) d["BeimStart"] = "";
                 Directory.CreateDirectory(dataDir);
                 System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-                File.WriteAllText(PresetFile, js.Serialize(d), new UTF8Encoding(false));
+                SchreibeDateiSicher(PresetFile, js.Serialize(d), new UTF8Encoding(false));
                 presetActive = name;
                 FillPresets(false);
                 UpdateSummary();
@@ -241,7 +241,7 @@ public partial class DiagGui
             Dictionary<string, object> e = SubDict(d, "Eintraege"); if (e != null) e.Remove(n);
             object st; if (d.TryGetValue("BeimStart", out st) && Convert.ToString(st) == n) d["BeimStart"] = "";
             System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-            File.WriteAllText(PresetFile, js.Serialize(d), new UTF8Encoding(false));
+            SchreibeDateiSicher(PresetFile, js.Serialize(d), new UTF8Encoding(false));
             if (presetActive == n) presetActive = "";
             FillPresets(false); UpdateSummary();
         }

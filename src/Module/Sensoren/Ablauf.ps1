@@ -38,7 +38,6 @@ if ($SensorLive) {
     $sess = Open-SensorSession -Treiber:$SensorTreiber
     Send-GuiEvent 'SENSINFO' (Get-SensorSourceText)
     foreach ($n in $script:SensorNotes) { Write-Host $n }
-    $idx = @{}
     $t0 = Get-Date
     $first = $true
     try {
@@ -46,19 +45,9 @@ if ($SensorLive) {
             $tick = [Diagnostics.Stopwatch]::StartNew()
             $rd = Get-SensorReadings -MitDatentraeger:$first
             $first = $false
-            $vals = New-Object System.Collections.Generic.List[string]
-            foreach ($r in $rd) {
-                if (-not $idx.ContainsKey($r.Key)) {
-                    $idx[$r.Key] = $idx.Count
-                    Send-GuiEvent 'SENSDEF' $idx[$r.Key] $r.Gruppe $r.Geraet $r.Art $r.Name $r.Einheit $r.Quelle
-                }
-                $v = Format-SensorValue $r.Wert
-                if ($v) { $vals.Add(('{0}:{1}' -f $idx[$r.Key], $v)) }
-                # unplausible Werte nicht anzeigen, sondern als solche kennzeichnen (@@SENSBAD|idx|Rohwert|Grund)
-                elseif ($r.Status -eq 'unplausibel') { Send-GuiEvent 'SENSBAD' $idx[$r.Key] (Format-SensorValue $r.Roh) $r.Hinweis }
-            }
             $el = [int]((Get-Date) - $t0).TotalSeconds
-            Send-GuiEvent 'SENSVAL' $el ($vals -join ';')
+            # @@SENSDEF, @@SENSVAL und @@SENSBAD (ab v4.16 gemeinsam mit den Läufen, Send-SensorRows)
+            Send-SensorRows $rd $el
             Send-SensorLead $el (Get-SensorLead $rd)
             if ($el -ge 43200) { Write-Host 'Live-Ansicht nach 12 Stunden beendet.'; break }
             $stop = $false

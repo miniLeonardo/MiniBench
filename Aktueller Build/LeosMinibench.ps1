@@ -249,7 +249,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.15'
+$ScriptVersion = '4.16'
 $AppName       = 'Leos Minibench'
 # Eingebettete Referenzprofile für Leos Minibench (v3.0)
 $script:EmbeddedReferences = @{
@@ -1632,6 +1632,16 @@ if ($script:DbDir) { Initialize-DbDir }
 # C#-Code einmal kompilieren und als DLL im Datenordner zwischenspeichern (spart bei jedem Start einige Sekunden).
 # Ab v2.6: Liegt die DLL zum Hash schon vor, wird sie ohne Schreibprobe direkt geladen (kein Schreibzugriff auf den Stick).
 $script:CacheInfo = New-Object System.Collections.Generic.List[string]
+# Schlüssel der zwischengespeicherten DLL (ab v4.16): Code, Dateinamen der Referenzen (klein geschrieben) und Version der
+# Laufzeit. Bis v4.15 gingen die vollen Pfade der Referenzen ein. Die schreiben Windows-Installationen verschieden
+# ("C:\WINDOWS\Microsoft.Net\..." auf ULB-PC10039, "C:\Windows\..." auf DESKTOP-5F7D9V7): Jeder Wechsel des Sticks
+# zwischen solchen PCs übersetzte Oberfläche, Testroutinen, Grafiktest und Sensoren neu (3 bis 10 s je Teil) und
+# löschte dabei die DLL des anderen PCs.
+function Get-CachedTypeKey([string]$Code, [string[]]$References = @(), [string]$Clr = [string]$PSVersionTable.CLRVersion) {
+    $namen = @(@($References) | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFileName([string]$_).ToLowerInvariant() })
+    $sha = [Security.Cryptography.SHA256]::Create()
+    return (-join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Code + ($namen -join ';') + $Clr)) | Select-Object -First 6 | ForEach-Object { $_.ToString('x2') }))
+}
 function Add-CachedType([string]$Name, [string]$Code, [string[]]$References = @()) {
     $refList = [System.Collections.Generic.List[string]]::new()
     if ($References) {
@@ -1662,8 +1672,7 @@ function Add-CachedType([string]$Name, [string]$Code, [string[]]$References = @(
             }
         }
     }
-    $sha = [Security.Cryptography.SHA256]::Create()
-    $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Code + ($refList -join ';') + $PSVersionTable.CLRVersion)) | Select-Object -First 6 | ForEach-Object { $_.ToString('x2') })
+    $hash = Get-CachedTypeKey $Code $refList.ToArray()
     # IgnoreWarnings: Windows PowerShell 5.1 wertet Compilerwarnungen sonst als Fehler (eine Warnung genügt, und alle Routinen fehlen)
     $p = @{ TypeDefinition = $Code; ErrorAction = 'Stop'; IgnoreWarnings = $true }
     if ($refList.Count) { $p.ReferencedAssemblies = $refList.ToArray() }
@@ -4208,7 +4217,8 @@ function Register-LegacyTool([string]$Name, [string[]]$RelPaths, [string]$Lizenz
 #region ---------- Hilfswerkzeuge je Gerät behalten (ab 2.4) ----------
 # Auf eigenen PCs können PawnIO und eine per winget installierte smartmontools-Fassung bleiben, statt nach jedem Lauf
 # entfernt zu werden. Die Wahl gilt je Gerätekennung und steht im Datenordner in Geraete.json:
-#   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; Geaendert } } }
+#   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; SensorAus = [...]; Geaendert } } }
+# SensorAus (ab v4.16): Sensorgruppen, die auf dem Gerät nicht antworteten, als "Gruppe|yyyy-MM-dd" (Get-SensorAus)
 # Werkzeuge = Voreinstellung (die Oberfläche schreibt sie), Behalten = was Leos Minibench auf dem Gerät gelassen hat
 # (schreibt der Arbeitsprozess). Ohne Datei und ohne -WerkzeugeBehalten wird wie bisher alles entfernt.
 $script:DeviceSettingsFormat = 'Minibench-Geraete/1'
@@ -4223,7 +4233,7 @@ function Read-DeviceSettings([string]$Path = (Get-DeviceSettingsPath)) {
     if (-not $j -or [string]$j.Format -ne $script:DeviceSettingsFormat -or -not $j.Geraete) { return $res }
     foreach ($p in $j.Geraete.PSObject.Properties) {
         $v = $p.Value
-        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
+        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); SensorAus = @($v.SensorAus | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
     }
     return $res
 }
@@ -4232,19 +4242,31 @@ function Save-DeviceSettings($All, [string]$Path = (Get-DeviceSettingsPath)) {
     if (-not $Path) { return $false }
     $o = [ordered]@{ Format = $script:DeviceSettingsFormat; Geraete = [ordered]@{} }
     foreach ($k in @($All.Keys | Sort-Object)) { $o.Geraete[$k] = $All[$k] }
-    try { [IO.File]::WriteAllText($Path, ($o | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false))); return $true } catch { return $false }
+    try { Write-TextFileSafe $Path ($o | ConvertTo-Json -Depth 5) (New-Object Text.UTF8Encoding($false)); return $true } catch { return $false }
+}
+
+# ab v4.16: erst vollständig in eine Zwischendatei schreiben, dann austauschen (wie SchreibeDateiSicher der Oberfläche).
+# Direktes Überschreiben hinterließ eine leere Datei, wenn der Stick währenddessen gezogen wurde.
+function Write-TextFileSafe([string]$Path, [string]$Text, [Text.Encoding]$Encoding) {
+    $neu = $Path + '.neu'
+    [IO.File]::WriteAllText($neu, $Text, $Encoding)
+    if ([IO.File]::Exists($Path)) {
+        try { [IO.File]::Replace($neu, $Path, $null); return } catch { }
+        [IO.File]::Copy($neu, $Path, $true)
+        [IO.File]::Delete($neu)
+    } else { [IO.File]::Move($neu, $Path) }
 }
 
 function Get-DeviceSetting([string]$Id) {
     $all = Read-DeviceSettings
     if ($Id -and $all.ContainsKey($Id)) { return $all[$Id] }
-    return [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); Geaendert = '' }
+    return [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' }
 }
 
 function Update-DeviceSetting([string]$Id, [scriptblock]$Change) {
     if (-not $Id) { return $false }
     $all = Read-DeviceSettings
-    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); Geaendert = '' } })
+    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' } })
     & $Change $e
     $e.Name = $env:COMPUTERNAME
     $e.Geaendert = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
@@ -6878,7 +6900,7 @@ public partial class DiagGui : Form
     CheckBox chkLCpu, chkLRam, chkLGpu, chkLDisk;
     ComboBox cmbLCpu, cmbLRam, cmbLGpu, cmbLDisk, cmbLRamPct, cmbLDiskDrive, cmbLAbortCpu, cmbLAbortGpu;
     // Sensoren (Live-Seite)
-    NavItem navStart, navSens, navDb, navChg, navTools, navUmzug;
+    internal NavItem navStart, navSens, navDb, navChg, navTools, navUmzug;
     Process liveProc;
     ConcurrentQueue<string> liveQueue = new ConcurrentQueue<string>();
     Timer liveTimer;
@@ -6891,13 +6913,12 @@ public partial class DiagGui : Form
     int psuWattage = 650; bool psuEingegeben;
     string psuRating = "80 PLUS Bronze";
     internal Label lblSensInfo;
-    internal SensorChart chartLive, chartRun;
+    internal SensorChart chartLive;
     internal ZeilenListe lvSens;
     Dictionary<int, double[]> sensMinMax = new Dictionary<int, double[]>();
     Dictionary<int, string> sensUnit = new Dictionary<int, string>();
     List<string> sensNames = new List<string>();
     List<string> sensRows = new List<string>();
-    Label lblRunSens;
     // Reparatur
     string[] repKeys = new string[] {
         "DismRestore", "Sfc", "Komponentenbereinigung", "Dateisystem", "WindowsUpdate", "Netzwerk", "Temp", "WMI", "Zeit", "Druck",
@@ -7352,9 +7373,11 @@ public partial class DiagGui : Form
         {
             int idx = i;
             nav[i].Picked += delegate {
+                // ab v4.16: Während eines Laufs führt Sensoren live auf die Seite mit allen Werten des Laufs, jeder andere
+                // Eintrag zurück zur Laufansicht (bis v4.15 nur auf den Reiter Sensoren der Laufansicht)
                 if (running)
                 {
-                    if (nav[idx] == navSens && tabs != null) tabs.Selected = 3;
+                    if (nav[idx] == navSens) ZeigeSensorenImLauf(); else ZeigeLaufansicht();
                     return;
                 }
                 ShowPage(idx);
@@ -7603,7 +7626,7 @@ public partial class DiagGui : Form
         if (i == ergebnisPage) ErgebnisSeiteGezeigt();
         if (i == versionPage) FuelleVersionen();
         // ab v4.0: Auf Werkzeugseiten (Tools bis Versionen) nur Ablaufzeile und Startknopf, ohne Vorlagen
-        if (fo != null && foot != null) { bool modulSeite = i <= 5; if (fo.Visible != modulSeite) { fo.Visible = modulSeite; foot.Height = UI.S(modulSeite ? 76 : 62); } }
+        if (fo != null && foot != null) { bool modulSeite = i <= 5; fo.Visible = modulSeite; int fh = UI.S(modulSeite ? 76 : 62); if (foot.Height != fh) foot.Height = fh; }
         if (i == 3) UpdateLoadExtras();
         // ab v4.05: installierte Softwarepakete beim ersten Öffnen der Seite Tools im Hintergrund erkennen
         if (i == 6) { if (!paketGeprueft) StartSoftwareStateCheck(); if (toolsLayout != null) toolsLayout(); }
@@ -8168,6 +8191,24 @@ public partial class DiagGui
         return new Dictionary<string, object>();
     }
 
+    // ab v4.16: Dateien im Datenordner erst vollständig in eine Zwischendatei schreiben, dann austauschen. Bis v4.15 schrieb
+    // File.WriteAllText direkt; wurde der Stick dabei gezogen, blieb eine leere Datei (Einstellungen.json mit 0 Byte, alle
+    // Einstellungen weg). Bleibt eine Zwischendatei liegen, ist die alte Datei unverändert und die nächste Speicherung räumt sie ab.
+    public static void SchreibeDateiSicher(string datei, string text, Encoding enc)
+    {
+        string neu = datei + ".neu";
+        File.WriteAllText(neu, text, enc);
+        if (File.Exists(datei))
+        {
+            try { File.Replace(neu, datei, null); return; }
+            catch (PlatformNotSupportedException) { }
+            catch (IOException) { }
+            File.Copy(neu, datei, true);
+            File.Delete(neu);
+        }
+        else File.Move(neu, datei);
+    }
+
     public static object LiesEinstellung(string datei, string key)
     {
         object v; return LiesEinstellungen(datei).TryGetValue(key, out v) ? v : null;
@@ -8183,7 +8224,7 @@ public partial class DiagGui
             if (File.Exists(datei)) { try { d = js.DeserializeObject(File.ReadAllText(datei, Encoding.UTF8)) as Dictionary<string, object>; } catch { } }
             if (d == null) d = new Dictionary<string, object>();
             d[key] = value;
-            File.WriteAllText(datei, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(datei, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -8238,7 +8279,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["DarkMode"] = dark;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -8292,7 +8333,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["StartseiteZeigen"] = show;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -8328,7 +8369,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["GeseheneVersion"] = ver;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -8364,7 +8405,7 @@ public partial class DiagGui
             }
             if (d == null) d = new Dictionary<string, object>();
             d["UpdatePruefung"] = enabled;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -8547,7 +8588,7 @@ public partial class DiagGui
             }
             d["WindowState"] = (int)WindowState;
             d["LastPage"] = curPage;
-            File.WriteAllText(SettingsFile, js.Serialize(d), Encoding.UTF8);
+            SchreibeDateiSicher(SettingsFile, js.Serialize(d), Encoding.UTF8);
         }
         catch { }
     }
@@ -11432,7 +11473,7 @@ public partial class DiagGui
         segUmfang.SetUnterzeile(0, DiagProfilText(diagSchnell));
         segUmfang.SetUnterzeile(1, DiagProfilText(diagVoll));
         // "läuft nebenher" nur, solange parallel ausgeführt wird
-        for (int i = 0; diagNebenEtikett != null && i < diagNebenEtikett.Length; i++) if (diagNebenEtikett[i] != null && diagNebenEtikett[i].Visible != par) diagNebenEtikett[i].Visible = par;
+        for (int i = 0; diagNebenEtikett != null && i < diagNebenEtikett.Length; i++) if (diagNebenEtikett[i] != null) diagNebenEtikett[i].Visible = par;
     }
 
     // Unterzeile eines Profils in der Auswahl des Umfangs: "4 Prüfungen · ca. 4 Min."
@@ -13909,7 +13950,7 @@ public partial class DiagGui
             ed["Geaendert"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
             Directory.CreateDirectory(dataDir);
             System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-            File.WriteAllText(DeviceFile, js.Serialize(d), new UTF8Encoding(false));
+            SchreibeDateiSicher(DeviceFile, js.Serialize(d), new UTF8Encoding(false));
         }
         catch { }
     }
@@ -14013,7 +14054,7 @@ public partial class DiagGui
     internal KennzahlZeile sensKpi;
     internal ToolRow rowSensLhm, rowSensPawn;
     internal SettingRow rowSensTreiber, rowSensBehalten;
-    internal Label lblSensAufz, lblSensVoll, lblSensAnzahl;
+    internal Label lblSensAufz, lblSensVoll, lblSensAnzahl, lblSensVerlauf;
     Badge badgeSensSeite;
     internal Dictionary<int, SensorWert> sensWerte = new Dictionary<int, SensorWert>();
     internal List<string> sensGruppen = new List<string>();
@@ -14048,13 +14089,84 @@ public partial class DiagGui
         }
     }
 
-    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während eines Laufs ist die Live-Ansicht aus. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
+    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während eines Laufs zeigt die Seite die Werte des Laufs. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
+    internal const string LaufTipp = "Zurück zur Laufansicht mit Fortschritt, Befunden, Tests und Protokoll. Die Seite Sensoren live bleibt über die Seitenleiste erreichbar.";
+    internal const string LaufLeerText = "Kurven erscheinen, sobald der Lauf die Sensoren liest: Momentaufnahme der Diagnose, Benchmark und Lasttest.";
+    internal const string LiveLeerText = "Noch keine Messwerte. \"Live-Ansicht starten\" öffnet die Sensoren.";
+
+    // ab v4.16 (Deck-Karte 243): Während eines Laufs ist die Seite Sensoren live über die Seitenleiste erreichbar und zeigt
+    // die Werte, die der Lauf ohnehin liest (@@SENSDEF, @@SENSVAL, @@SENSLEAD aus Diagnose, Benchmark und Lasttest). Ein
+    // eigener Sensorprozess neben der Messung entfällt (Vorgabe 7). Bis v4.15 hatte die Laufansicht dafür einen Reiter
+    // Sensoren mit nur den Leitwerten, und die Seite selbst war während des Laufs gesperrt.
+    internal bool laufSensorenOffen;
+    int laufVorSeite = -1;
+    DateTime laufSensStart = DateTime.MinValue;
+    internal bool sensGeaendert;
+
+    // Beim Start eines Laufs: Werte der Seite leeren, Kurve über den ganzen Lauf, Bedienelemente für den Lauf
+    internal void SensorenFuerLaufVorbereiten()
+    {
+        sensWerte.Clear(); sensMinMax.Clear(); sensUnit.Clear(); sensNames.Clear(); sensRows.Clear(); sensGruppen.Clear(); sensZu.Clear();
+        sensVoll = false; sensErsteSek = double.NaN; sensLetzteSek = double.NaN; sensListeNeu = false; sensGeaendert = false;
+        if (chartLive != null) { chartLive.Clear(); chartLive.WindowSec = 0; }
+        LeereKennzahlen();
+        FillSensList();
+        laufSensStart = DateTime.Now;
+        SetzeSensorSeiteLauf(true);
+    }
+
+    // Bedienelemente der Seite für einen Lauf (lauf = true) oder danach
+    internal void SetzeSensorSeiteLauf(bool lauf)
+    {
+        if (btnLive == null) return;
+        btnLive.Text = lauf ? "Zurück zum Lauf" : "Live-Ansicht starten";
+        btnLive.Enabled = true;
+        Tip(btnLive, lauf ? LaufTipp : LiveTipp);
+        if (btnSensTools != null) btnSensTools.Enabled = !lauf;
+        if (btnSensSave != null) btnSensSave.Enabled = !lauf && sensRows.Count > 0;
+        if (rowSensTreiber != null) rowSensTreiber.Enabled = !lauf;
+        if (rowSensBehalten != null) rowSensBehalten.Enabled = !lauf;
+        if (chartLive != null) chartLive.Empty = lauf ? LaufLeerText : LiveLeerText;
+        if (lblSensVerlauf != null) SetText(lblSensVerlauf, lauf ? "ganzer Lauf" : (sensRows.Count > 0 ? "letzter Lauf" : "letzte zehn Minuten"));
+        if (lblSensInfo != null)
+            lblSensInfo.Text = lauf ? "Lauf aktiv: Die Seite zeigt die Werte, die Diagnose, Benchmark und Lasttest gerade lesen. \"Zurück zum Lauf\" oder ein anderer Eintrag der Seitenleiste führt zur Laufansicht."
+                : (sensRows.Count > 0 ? "Werte des letzten Laufs. \"Als CSV speichern\" sichert sie, \"Live-Ansicht starten\" beginnt eine neue Aufzeichnung." : "Live-Ansicht nicht gestartet.");
+        if (!lauf) UpdateLiveKnopf();
+        UpdateSensStand();
+    }
+
+    // Seitenleiste während eines Laufs: Seite Sensoren live statt der Laufansicht
+    internal void ZeigeSensorenImLauf()
+    {
+        if (!running || runView == null || contentHost == null) return;
+        int i = nav.IndexOf(navSens); if (i < 0) return;
+        if (!laufSensorenOffen) laufVorSeite = curPage;
+        laufSensorenOffen = true;
+        // erst die Seite wählen (ohne Überblendung, solange der Inhalt verborgen ist), dann zeigen und ordnen
+        ShowPage(i);
+        runView.Visible = false;
+        contentHost.Visible = true;
+        if (foot != null) foot.Visible = false;
+        OrdneModulSeiten();
+        FillSensList(); UpdateSensStand();
+    }
+
+    // zurück zur Laufansicht; die vorher gewählte Seite bleibt im Hintergrund gewählt
+    internal void ZeigeLaufansicht()
+    {
+        if (!laufSensorenOffen) return;
+        laufSensorenOffen = false;
+        if (contentHost != null) contentHost.Visible = false;
+        if (runView != null) runView.Visible = true;
+        if (laufVorSeite >= 0 && laufVorSeite < pages.Count) ShowPage(laufVorSeite);
+        laufVorSeite = -1;
+    }
 
     // ab v4.14: Solange eine Hintergrundarbeit läuft, ist "Live-Ansicht starten" ausgegraut und nennt den Grund
     bool liveSperreGezeigt;
     internal void UpdateLiveKnopf()
     {
-        if (btnLive == null || liveRunning) return;
+        if (btnLive == null || liveRunning || running) return;
         string s = HintergrundSperre("Die Live-Ansicht");
         btnLive.Enabled = s.Length == 0;
         Tip(btnLive, s.Length > 0 ? s : LiveTipp);
@@ -14089,12 +14201,17 @@ public partial class DiagGui
             TimeSpan t = DateTime.Now - liveStart;
             SetText(sensSeite.Anzahl, "Live seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
         }
+        else if (running && laufSensStart != DateTime.MinValue)
+        {
+            TimeSpan t = DateTime.Now - laufSensStart;
+            SetText(sensSeite.Anzahl, "Lauf seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
+        }
         else SetText(sensSeite.Anzahl, "Live-Ansicht aus");
         SetText(sensSeite.Dauer, sensWerte.Count > 0 ? Mehrzahl(sensWerte.Count, "Sensor", "Sensoren") : "keine Messwerte");
         SetText(lblSensAnzahl, sensWerte.Count > 0 ? Mehrzahl(sensWerte.Count, "Wert", "Werte") : "keine Werte");
         string z = sensRows.Count.ToString("N0", CultureInfo.GetCultureInfo("de-DE"));
         SetText(lblSensAufz, sensRows.Count == 0 ? "Noch nichts aufgezeichnet." : "Dauer " + DauerText(sensLetzteSek - sensErsteSek) + "  \u00B7  " + z + (sensRows.Count == 1 ? " Messzeile" : " Messzeilen") + "  \u00B7  " + Mehrzahl(sensWerte.Count, "Sensor", "Sensoren"));
-        if (lblSensVoll != null && lblSensVoll.Visible != sensVoll) lblSensVoll.Visible = sensVoll;
+        if (lblSensVoll != null) lblSensVoll.Visible = sensVoll;
     }
 
     // Zeilen der Sensorliste aus Gruppen und Werten
@@ -14151,10 +14268,10 @@ public partial class DiagGui
     // Geraete.json), angezeigt werden Schalter.
     Control BuildSensorPage()
     {
-        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während eines Laufs ist die Live-Ansicht aus; der Lasttest zeigt seine Kurven im Reiter Sensoren.", -1);
+        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während eines Laufs zeigt die Seite die Werte, die Diagnose, Benchmark und Lasttest messen.", -1);
         sensSeite = NeueModulSeite(f);
         btnLive = UI.Primary("Live-Ansicht starten"); btnLive.Margin = new Padding(0); btnLive.Padding = new Padding(UI.S(14), UI.S(4), UI.S(14), UI.S(4)); btnLive.Font = new Font("Segoe UI Semibold", 9.75f);
-        btnLive.Click += delegate { if (liveRunning) StopLive(); else StartLive(); };
+        btnLive.Click += delegate { if (running) { ZeigeLaufansicht(); return; } if (liveRunning) StopLive(); else StartLive(); };
         Tip(btnLive, LiveTipp);
         sensSeite.KopfKnopf(btnLive);
 
@@ -14171,9 +14288,9 @@ public partial class DiagGui
 
         // links: Verlauf und alle Sensoren
         ZeilenKarte kv = sensSeite.Karte("Verlauf", true);
-        Label lz = Lbl("letzte zehn Minuten", UI.SchriftHinweis, false, UI.Muted); lz.Margin = new Padding(0, UI.S(2), 0, 0); kv.KopfRechts.Controls.Add(lz);
+        lblSensVerlauf = Lbl("letzte zehn Minuten", UI.SchriftHinweis, false, UI.Muted); lblSensVerlauf.Margin = new Padding(0, UI.S(2), 0, 0); kv.KopfRechts.Controls.Add(lblSensVerlauf);
         chartLive = new SensorChart(); chartLive.Rahmen = false; chartLive.Height = UI.S(330); chartLive.WindowSec = 600; chartLive.Margin = new Padding(0, 0, 0, UI.S(2));
-        chartLive.Empty = "Noch keine Messwerte. \"Live-Ansicht starten\" öffnet die Sensoren.";
+        chartLive.Empty = LiveLeerText;
         kv.Zeile(chartLive);
 
         ZeilenKarte kl = sensSeite.Karte("Alle Sensoren", true);
@@ -14262,7 +14379,7 @@ public partial class DiagGui
         liveProc.Exited += delegate { liveExited = true; };
         sensWerte.Clear(); sensMinMax.Clear(); sensUnit.Clear(); sensNames.Clear(); sensRows.Clear(); sensGruppen.Clear(); sensZu.Clear();
         sensVoll = false; sensErsteSek = double.NaN; sensLetzteSek = double.NaN;
-        FillSensList(); chartLive.Clear(); LeereKennzahlen();
+        FillSensList(); chartLive.Clear(); chartLive.WindowSec = 600; chartLive.Empty = LiveLeerText; SetText(lblSensVerlauf, "letzte zehn Minuten"); LeereKennzahlen();
         string dummy; while (liveQueue.TryDequeue(out dummy)) { }
         liveExited = false; liveEof = false; liveStopping = false; liveExitSeen = DateTime.MinValue;
         try { liveProc.Start(); liveProc.BeginOutputReadLine(); liveProc.BeginErrorReadLine(); try { liveProc.StandardInput.Close(); } catch { } }
@@ -14945,7 +15062,9 @@ public partial class DiagGui
     // Sichtbarkeit der Aktionen als eigener Zustand: Control.Visible ist falsch, solange die Seite im Hintergrund steht
     // (Neuladen nach einem Lauf), und der Detailbereich ordnete sich dann ohne seine Knöpfe
     internal Dictionary<Control, bool> dbSoll = new Dictionary<Control, bool>();
-    void DbZeige(Control c, bool an) { dbSoll[c] = an; if (c.Visible != an) c.Visible = an; }
+    // Visible immer setzen: Steht die Seite im Hintergrund, liefert c.Visible false, auch wenn das Element selbst sichtbar
+    // ist. Bis v4.15 blieben die Aktionen deshalb beim ersten Öffnen ohne markierten Lauf übereinander an der Ecke stehen.
+    void DbZeige(Control c, bool an) { dbSoll[c] = an; c.Visible = an; }
     internal bool DbSoll(Control c) { bool an; return dbSoll.TryGetValue(c, out an) && an; }
 
     DbZeile NeueDbZeile(DbEntry e, string name, string key, bool gruppe, int anzahl)
@@ -17424,7 +17543,7 @@ public partial class DiagGui
             Dictionary<string, object> e = SubDict(d, "Eintraege"); if (e != null) e.Remove(n);
             object st; if (d.TryGetValue("BeimStart", out st) && Convert.ToString(st) == n) d["BeimStart"] = "";
             System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-            File.WriteAllText(PresetFile, js.Serialize(d), new UTF8Encoding(false));
+            SchreibeDateiSicher(PresetFile, js.Serialize(d), new UTF8Encoding(false));
             if (presetActive == n) presetActive = "";
             FillPresets(false); UpdateSummary();
         }
@@ -17495,7 +17614,7 @@ public partial class DiagGui
                 if (cs.Checked) d["BeimStart"] = name; else if (start == name) d["BeimStart"] = "";
                 Directory.CreateDirectory(dataDir);
                 System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-                File.WriteAllText(PresetFile, js.Serialize(d), new UTF8Encoding(false));
+                SchreibeDateiSicher(PresetFile, js.Serialize(d), new UTF8Encoding(false));
                 presetActive = name;
                 FillPresets(false);
                 UpdateSummary();
@@ -17515,7 +17634,7 @@ public partial class DiagGui
             Dictionary<string, object> e = SubDict(d, "Eintraege"); if (e != null) e.Remove(n);
             object st; if (d.TryGetValue("BeimStart", out st) && Convert.ToString(st) == n) d["BeimStart"] = "";
             System.Web.Script.Serialization.JavaScriptSerializer js = new System.Web.Script.Serialization.JavaScriptSerializer();
-            File.WriteAllText(PresetFile, js.Serialize(d), new UTF8Encoding(false));
+            SchreibeDateiSicher(PresetFile, js.Serialize(d), new UTF8Encoding(false));
             if (presetActive == n) presetActive = "";
             FillPresets(false); UpdateSummary();
         }
@@ -17676,7 +17795,7 @@ public partial class DiagGui
         cards.Controls.Add(cardK); cards.Controls.Add(cardW); cards.Controls.Add(cardI); cards.Controls.Add(cardT);
         t.Controls.Add(cards, 0, 5);
 
-        tabs = new TabStrip(); tabs.Dock = DockStyle.Fill; tabs.Items.Add("Befunde"); tabs.Items.Add("Tests"); tabs.Items.Add("Leistung"); tabs.Items.Add("Sensoren"); tabs.Items.Add("Protokoll");
+        tabs = new TabStrip(); tabs.Dock = DockStyle.Fill; tabs.Items.Add("Befunde"); tabs.Items.Add("Tests"); tabs.Items.Add("Leistung"); tabs.Items.Add("Protokoll");
         t.Controls.Add(tabs, 0, 6);
 
         CardPanel host = new CardPanel(); host.Dock = DockStyle.Fill; host.Padding = new Padding(UI.S(6)); host.Margin = new Padding(0, UI.S(6), 0, UI.S(12));
@@ -17687,15 +17806,12 @@ public partial class DiagGui
         txtLog = new TextBox(); txtLog.Multiline = true; txtLog.ReadOnly = true; txtLog.ScrollBars = ScrollBars.Vertical; txtLog.WordWrap = true;
         txtLog.Dock = DockStyle.Fill; txtLog.Font = new Font("Consolas", 9.75f); txtLog.BorderStyle = BorderStyle.None;
         ThemeLog();
-        Panel sensHost = new Panel(); sensHost.Dock = DockStyle.Fill; sensHost.BackColor = UI.Panel; sensHost.Padding = new Padding(10, 6, 10, 6);
-        chartRun = new SensorChart(); chartRun.Dock = DockStyle.Fill; chartRun.WindowSec = 0;
-        chartRun.Empty = "Kurven erscheinen hier während des Benchmarks und des Lasttests (Temperatur, Takt, Leistung von CPU und GPU).";
-        lblRunSens = Lbl(" ", 9f, false, UI.Muted); lblRunSens.Dock = DockStyle.Top; lblRunSens.AutoSize = false; lblRunSens.Height = 22;
-        sensHost.Controls.Add(chartRun); sensHost.Controls.Add(lblRunSens);
-        host.Controls.Add(lvFind); host.Controls.Add(lvTests); host.Controls.Add(lvBench); host.Controls.Add(sensHost); host.Controls.Add(txtLog);
-        lvTests.Visible = false; lvBench.Visible = false; sensHost.Visible = false; txtLog.Visible = false;
+        // ab v4.16 ohne Reiter Sensoren: Die Seite Sensoren live ist während des Laufs über die Seitenleiste erreichbar und
+        // zeigt dort alle Werte des Laufs mit Kennzahlen und Verlauf (Deck-Karte 243, Wunsch Leonardo vom 07.12.2026)
+        host.Controls.Add(lvFind); host.Controls.Add(lvTests); host.Controls.Add(lvBench); host.Controls.Add(txtLog);
+        lvTests.Visible = false; lvBench.Visible = false; txtLog.Visible = false;
         tabs.SelectedChanged += delegate {
-            lvFind.Visible = tabs.Selected == 0; lvTests.Visible = tabs.Selected == 1; lvBench.Visible = tabs.Selected == 2; sensHost.Visible = tabs.Selected == 3; txtLog.Visible = tabs.Selected == 4;
+            lvFind.Visible = tabs.Selected == 0; lvTests.Visible = tabs.Selected == 1; lvBench.Visible = tabs.Selected == 2; txtLog.Visible = tabs.Selected == ReiterProtokoll;
         };
         t.Controls.Add(host, 0, 7);
 
@@ -17928,8 +18044,8 @@ public partial class DiagGui
         runOutDir = ""; runWorkDir = ""; runArgs = args; runStarted = DateTime.Now;
         lblResult.Text = ""; lblStep.ForeColor = UI.Text; lblStep.Text = "Wird gestartet ..."; lblCounter.Text = title;
         barAll.Value = 0; barAll.Marquee = false; barSub.Value = 0; barSub.Marquee = true; barAll.Fill = UI.Accent;
-        tabs.SetText(0, "Befunde"); tabs.SetText(1, "Tests"); tabs.SetText(2, "Leistung"); tabs.SetText(3, "Sensoren"); tabs.Selected = 0;
-        chartRun.Clear(); lblRunSens.Text = " ";
+        tabs.SetText(0, "Befunde"); tabs.SetText(1, "Tests"); tabs.SetText(2, "Leistung"); tabs.Selected = 0;
+        SensorenFuerLaufVorbereiten();
         parJobs.Clear(); parOrder.Clear(); lblPar.Text = " "; lblPar.Visible = false;
         try
         {
@@ -17972,7 +18088,10 @@ public partial class DiagGui
             try { while (n < 800 && queue.TryDequeue(out line)) { n++; HandleLine(line, log); } }
             finally { lvFind.EndUpdate(); lvTests.EndUpdate(); lvBench.EndUpdate(); runView.ResumeLayout(false); }
         }
-        chartRun.Flush();
+        if (sensListeNeu) { sensListeNeu = false; FillSensList(); } else if (sensGeaendert && lvSens != null) lvSens.Invalidate();
+        sensGeaendert = false;
+        chartLive.Flush();
+        if (laufSensorenOffen) UpdateSensStand();
         if (log.Length > 0)
         {
             if (txtLog.TextLength > 1500000) txtLog.Text = txtLog.Text.Substring(txtLog.TextLength - 500000);
@@ -17983,7 +18102,7 @@ public partial class DiagGui
         if (exited && !done && (eof || (DateTime.Now - exitSeen).TotalSeconds > 5) && queue.IsEmpty) Finish();
     }
 
-    void HandleLine(string line, StringBuilder log)
+    internal void HandleLine(string line, StringBuilder log)
     {
         if (!line.StartsWith("@@")) { log.AppendLine(line); return; }
         string[] p = line.Substring(2).Split('|');
@@ -18022,33 +18141,12 @@ public partial class DiagGui
             case "OPTE": UpdateOptResult(p); break;
             case "STOP": btnStopWait.Visible = Get(p, 1) == "1"; btnStopWait.Enabled = true; break;
             case "ORDNER": runOutDir = Get(p, 1); runWorkDir = Get(p, 2); break;
-            case "SENSLIM": chartRun.SetLimits(p); break;
+            case "SENSLIM": chartLive.SetLimits(p); break;
             case "UMZUG": break;
             case "SENSSTAT": UpdateSensStatusBadge(Get(p, 1), Get(p, 2)); break;
-            case "SENSLEAD":
-                {
-                    bool firstLead = chartRun.Count == 0;
-                    double[] r = chartRun.Add(p);
-                    List<string> parts = new List<string>();
-                    if (!double.IsNaN(r[1])) parts.Add("CPU " + SensorChart.Fmt(r[1], "°C"));
-                    if (!double.IsNaN(r[3])) parts.Add(SensorChart.Fmt(r[3], "W"));
-                    if (!double.IsNaN(r[2])) parts.Add("Takt " + SensorChart.Fmt(r[2], "MHz"));
-                    if (!double.IsNaN(r[9])) parts.Add("höchster Kern " + SensorChart.Fmt(r[9], "MHz"));
-                    if (!double.IsNaN(r[4]) || !double.IsNaN(r[5]) || !double.IsNaN(r[6]))
-                    {
-                        List<string> g = new List<string>();
-                        if (!double.IsNaN(r[4])) g.Add(SensorChart.Fmt(r[4], "°C"));
-                        if (!double.IsNaN(r[5])) g.Add(SensorChart.Fmt(r[5], "MHz"));
-                        if (!double.IsNaN(r[6])) g.Add(SensorChart.Fmt(r[6], "W"));
-                        parts.Add("GPU " + String.Join(" ", g.ToArray()));
-                    }
-                    if (!double.IsNaN(r[10])) parts.Add("iGPU " + SensorChart.Fmt(r[10], "°C"));
-                    if (!double.IsNaN(r[7])) parts.Add("Lüfter " + SensorChart.Fmt(r[7], "U/min"));
-                    if (!double.IsNaN(r[13])) parts.Add(SensorChart.Fmt(r[13], "Bilder/s") + (!double.IsNaN(r[14]) ? " und " + SensorChart.Fmt(r[14], "Bilder/s") : ""));
-                    SetText(lblRunSens, parts.Count > 0 ? "Aktuell: " + String.Join("   ·   ", parts.ToArray()) : "Aktuell: keine Sensorwerte");
-                    if (firstLead) tabs.SetText(3, "Sensoren (live)");
-                    break;
-                }
+            // ab v4.16 an die Seite Sensoren live (Kennzahlen, Verlauf, alle Sensoren)
+            case "SENSLEAD": SetzeKennzahlen(chartLive.Add(p)); break;
+            case "SENSDEF": case "SENSVAL": case "SENSBAD": case "SENSINFO": HandleLiveLine(line); sensGeaendert = true; break;
             case "DONE":
                 htmlPath = Get(p, 2); outDir = Get(p, 3); nK = ToInt(p, 4); nW = ToInt(p, 5); nI = ToInt(p, 6); kurzPath = Get(p, 7); kiPath = Get(p, 8); gotDone = true;
                 break;
@@ -18133,12 +18231,17 @@ public partial class DiagGui
         tabs.SetText(1, String.Format("Tests ({0})", lvTests.Items.Count));
     }
 
+    // Reiter der Laufansicht: 0 Befunde, 1 Tests, 2 Leistung, 3 Protokoll (bis v4.15 stand Sensoren an Stelle 3)
+    internal const int ReiterProtokoll = 3;
+
     void Finish()
     {
+        // stand während des Laufs die Seite Sensoren live, zuerst zurück zur Laufansicht (Ergebnis oder Fehlermeldung)
+        ZeigeLaufansicht();
         done = true; running = false; timer.Stop();
         barSub.Marquee = false; barSub.Value = 0; lblSub.Text = " ";
         btnCancel.Visible = false; btnStopWait.Visible = false; btnSkipStep.Visible = false; btnNew.Visible = true;
-        if (chartRun.Count > 0) tabs.SetText(3, "Sensoren");
+        SetzeSensorSeiteLauf(false);
         int code = -1; try { code = proc.ExitCode; } catch { }
         for (int i = 0; i < nav.Count; i++) { if (nav[i].Running) { nav[i].Running = false; nav[i].Invalidate(); } }
         if (gotDone)
@@ -18178,7 +18281,7 @@ public partial class DiagGui
             CleanupDriver();
             string saved = SaveFailureLog(code);
             if (saved.Length > 0) { lblResult.Text = "Protokoll gesichert: " + saved; lblResult.ForeColor = UI.Muted; outDir = runOutDir; btnFolder.Visible = Directory.Exists(outDir); }
-            if (!cancelled) tabs.Selected = 4;
+            if (!cancelled) tabs.Selected = ReiterProtokoll;
         }
         try { if (!ContainsFocus) FlashWindow(Handle, true); } catch { }
     }
@@ -23327,7 +23430,7 @@ public static class NasAblage
         d["NasPfad"] = Vereinheitlichen(pfad);
         if (!String.IsNullOrEmpty(benutzer)) d["Benutzer"] = benutzer.Trim();
         Directory.CreateDirectory(dataDir);
-        File.WriteAllText(KonfigDatei(dataDir), new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(d), new UTF8Encoding(true));
+        DiagGui.SchreibeDateiSicher(KonfigDatei(dataDir), new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(d), new UTF8Encoding(true));
     }
 
     public static void LoescheKonfig(string dataDir)
@@ -24143,6 +24246,12 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.16", "07.12.2026", "Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs",
+            "• Neu, Sensoren live während des Laufs (Deck-Karte 243): Die Seitenleiste führt während Diagnose, Benchmark und Lasttest zur Seite Sensoren live. Sie zeigt alle Werte, die der Lauf ohnehin liest, mit Kennzahlen, Kurven über den ganzen Lauf und Abbruchschwelle; ein zweiter Sensorprozess entsteht nicht. Der Reiter Sensoren der Laufansicht entfällt.\r\n" +
+            "• Schnellerer Start: Die übersetzte Oberfläche im Cache gilt jetzt auf jedem PC. Der Schlüssel hing bisher an der Schreibweise des Windows-Ordners (C:\\Windows oder C:\\WINDOWS), ein Stick zwischen zwei PCs übersetzte die Oberfläche deshalb jedes Mal neu (3 bis 11 s).\r\n" +
+            "• Benchmark und Lasttest beginnen schneller: Sensorgruppen, die auf einem PC beim Öffnen nicht antworten (auf dem i5-6600K die Datenträger mit 8 s und die Zuverlässigkeitszähler), bleiben dort 14 Tage aus und werden danach erneut versucht. Die Leerlaufmessung des Lasttests wartet nicht mehr auf Datenträgertemperaturen, auf PCs ohne Akku entfällt die wiederholte Akkuabfrage, der freie Arbeitsspeicher kommt ohne WMI.\r\n" +
+            "• Behoben, Datenbank: Beim ersten Öffnen ohne markierten Lauf lagen „Name ändern“, „Bericht öffnen“ und die Verweise übereinander in der Ecke des Detailbereichs.\r\n" +
+            "• Behoben: Einstellungen, Gerätedatei, Vorlagen und Netzlaufwerk werden über eine Zwischendatei gespeichert. Bisher blieb eine leere Datei zurück, wenn der Stick beim Speichern gezogen wurde (auf dem Stick gefunden: Einstellungen.json mit 0 Byte)."),
         new Eintrag("4.15", "04.12.2026", "Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt",
             "• Behoben, Sensoren: Auf einem PC mit Core i5-6600K hing das Öffnen von LibreHardwareMonitor mit PawnIO jedes Mal 30 s, danach fehlten alle Werte der Bibliothek, und Benchmark und Diagnose standen so lange still. Jetzt öffnet zuerst der Prozessor, danach Grafik, Mainboard, Akku, Arbeitsspeicher und Datenträger einzeln mit eigenem Zeitlimit. Antwortet eine Gruppe nicht, bleibt nur sie aus; das Prüfprotokoll nennt jede Stufe mit Dauer.\r\n" +
             "• Behoben: Vor dem CPU-Benchmark und in der Momentaufnahme stand der Lauf bis zu 40 s still. ACPI-Thermalzonen kommen jetzt über die Windows-Leistungszähler (PDH) statt über WMI, die Zuverlässigkeitszähler der Datenträger laufen im Hintergrund.\r\n" +
@@ -25983,7 +26092,20 @@ function Get-CimCached([string]$Class, [string]$Namespace = '') {
 
 # ab v4.11: freier Arbeitsspeicher in Byte, frisch abgefragt (Get-CimCached liefert den Stand vom Laufbeginn; ein RAM-Test
 # danach konnte mehr belegen als frei war). Ersatz bei Fehler: Wert aus dem Cache.
+# Verfügbarer Arbeitsspeicher ohne WMI (GlobalMemoryStatusEx, derselbe Wert wie FreePhysicalMemory); 0, wenn nicht lesbar
+function Get-FreeRamBytesNative {
+    try {
+        Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction Stop
+        $frei = [double](New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory
+        if ($frei -gt 0) { return [long]$frei }
+    } catch { }
+    return [long]0
+}
 function Get-FreeRamBytes {
+    # ab v4.16 zuerst ohne WMI: Vor dem Lasttest stand die WMI-Abfrage im Praxistest vom 05.12.2026 hinter hängenden
+    # Speicherabfragen an
+    $nativ = Get-FreeRamBytesNative
+    if ($nativ -gt 0) { return $nativ }
     try {
         $os = @(Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory -ErrorAction Stop) | Select-Object -First 1
         if ($os -and [double]$os.FreePhysicalMemory -gt 0) { return [long]([double]$os.FreePhysicalMemory * 1KB) }
@@ -38609,6 +38731,9 @@ function Open-SensorSession([switch]$Treiber, [switch]$OhneDatentraeger) {
     if ($script:Sens) { return $script:Sens }
     $s = [pscustomobject]@{ Lhm = $false; LhmVersion = ''; LhmFehler = ''; LhmGrund = ''; LhmLief = $false; Treiber = 'nicht verwendet'; TreiberOk = $false; NvSmi = (Find-NvidiaSmi); Quellen = @(); Hinweise = New-Object System.Collections.Generic.List[string]; Geoeffnet = Get-Date; StorageCache = @(); StorageZeit = [datetime]::MinValue; GpuLimits = @{}; StorageTimeout = $false; LhmVerzoegert = $false; LhmStufen = '' }
     $script:Sens = $s
+    # ab v4.16: Zuverlässigkeitszähler, die auf diesem PC schon nicht antworteten, gar nicht erst abfragen (Get-SensorAus)
+    $za = Get-SensorAus
+    if ($za.ContainsKey('Zuverlaessigkeit')) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworteten auf diesem PC am {0:dd.MM.yyyy} nicht und werden bis {1:dd.MM.yyyy} nicht abgefragt' -f $za['Zuverlaessigkeit'], $za['Zuverlaessigkeit'].AddDays($script:SensorAusTage))) }
     Remove-PawnIoLeftover -Uebernehmen:$Treiber
     $tools = Get-SensorToolState
     if (Test-IsArm64) {
@@ -38666,6 +38791,45 @@ $script:SensorStufen = @(
     @{ Gruppe = 'Gpu'; Text = 'Grafik' }, @{ Gruppe = 'Motherboard'; Text = 'Mainboard' }, @{ Gruppe = 'Battery'; Text = 'Akku' },
     @{ Gruppe = 'Memory'; Text = 'Arbeitsspeicher' }, @{ Gruppe = 'Storage'; Text = 'Datenträger' })
 $script:SensorOeffnenMs = @{ Prozessor = 20000; Stufe = 8000; Gesamt = 20000 }
+
+# Gruppen, die auf diesem PC nicht antworten (ab v4.16). Im Praxistest vom 04. und 05.12.2026 (Core i5-6600K, Z170) hing
+# bei jedem Lauf die Gruppe Datenträger 8 s und die Zuverlässigkeitszähler 15 s. Beide fragen den Speicheranbieter von
+# WMI; die hängenden Abfragen liefen dort weiter und bremsten danach jede andere WMI-Abfrage (Lasttest allein: 2:46 min
+# bis zur Last). Jetzt merkt sich Geraete.json je Gerät, was nicht antwortete (SensorAus = "Gruppe|yyyy-MM-dd"), und die
+# folgenden Läufe rufen es $script:SensorAusTage Tage lang nicht auf. Danach gibt es einen neuen Versuch.
+$script:SensorAusTage = 14
+$script:SensorAusCache = $null
+# gültige Einträge als Gruppe -> Datum; ältere als die Frist und unlesbare entfallen
+function Select-SensorAusAktiv($Eintraege, [datetime]$Jetzt = (Get-Date), [int]$Tage = $script:SensorAusTage) {
+    $res = @{}
+    foreach ($e in @($Eintraege)) {
+        $x = @(([string]$e) -split '\|', 2)
+        if ($x.Count -lt 2 -or -not $x[0]) { continue }
+        $d = [datetime]::MinValue
+        if (-not [datetime]::TryParseExact($x[1], 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)) { continue }
+        $alter = ($Jetzt.Date - $d.Date).TotalDays
+        if ($alter -ge 0 -and $alter -lt $Tage) { $res[$x[0]] = $d }
+    }
+    return $res
+}
+function Get-SensorAus {
+    if ($null -ne $script:SensorAusCache) { return $script:SensorAusCache }
+    $r = @{}
+    # Test-Path statt Aufruf: Ein fehlender Befehl löst die Modulsuche von PowerShell aus (Sekunden, Tests ohne Geräteidentität)
+    if (Test-Path function:Get-DeviceIdentity) { try { $id = [string](Get-DeviceIdentity).Id; if ($id) { $r = Select-SensorAusAktiv (Get-DeviceSetting $id).SensorAus } } catch { } }
+    $script:SensorAusCache = $r
+    return $r
+}
+function Add-SensorAus([string]$Gruppe) {
+    if (-not $Gruppe) { return }
+    $heute = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    if ($null -ne $script:SensorAusCache) { $script:SensorAusCache[$Gruppe] = (Get-Date).Date }
+    if (-not (Test-Path function:Get-DeviceIdentity)) { return }
+    try {
+        $id = [string](Get-DeviceIdentity).Id
+        if ($id) { [void](Update-DeviceSetting $id ({ param($e) $e.SensorAus = @(@(@($e.SensorAus) | Where-Object { $_ -and ([string]$_) -notlike ($Gruppe + '|*') }) + @($Gruppe + '|' + $heute)) }.GetNewClosure())) }
+    } catch { }
+}
 # Fortschritt: im Lauf als Unterzeile, in der Live-Ansicht der Seite Sensoren als Statuszeile
 function Show-SensorOpenStep([string]$Text) {
     if ($SensorLive) { Send-GuiEvent 'SENSINFO' ('Sensoren: ' + $Text); return }
@@ -38699,6 +38863,14 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
             $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in diesem Lauf schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
             continue
         }
+        $aus = Get-SensorAus
+        if ($aus.ContainsKey([string]$st.Gruppe)) {
+            # ab v4.16: hing auf diesem PC bei einem früheren Lauf, wird bis zum Ablauf der Frist nicht mehr aufgerufen
+            $seit = $aus[[string]$st.Gruppe]
+            $log.Add(('{0} übersprungen (antwortete auf diesem PC am {1:dd.MM.yyyy} nicht)' -f $st.Text, $seit))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete auf diesem PC am {1:dd.MM.yyyy} beim Öffnen nicht und bleibt bis {2:dd.MM.yyyy} aus, danach versucht Leos Minibench es erneut' -f $st.Text, $seit, $seit.AddDays($script:SensorAusTage)))
+            continue
+        }
         Show-SensorOpenStep ('{0} wird geöffnet' -f $st.Text)
         $t0 = $budget.ElapsedMilliseconds
         $ok = [DiagSensors]::EnableTimed([string]$st.Gruppe, [int][math]::Min([int]$script:SensorOeffnenMs.Stufe, $rest))
@@ -38706,8 +38878,9 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
         if ($ok) { $log.Add(('{0} {1:N1} s' -f $st.Text, $dauer)); continue }
         $err = [string][DiagSensors]::LastError
         if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
+            Add-SensorAus ([string]$st.Gruppe)
             $log.Add(('{0} antwortet nicht ({1:N0} s, abgeschaltet)' -f $st.Text, $dauer))
-            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf und {2} Tage lang auf diesem PC aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer, $script:SensorAusTage))
         } else {
             $log.Add(('{0} Fehler ({1})' -f $st.Text, $err))
             $s.Hinweise.Add(('LibreHardwareMonitor: {0} ließ sich nicht öffnen ({1})' -f $st.Text, $err))
@@ -39096,6 +39269,7 @@ function Get-StorageTempReadings([int]$TimeoutSec = 15) {
             try { [void]$ps.BeginStop($null, $null) } catch { }
             $ps = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
             if ($s) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec)) }
+            Add-SensorAus 'Zuverlaessigkeit'
             try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
         }
     } catch { $raw = @() }
@@ -39135,24 +39309,33 @@ function Update-StorageTempCache($Session, [switch]$Warten, [int]$TimeoutSec = 1
         $s.StorageCache = @(ConvertFrom-StorageTempRaw $raw); $s.StorageZeit = Get-Date
         return
     }
-    if ($q.Uhr.Elapsed.TotalSeconds -lt $TimeoutSec) { return }
+    # Mit -Warten ist die Frist nach WaitOne abgelaufen. Die Uhr startet erst nach BeginInvoke und kann dann knapp unter
+    # der Frist stehen; bis v4.15 galt die Abfrage deshalb gelegentlich nicht als hängend (Zeitrennen, ab v4.16 behoben).
+    if (-not $Warten -and $q.Uhr.Elapsed.TotalSeconds -lt $TimeoutSec) { return }
     try { [void]$q.Ps.BeginStop($null, $null) } catch { }
     $script:StorageQuery = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
     $s.StorageTimeout = $true
     $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec))
+    Add-SensorAus 'Zuverlaessigkeit'
     try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
 }
 
+# ab v4.16: Ohne Akku (Desktop) fragt nur der erste Messpunkt eines Laufs WMI. Bis v4.15 lief die Abfrage bei jedem
+# Messpunkt von Benchmark und Lasttest, ohne Zeitlimit, auch während WMI durch hängende Speicherabfragen gebremst war.
+$script:AkkuWmiLeer = $false
 function Get-BatteryReadings {
     $res = @()
+    if ($script:AkkuWmiLeer) { return $res }
     try {
-        foreach ($b in @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction Stop)) {
+        $alle = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction Stop)
+        if (-not $alle.Count) { $script:AkkuWmiLeer = $true }
+        foreach ($b in $alle) {
             $n = 'Akku'
             if ($b.Voltage) { $res += New-SensorReading 'wmi/akku/spannung' 'WMI' 'Akku' $n 'Spannung' 'Spannung' 'V' ([math]::Round($b.Voltage / 1000.0, 3)) 'Battery' }
             if ($b.DischargeRate) { $res += New-SensorReading 'wmi/akku/entladen' 'WMI' 'Akku' $n 'Leistung' 'Entladeleistung' 'W' ([math]::Round($b.DischargeRate / 1000.0, 2)) 'Battery' }
             if ($b.ChargeRate) { $res += New-SensorReading 'wmi/akku/laden' 'WMI' 'Akku' $n 'Leistung' 'Ladeleistung' 'W' ([math]::Round($b.ChargeRate / 1000.0, 2)) 'Battery' }
         }
-    } catch { }
+    } catch { $script:AkkuWmiLeer = $true }
     return $res
 }
 
@@ -39318,6 +39501,31 @@ function Format-SensorValue($v) {
 # (die beiden Bilder/s-Felder ab v2.6, nur während der Grafiklast des Lasttests)
 function Send-SensorLead($T, $Lead, $Fps = $null, $Fps2 = $null) {
     Send-GuiEvent 'SENSLEAD' ([int]$T) (Format-SensorValue $Lead.CpuTemp) (Format-SensorValue $Lead.CpuMHz) (Format-SensorValue $Lead.CpuW) (Format-SensorValue $Lead.GpuTemp) (Format-SensorValue $Lead.GpuMHz) (Format-SensorValue $Lead.GpuW) (Format-SensorValue $Lead.Fan) (Format-SensorValue $Lead.CpuLoad) (Format-SensorValue $Lead.CpuMHzMax) (Format-SensorValue $Lead.IGpuTemp) (Format-SensorValue $Lead.IGpuMHz) (Format-SensorValue $Lead.IGpuW) (Format-SensorValue $Fps) (Format-SensorValue $Fps2)
+}
+
+# Alle Werte einer Messung für die Liste der Seite Sensoren live: @@SENSDEF einmal je Sensor, @@SENSVAL je Messung,
+# @@SENSBAD für verworfene Werte. Ab v4.16 auch aus Diagnose, Benchmark und Lasttest: Während eines Laufs zeigt die Seite
+# die Werte, die der Lauf ohnehin liest (kein zweiter Prozess mit eigener Sensorabfrage neben der Messung, Vorgabe 7).
+# Bis v4.15 hatte die Laufansicht dafür einen eigenen Reiter Sensoren mit nur den Leitwerten.
+$script:SensRowIdx = @{}
+$script:SensRowUhr = $null
+function Send-SensorRows($Readings, $T = $null) {
+    if (-not $script:SensRowUhr) { $script:SensRowUhr = [Diagnostics.Stopwatch]::StartNew() }
+    $sek = $(if ($null -ne $T) { [int]$T } else { [int]$script:SensRowUhr.Elapsed.TotalSeconds })
+    $vals = New-Object System.Collections.Generic.List[string]
+    foreach ($r in @(ConvertTo-FlatReadings $Readings)) {
+        if (-not $r -or -not $r.Key) { continue }
+        if (-not $script:SensRowIdx.ContainsKey($r.Key)) {
+            $script:SensRowIdx[$r.Key] = $script:SensRowIdx.Count
+            Send-GuiEvent 'SENSDEF' $script:SensRowIdx[$r.Key] $r.Gruppe $r.Geraet $r.Art $r.Name $r.Einheit $r.Quelle
+        }
+        $i = $script:SensRowIdx[$r.Key]
+        $v = Format-SensorValue $r.Wert
+        if ($v) { $vals.Add(('{0}:{1}' -f $i, $v)) }
+        # unplausible Werte nicht anzeigen, sondern als solche kennzeichnen (@@SENSBAD|idx|Rohwert|Grund)
+        elseif ($r.Status -eq 'unplausibel') { Send-GuiEvent 'SENSBAD' $i (Format-SensorValue $r.Roh) $r.Hinweis }
+    }
+    Send-GuiEvent 'SENSVAL' $sek ($vals -join ';')
 }
 
 # Unplausible Werte je Sensor zählen (Anzahl, höchster Rohwert). Ab v2.6 ohne Zuweisung an $tabelle[$k].Eigenschaft:
@@ -39564,6 +39772,7 @@ function Read-BenchSensorLead($CpuSample) {
     $rd = @()
     try { $rd = ConvertTo-FlatReadings (Get-SensorReadings -CpuSample $CpuSample) } catch { try { $rd = @(ConvertFrom-CpuSampleReadings $CpuSample) } catch { $rd = @() } }
     if ($script:BenchSens) { try { Register-BadReadings $rd $script:BenchSens.Bad } catch { } }
+    try { Send-SensorRows $rd } catch { }
     try { return (Get-SensorLead $rd) } catch { return (Get-SensorLead @()) }
 }
 
@@ -39855,7 +40064,8 @@ function Select-RenderAdapters($Adapters, [string]$Auswahl = 'Alle') {
 # Bildwiederholraten der angeschlossenen Monitore (für die Erkennung einer Bildratengrenze)
 function Get-DisplayRefreshRates {
     $r = @()
-    try { $r = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { [int]$_.CurrentRefreshRate } | Where-Object { $_ -gt 20 -and $_ -lt 1000 } | Sort-Object -Unique) } catch { }
+    # ab v4.16 nur die gebrauchte Eigenschaft (Fallstrick 7): ohne -Property liest WMI alle Eigenschaften jeder Grafikeinheit
+    try { $r = @(Get-CimInstance Win32_VideoController -Property CurrentRefreshRate -ErrorAction Stop | ForEach-Object { [int]$_.CurrentRefreshRate } | Where-Object { $_ -gt 20 -and $_ -lt 1000 } | Sort-Object -Unique) } catch { }
     return $r
 }
 
@@ -40191,7 +40401,6 @@ if ($SensorLive) {
     $sess = Open-SensorSession -Treiber:$SensorTreiber
     Send-GuiEvent 'SENSINFO' (Get-SensorSourceText)
     foreach ($n in $script:SensorNotes) { Write-Host $n }
-    $idx = @{}
     $t0 = Get-Date
     $first = $true
     try {
@@ -40199,19 +40408,9 @@ if ($SensorLive) {
             $tick = [Diagnostics.Stopwatch]::StartNew()
             $rd = Get-SensorReadings -MitDatentraeger:$first
             $first = $false
-            $vals = New-Object System.Collections.Generic.List[string]
-            foreach ($r in $rd) {
-                if (-not $idx.ContainsKey($r.Key)) {
-                    $idx[$r.Key] = $idx.Count
-                    Send-GuiEvent 'SENSDEF' $idx[$r.Key] $r.Gruppe $r.Geraet $r.Art $r.Name $r.Einheit $r.Quelle
-                }
-                $v = Format-SensorValue $r.Wert
-                if ($v) { $vals.Add(('{0}:{1}' -f $idx[$r.Key], $v)) }
-                # unplausible Werte nicht anzeigen, sondern als solche kennzeichnen (@@SENSBAD|idx|Rohwert|Grund)
-                elseif ($r.Status -eq 'unplausibel') { Send-GuiEvent 'SENSBAD' $idx[$r.Key] (Format-SensorValue $r.Roh) $r.Hinweis }
-            }
             $el = [int]((Get-Date) - $t0).TotalSeconds
-            Send-GuiEvent 'SENSVAL' $el ($vals -join ';')
+            # @@SENSDEF, @@SENSVAL und @@SENSBAD (ab v4.16 gemeinsam mit den Läufen, Send-SensorRows)
+            Send-SensorRows $rd $el
             Send-SensorLead $el (Get-SensorLead $rd)
             if ($el -ge 43200) { Write-Host 'Live-Ansicht nach 12 Stunden beendet.'; break }
             $stop = $false
@@ -42020,6 +42219,8 @@ Invoke-Section 'Sensoren (Momentaufnahme)' {
     $rd = Get-SensorReadings -MitDatentraeger
     Start-Sleep -Milliseconds 1000
     $rd = Get-SensorReadings
+    # ab v4.16: Werte auch für die Seite Sensoren live, die während des Laufs über die Seitenleiste erreichbar ist
+    try { Send-SensorRows $rd } catch { }
     Hide-Sub
     $lead = Get-SensorLead $rd
     $script:SensorSnapshot = $rd
@@ -43557,13 +43758,18 @@ if ($ModLast -and (Test-StepEnabled 'Last:alle')) {
             $rd = @()
             try { $rd = ConvertTo-FlatReadings (Get-SensorReadings -CpuSample $CpuSample -MitDatentraeger:$Disk) } catch { try { $rd = @(ConvertFrom-CpuSampleReadings $CpuSample) } catch { $rd = @() } }
             try { Register-BadReadings $rd $script:LoadBadSeen } catch { }
+            # ab v4.16: alle Werte auch für die Seite Sensoren live (Seitenleiste während des Laufs)
+            try { Send-SensorRows $rd } catch { }
             try { return (Get-SensorLead $rd) } catch { return (Get-SensorLead @()) }
         }
         Test-HintergrundlastVorMessung -Phase 'Lasttest'
         $cpuOf = { try { return (Get-CpuSample) } catch { return [pscustomobject]@{ Last = 0; Leistung = 0; MaxLeistung = 0; MaxFreq = 0; MHz = 0; MaxMHz = 0; Temp = $null; Quelle = 'Fehler' } } }
         $idleSamples = New-Object System.Collections.Generic.List[object]
         Show-Sub 'Lasttest' 'Leerlaufwerte werden gemessen' -1
-        for ($i = 0; $i -lt 3; $i++) { [void]$idleSamples.Add((& $readLead (& $cpuOf) -Disk:($i -eq 0))); Start-Sleep -Milliseconds 700 }
+        # ab v4.16 ohne Warten auf die Datenträger: Bis v4.15 wartete der erste Leerlaufwert bis zu 15 s auf SMART und die
+        # Zuverlässigkeitszähler (Praxistest vom 05.12.2026: Lasttest allein 2:46 min bis zur Last). Ihre Werte kommen im
+        # Hintergrund nach (Update-StorageTempCache) und gelten ab dem nächsten Messpunkt.
+        for ($i = 0; $i -lt 3; $i++) { [void]$idleSamples.Add((& $readLead (& $cpuOf))); Start-Sleep -Milliseconds 700 }
         $idle = $idleSamples[$idleSamples.Count - 1]
         $tjMax = $null
         $tjFirst = @($idleSamples | Where-Object { $_.TjMax } | ForEach-Object { $_.TjMax }) | Select-Object -First 1

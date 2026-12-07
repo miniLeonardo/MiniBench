@@ -5,9 +5,17 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.15 (04.12.2026)
-Release-Commit "Release v4.15: Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark,
-Datenbank aufgeräumt", unter Windows (ULB-PC10039) mit Bauen.cmd gebaut.
+## Stand: Version 4.16 (07.12.2026)
+Release-Commit "Release v4.16: Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs", unter Windows
+(ULB-PC10039) mit Bauen.cmd gebaut.
+
+Inhalt von 4.16 (Doku\Änderungen_v4.16.txt): Läufe 4.15 auf DESKTOP-5F7D9V7 und Deck-Karte 243. Cache-Schlüssel der
+Oberfläche ohne Pfade (Get-CachedTypeKey), Sensorgruppen und Zuverlässigkeitszähler, die nicht antworten, je Gerät 14 Tage
+aus (Geraete.json SensorAus; Get-SensorAus, Add-SensorAus), Leerlauf des Lasttests ohne Datenträgertemperaturen, Akku
+einmal je Lauf, freier RAM ohne WMI (Get-FreeRamBytesNative). Seite Sensoren live während des Laufs über die Seitenleiste
+(ZeigeSensorenImLauf, ZeigeLaufansicht, SetzeSensorSeiteLauf; Arbeitsprozess sendet Send-SensorRows aus Momentaufnahme,
+Benchmark und Lasttest), Reiter Sensoren der Laufansicht entfernt. Datenbank-Aktionen beim ersten Öffnen (DbZeige),
+Einstellungsdateien über Zwischendatei (SchreibeDateiSicher, Write-TextFileSafe).
 
 Inhalt von 4.15 (Doku\Änderungen_v4.15.txt): Läufe auf DESKTOP-5F7D9V7 (Core i5-6600K, Z170, GTX 1060). LibreHardwareMonitor
 öffnet stufenweise (Open-SensorLibrary, DiagSensors.EnableTimed, LateGroups), ACPI-Thermalzonen über PDH
@@ -75,6 +83,7 @@ Neue Seite: eigene Datei DiagGui_<Name>.cs ohne using-Zeilen, in Oberflaeche.ps1
 (Get-GuiText in tests\Hilfen.ps1), nicht in einer bestimmten Datei.
 
 ## Versionen bisher (je eine Zeile, neueste zuerst)
+4.16 Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs.
 4.15 Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt.
 4.14 Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven, Hintergrundsperre sichtbar.
 4.13 Sensorfehler im Grafiktreiber beendet den Lauf nicht mehr, Absturzanalyse erkennt Prozessabstürze (79709e2).
@@ -143,7 +152,15 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
     nennt die hängende Gruppe; Benchmark startet ohne Pause; kein falscher Einzelkern-Befund; PCIe 3.0 unter Last;
     Netzwerkadapter-Optimierung und ihre Rücknahme. Startprotokoll: Dauer der Phase "Schreibtest im Datenordner" bei
     einem langsamen Start (41 s am 04.12.2026, Ursache offen). Datenbank bei 125 und 150 % im kleinen Fenster.
-## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
+    Läufe vom 04. und 05.12.2026 ausgewertet (4.16): Die hängende Gruppe ist Datenträger (8 s), dazu die
+    Zuverlässigkeitszähler; beide bleiben ab 4.16 je Gerät aus.
+20. 4.16 auf DESKTOP-5F7D9V7 bestätigen: zweiter Start nach dem Update ohne "Oberfläche übersetzt" in Start.log; zweiter
+    Lauf mit "Datenträger übersprungen (antwortete ... nicht)" im Prüfprotokoll und kürzerer Zeit bis zur Last; Seite
+    Sensoren live während eines echten Laufs (Werte, Kurve über den Lauf, Zurück zum Lauf, Werte nach dem Lauf).
+21. Offen nach 4.16: Start von powershell.exe einzeln 12 s statt unter 2 s (Ursache nicht belegt, Virenschutz vermutet);
+    Lücken von 30 bis 54 s nach der Momentaufnahme der Diagnose (prüfen, ob sie mit den ausgesetzten Speicherabfragen
+    verschwinden); Lauf 6666K_20261205_1531 nennt im Protokoll ohne Bericht "abgebrochen", der Checkpoint "regulär
+    abgeschlossen".## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
 Befehlspalette (Strg+K); Software aktualisieren über winget upgrade; Erweiterungen des Umzugs (Treiber exportieren,
 Produktschlüssel, WLAN-Profile, BitLocker-Hinweis); zusätzliche Diagnosepunkte (LAN-Geschwindigkeit, ausstehende
@@ -211,9 +228,18 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
     Setter IsXxxEnabled legen eine Gruppe erst an, wenn der Computer offen ist; IsGpuEnabled braucht die CPU-Gruppe.
 26. In ListenSeite steuert der eigene Zustand SeitenteilAus das Ausblenden; Spaltenbreiten der Datenbank nur über
     dbSpaltenBreiten (Ausgangswerte) und OrdneDbSpalten ändern, sonst bleiben ausgeblendete Spalten auf 0.
-
+27. Cache-Schlüssel nie aus vollen Pfaden bilden: Der Windows-Ordner heißt je nach PC C:\Windows oder C:\WINDOWS, der
+    Stick wechselt den PC (Get-CachedTypeKey nimmt nur Dateinamen in Kleinschreibung).
+28. Einen Befehl, den es im Testmodul oder in einem Hilfsmodus nicht gibt, nicht einfach aufrufen und den Fehler fangen:
+    Der fehlende Befehl startet die Befehlssuche von PowerShell (Sekunden). Vorher Test-Path function:Name.
+29. Die Laufansicht hat ab 4.16 keinen Reiter Sensoren mehr (Befunde, Tests, Leistung, Protokoll; ReiterProtokoll = 3).
+    @@SENSLEAD und @@SENSLIM gehen an chartLive, @@SENSDEF/@@SENSVAL/@@SENSBAD an HandleLiveLine; während eines Laufs
+    führt nur der Eintrag Sensoren live der Seitenleiste zu einer Seite (laufSensorenOffen), alle anderen zur Laufansicht.
+30. Dateien im Datenordner, die überschrieben werden (Einstellungen.json, Geraete.json, Voreinstellungen.json,
+    Netzwerk.json), nur mit SchreibeDateiSicher (Oberfläche) bzw. Write-TextFileSafe (Arbeitsprozess) schreiben.
 ## Letzter Commit
-Release-Commit v4.15 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+Release-Commit v4.16 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+e954e22 Release v4.15: Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt,
 640c4f9 Doku: Deck-Zugang über deck.ps1, Ideen 20 bis 27,
 8a79ed4 Release v4.14: Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven,
 79709e2 Release v4.13: Praxistest vom 20.11.2026: Sensorfehler im Grafiktreiber beendet den Lauf nicht mehr,

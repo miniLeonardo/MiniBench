@@ -30,13 +30,18 @@ if ($ModLast -and (Test-StepEnabled 'Last:alle')) {
             $rd = @()
             try { $rd = ConvertTo-FlatReadings (Get-SensorReadings -CpuSample $CpuSample -MitDatentraeger:$Disk) } catch { try { $rd = @(ConvertFrom-CpuSampleReadings $CpuSample) } catch { $rd = @() } }
             try { Register-BadReadings $rd $script:LoadBadSeen } catch { }
+            # ab v4.16: alle Werte auch für die Seite Sensoren live (Seitenleiste während des Laufs)
+            try { Send-SensorRows $rd } catch { }
             try { return (Get-SensorLead $rd) } catch { return (Get-SensorLead @()) }
         }
         Test-HintergrundlastVorMessung -Phase 'Lasttest'
         $cpuOf = { try { return (Get-CpuSample) } catch { return [pscustomobject]@{ Last = 0; Leistung = 0; MaxLeistung = 0; MaxFreq = 0; MHz = 0; MaxMHz = 0; Temp = $null; Quelle = 'Fehler' } } }
         $idleSamples = New-Object System.Collections.Generic.List[object]
         Show-Sub 'Lasttest' 'Leerlaufwerte werden gemessen' -1
-        for ($i = 0; $i -lt 3; $i++) { [void]$idleSamples.Add((& $readLead (& $cpuOf) -Disk:($i -eq 0))); Start-Sleep -Milliseconds 700 }
+        # ab v4.16 ohne Warten auf die Datenträger: Bis v4.15 wartete der erste Leerlaufwert bis zu 15 s auf SMART und die
+        # Zuverlässigkeitszähler (Praxistest vom 05.12.2026: Lasttest allein 2:46 min bis zur Last). Ihre Werte kommen im
+        # Hintergrund nach (Update-StorageTempCache) und gelten ab dem nächsten Messpunkt.
+        for ($i = 0; $i -lt 3; $i++) { [void]$idleSamples.Add((& $readLead (& $cpuOf))); Start-Sleep -Milliseconds 700 }
         $idle = $idleSamples[$idleSamples.Count - 1]
         $tjMax = $null
         $tjFirst = @($idleSamples | Where-Object { $_.TjMax } | ForEach-Object { $_.TjMax }) | Select-Object -First 1

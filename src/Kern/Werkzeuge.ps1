@@ -1,4 +1,4 @@
-#region ---------- Portable Werkzeuge mit Manifest ----------
+﻿#region ---------- Portable Werkzeuge mit Manifest ----------
 # Externe Programme auf dem Stick liegen unter Minibench-Daten\Tools. Tools.json hält je Werkzeug Datei, Version,
 # SHA-256, Lizenz und Quelle fest. Ausgeführt wird eine Datei nur, wenn ihr Hash zum Manifest passt; eine veränderte
 # oder ausgetauschte Datei bleibt liegen und erscheint als Befund.
@@ -122,7 +122,8 @@ function Register-LegacyTool([string]$Name, [string[]]$RelPaths, [string]$Lizenz
 #region ---------- Hilfswerkzeuge je Gerät behalten (ab 2.4) ----------
 # Auf eigenen PCs können PawnIO und eine per winget installierte smartmontools-Fassung bleiben, statt nach jedem Lauf
 # entfernt zu werden. Die Wahl gilt je Gerätekennung und steht im Datenordner in Geraete.json:
-#   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; Geaendert } } }
+#   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; SensorAus = [...]; Geaendert } } }
+# SensorAus (ab v4.16): Sensorgruppen, die auf dem Gerät nicht antworteten, als "Gruppe|yyyy-MM-dd" (Get-SensorAus)
 # Werkzeuge = Voreinstellung (die Oberfläche schreibt sie), Behalten = was Leos Minibench auf dem Gerät gelassen hat
 # (schreibt der Arbeitsprozess). Ohne Datei und ohne -WerkzeugeBehalten wird wie bisher alles entfernt.
 $script:DeviceSettingsFormat = 'Minibench-Geraete/1'
@@ -137,7 +138,7 @@ function Read-DeviceSettings([string]$Path = (Get-DeviceSettingsPath)) {
     if (-not $j -or [string]$j.Format -ne $script:DeviceSettingsFormat -or -not $j.Geraete) { return $res }
     foreach ($p in $j.Geraete.PSObject.Properties) {
         $v = $p.Value
-        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
+        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); SensorAus = @($v.SensorAus | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
     }
     return $res
 }
@@ -146,19 +147,31 @@ function Save-DeviceSettings($All, [string]$Path = (Get-DeviceSettingsPath)) {
     if (-not $Path) { return $false }
     $o = [ordered]@{ Format = $script:DeviceSettingsFormat; Geraete = [ordered]@{} }
     foreach ($k in @($All.Keys | Sort-Object)) { $o.Geraete[$k] = $All[$k] }
-    try { [IO.File]::WriteAllText($Path, ($o | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false))); return $true } catch { return $false }
+    try { Write-TextFileSafe $Path ($o | ConvertTo-Json -Depth 5) (New-Object Text.UTF8Encoding($false)); return $true } catch { return $false }
+}
+
+# ab v4.16: erst vollständig in eine Zwischendatei schreiben, dann austauschen (wie SchreibeDateiSicher der Oberfläche).
+# Direktes Überschreiben hinterließ eine leere Datei, wenn der Stick währenddessen gezogen wurde.
+function Write-TextFileSafe([string]$Path, [string]$Text, [Text.Encoding]$Encoding) {
+    $neu = $Path + '.neu'
+    [IO.File]::WriteAllText($neu, $Text, $Encoding)
+    if ([IO.File]::Exists($Path)) {
+        try { [IO.File]::Replace($neu, $Path, $null); return } catch { }
+        [IO.File]::Copy($neu, $Path, $true)
+        [IO.File]::Delete($neu)
+    } else { [IO.File]::Move($neu, $Path) }
 }
 
 function Get-DeviceSetting([string]$Id) {
     $all = Read-DeviceSettings
     if ($Id -and $all.ContainsKey($Id)) { return $all[$Id] }
-    return [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); Geaendert = '' }
+    return [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' }
 }
 
 function Update-DeviceSetting([string]$Id, [scriptblock]$Change) {
     if (-not $Id) { return $false }
     $all = Read-DeviceSettings
-    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); Geaendert = '' } })
+    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' } })
     & $Change $e
     $e.Name = $env:COMPUTERNAME
     $e.Geaendert = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
