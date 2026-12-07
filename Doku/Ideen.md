@@ -70,6 +70,36 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 27. Abgleich Ideen.md und Deck: ein Befehl im Werkzeug deck.ps1 meldet Nummern, Titel und Listen, die zwischen
     Datei und Board abweichen (z. B. verworfene Karten, die in Ideen.md noch offen stehen). Klein.
 
+## Nach Version 4.17 (07.12.2026)
+
+### Bedienung
+28. Ergebnisseite, "Was zu tun ist": Lange Befunde enden mitten im Wort ohne Auslassungszeichen ("(ausgefa"). Mit "…"
+    kürzen, den vollen Text beim Überfahren zeigen. Klein.
+29. Befundzahlen lesbar: Die Startseite schreibt "Befunde: 0 / 4 / 9". Stattdessen wie auf der Ergebnisseite
+    "4 Warnungen · 9 Hinweise" (ohne Befund "keine"), ebenso im Detailbereich der Datenbank. Die Spalte der Datenbank
+    bleibt kurz (dort sind die Zahlen schon farbig). Klein.
+30. Sensorzustand oben rechts anklickbar: "Sensoren eingeschränkt" oder "Sensorfehler" führt zur Seite Sensoren live,
+    an die Zeile Sensorwerkzeuge mit "holen". Bisher nennt nur der Hinweis die Abhilfe. Klein.
+31. Optimierung: eigenes Symbol für die Kategorie Apps (heute dasselbe wie Tools, offener Befund 8). Klein.
+32. Start ohne das ganze Skript: Ein kleiner Startteil für die Oberfläche, das Gesamtskript (2,6 MB) lesen erst die
+    Arbeitsprozesse (offener Befund 5; Stick 1,0 s, ULB-PC10039 2,7 s je Start). Mittel bis groß.
+
+### Daten und Wartung
+33. Wartung: "Schnellstart deaktivieren" als "bereits aktiv" sperren, wenn der Schnellstart schon aus ist, wie in der
+    Optimierung (offener Befund 13). Klein.
+
+### Bau, Test, Release
+34. Bauen.cmd übernimmt einen grünen Testlauf: Lief Testen.cmd kurz zuvor ohne Fehlschlag auf demselben Stand
+    (Prüfsumme über src und tests, mit Gesamtläufen), baut Bauen.cmd ohne zweiten Testlauf und nennt den übernommenen
+    Lauf in Stand.txt. Spart den doppelten Testlauf (rund 7 Minuten). Klein bis mittel.
+35. Langsame Testdateien kürzen: Nach den Gesamtläufen kosten Sensoren 55 s, Bericht 37 s, Oberfläche 36 s und Ablage
+    32 s. Nach dem Profil je Test Wartezeiten und Fristen mocken, wo sie nicht selbst geprüft werden. Klein bis mittel.
+36. Aufnahmen aller Seiten per Skript: Die Oberfläche mit einer Kopie der Daten aufbauen und jede Seite per
+    DrawToBitmap aufnehmen, hell und dunkel, nach Möglichkeit auch bei 125 und 150 %. Für die Sichtprüfung nach jeder
+    Version (offene Befunde 1 bis 3 und 22) und aktuelle Bilder in der README (offener Befund 12). Mittel.
+37. Neue Version per Skript anlegen: erhöht Version.ps1 und legt die Einträge in Versionen.cs, Versionshistorie.txt,
+    CHANGELOG.md und Änderungen_vX.Y.txt als Gerüst an. In 4.17 gingen dabei von Hand zwei Überschriften verloren. Klein.
+
 ## Früher vorgeschlagen, nicht gewählt (15.11.2026, nicht abgelehnt)
 "Ergebnis ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste,
 Datenbank und Änderungen, wählbares Zeitfenster der Kurven.
