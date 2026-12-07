@@ -72,7 +72,7 @@ public partial class DiagGui : Form
     Button btnThemeToggle, btnSettings;
     FlowLayoutPanel fo;
     Panel[] modBanners = new Panel[6];
-    Badge badgeSensStatus;
+    internal Badge badgeSensStatus;
     internal List<NavItem> nav = new List<NavItem>();
     internal List<Control> pages = new List<Control>();
     internal int curPage;

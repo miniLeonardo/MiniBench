@@ -109,6 +109,8 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Aenderungen.Geraet' }
         @{ Fall = 'Update.WasIstNeu' }
         @{ Fall = 'Datenbank.Tasten' }
+        @{ Fall = 'Datenbank.Geraet' }
+        @{ Fall = 'Seiten.Einheitlich' }
         @{ Fall = 'Sensoren.Hervorhebung' }
         @{ Fall = 'Sensoren.ImLauf' }
         @{ Fall = 'Einstellungen.SicherSchreiben' }

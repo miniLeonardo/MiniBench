@@ -130,7 +130,7 @@ public partial class DiagGui
         }
         else
         {
-            SetSensorBadgeState("Eingeschraenkt", "Eingeschränkt (Standard-WMI / Leistungszähler): Basis-Takte und Standard-Temperaturen vorhanden, keine direkte VRM/Power-Telemetrie.");
+            SetSensorBadgeState("Eingeschraenkt", "Sensoren eingeschränkt: LibreHardwareMonitor oder PawnIO fehlt, deshalb nur Standard-WMI und Leistungszähler mit Grundtakt und Standardtemperaturen, ohne Leistung des CPU-Pakets und der Spannungswandler. Abhilfe: Sensorwerkzeuge holen auf der Seite Sensoren live.");
         }
     }
 
@@ -138,6 +138,9 @@ public partial class DiagGui
     {
         if (badgeSensStatus == null) return;
         SetzeSensorBadge(badgeSensStatus, state, tooltip);
+        // ab v4.17 nennt der Kopf des Fensters, worauf sich der Zustand bezieht ("Eingeschränkt" allein war missverständlich)
+        string kopf = state == "Vollstaendig" ? "● Sensoren vollständig" : state == "Eingeschraenkt" ? "● Sensoren eingeschränkt" : state == "Inaktiv" ? "○ Sensoren aus" : state == "Fehler" ? "● Sensorfehler" : "";
+        if (kopf.Length > 0) badgeSensStatus.Text = kopf;
         if (badgeSensSeite != null) SetzeSensorBadge(badgeSensSeite, state, tooltip);
     }
 
@@ -178,12 +181,13 @@ public partial class DiagGui
         if (rowSensLhm == null) return;
         string pv = PawnIoVersion();
         // ab v4.10 zwei Zeilen mit Etikett statt eines Fließtexts; der volle Text steht im Hinweis beim Überfahren
-        string tl = LhmPresent ? "liegt im Tools-Ordner (geladen wird nur mit passender Prüfsumme)" : "fehlt im Tools-Ordner; ohne die Bibliothek zeigt die Seite nur Ersatzwerte (Windows-Takt, ACPI, nvidia-smi, Datenträger, Akku)";
+        string tl = LhmPresent ? "liegt im Tools-Ordner (geladen wird nur mit passender Prüfsumme)" : "fehlt; nur Ersatzwerte aus Windows";
         rowSensLhm.Description = tl; rowSensLhm.StatusText = LhmPresent ? "vorhanden" : "fehlt"; rowSensLhm.StatusLevel = LhmPresent ? "ok" : "warn";
-        Tip(rowSensLhm, "LibreHardwareMonitor " + tl + ".");
-        string tp = pv.Length > 0 ? "Version " + pv + " ist auf diesem PC installiert und bleibt unverändert" : PawnSetupPresent ? "nicht installiert; das Setup liegt im Tools-Ordner bereit" : "nicht installiert; das Setup fehlt im Tools-Ordner";
+        // ab v4.17 kurze Beschreibung in der Zeile (wurde bei 1440 Punkten abgeschnitten), der volle Text im Hinweis
+        Tip(rowSensLhm, "LibreHardwareMonitor " + (LhmPresent ? tl : "fehlt im Tools-Ordner; ohne die Bibliothek zeigt die Seite nur Ersatzwerte (Windows-Takt, ACPI, nvidia-smi, Datenträger, Akku)") + ".");
+        string tp = pv.Length > 0 ? "Version " + pv + " installiert, bleibt unverändert" : PawnSetupPresent ? "nicht installiert; das Setup liegt im Tools-Ordner bereit" : "nicht installiert; das Setup fehlt im Tools-Ordner";
         rowSensPawn.Description = tp; rowSensPawn.StatusText = pv.Length > 0 ? "installiert" : PawnSetupPresent ? "bereit" : "fehlt"; rowSensPawn.StatusLevel = pv.Length > 0 ? "ok" : PawnSetupPresent ? "skip" : "warn";
-        Tip(rowSensPawn, "PawnIO: " + tp + ".");
+        Tip(rowSensPawn, "PawnIO: " + (pv.Length > 0 ? "Version " + pv + " ist auf diesem PC installiert und bleibt unverändert" : tp) + ".");
         btnSensTools.Text = LhmPresent && PawnSetupPresent ? "Erneut holen" : "Sensorwerkzeuge holen";
         UpdateSensStatusBadge();
         StartUpdateCheck();

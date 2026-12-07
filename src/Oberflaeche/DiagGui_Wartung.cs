@@ -26,10 +26,13 @@ public partial class DiagGui
     // Warnung ohne Wiederherstellungspunkt bei gewählten Eingriffen
     Label lblRestoreWarn;
     Button btnRepAll;
+    // ab v4.17: Anzahl und Dauer rechts im Kopf wie bei Diagnose, Benchmark und Lasttest
+    internal Label lblRepAnzahl, lblRepDauer;
 
     Control BuildRepairPage()
     {
         FlowLayoutPanel f = Page("Wartung", "Führt die gewählten Wartungs- und Reparaturaufgaben nacheinander aus. Vorher wird auf Wunsch ein Wiederherstellungspunkt angelegt. Aufgaben mit dem Etikett Neustart werden erst danach vollständig wirksam.", 4);
+        KopfZusammenfassung(f, out lblRepAnzahl, out lblRepDauer);
 
         repChk = new CheckBox[repKeys.Length];
         ToggleSwitch[] localRepToggles = new ToggleSwitch[repKeys.Length];
@@ -96,8 +99,9 @@ public partial class DiagGui
         linkBox.AutoSize = true;
         linkBox.WrapContents = false;
         linkBox.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        lnkRepAll = new LinkLabel(); lnkRepAll.Text = "Alle an"; lnkRepAll.AutoSize = true; lnkRepAll.LinkColor = UI.Accent; lnkRepAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
-        lnkRepNone = new LinkLabel(); lnkRepNone.Text = "Alle aus"; lnkRepNone.AutoSize = true; lnkRepNone.LinkColor = UI.Accent; lnkRepNone.Margin = new Padding(0, UI.S(4), 0, 0);
+        // ab v4.17 wie auf den übrigen Seiten ohne Unterstreichung (KartenVerweis)
+        lnkRepAll = KartenVerweis("Alle an"); lnkRepAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
+        lnkRepNone = KartenVerweis("Alle aus"); lnkRepNone.Margin = new Padding(0, UI.S(4), 0, 0);
         linkBox.Controls.Add(lnkRepAll);
         linkBox.Controls.Add(lnkRepNone);
 
@@ -210,7 +214,11 @@ public partial class DiagGui
         b.Controls.Add(pillRepUsual); b.Controls.Add(pillRepNone); f.Controls.Add(b);
 
         f.Controls.Add(Section("Absicherung"));
-        chkRestorePoint = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true); chkRestorePoint.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(2)); f.Controls.Add(chkRestorePoint);
+        // ab v4.17 als Schalterzeile wie die Aufgaben; das Kästchen bleibt der Wert für Vorlagen und Start
+        chkRestorePoint = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
+        SettingRow rWp = SchalterZeile(chkRestorePoint, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
+            "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieses Laufs.", null);
+        rWp.Width = UI.S(UI.Gruppenbreite - 270); rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp);
         lblRestoreWarn = Lbl("", UI.SchriftText, true, UI.Warn); lblRestoreWarn.BackColor = UI.WarnBg; lblRestoreWarn.Padding = new Padding(UI.S(6)); lblRestoreWarn.Margin = new Padding(UI.S(4), UI.S(4), 0, UI.S(2));
         lblRestoreWarn.MaximumSize = new Size(UI.S(UI.Gruppenbreite), 0); lblRestoreWarn.Visible = false; f.Controls.Add(lblRestoreWarn);
         chkRestorePoint.CheckedChanged += delegate { UpdateRestoreWarn(); UpdateSummary(); };
@@ -245,8 +253,8 @@ public partial class DiagGui
     {
         FlowLayoutPanel h = new FlowLayoutPanel(); h.AutoSize = true; h.WrapContents = false; h.BackColor = UI.Panel; h.Margin = new Padding(0, UI.S(UI.Abstand2), 0, 0);
         tg = new GroupHeader(title); tg.Width = UI.S(UI.Gruppenbreite - 110); tg.Margin = new Padding(0);
-        all = new LinkLabel(); all.Text = "Alle an"; all.AutoSize = true; all.Margin = new Padding(UI.S(12), UI.S(8), UI.S(8), 0); all.LinkColor = UI.Accent;
-        none = new LinkLabel(); none.Text = "Alle aus"; none.AutoSize = true; none.Margin = new Padding(0, UI.S(8), 0, 0); none.LinkColor = UI.Accent;
+        all = KartenVerweis("Alle an"); all.Margin = new Padding(UI.S(12), UI.S(8), UI.S(8), 0);
+        none = KartenVerweis("Alle aus"); none.Margin = new Padding(0, UI.S(8), 0, 0);
         h.Controls.Add(tg); h.Controls.Add(all); h.Controls.Add(none);
         f.Controls.Add(h);
         if (!String.IsNullOrEmpty(desc)) f.Controls.Add(Hint(desc, 30));
@@ -267,6 +275,25 @@ public partial class DiagGui
         { "Bereinigung und Speicherplatz", "Temporäre Dateien, Caches, alte Update-Downloads und Absturzabbilder entfernen." },
         { "Windows Update, Netzwerk und Zeit", "Update-Komponenten, Netzwerkeinstellungen und Zeitsynchronisierung zurücksetzen." },
         { "Dienste, Geräte und Energie", "WMI, Leistungszähler, Druckwarteschlange, Geräteerkennung, Schnellstart und Energiepläne." } };
+
+    // ab v4.17: Kopf der Seiten Wartung und Optimierung wie bei den Modulseiten: links Titel und Einleitung, rechts daneben
+    // Anzahl (fett) und Dauer. Die Tabelle ist links und rechts verankert und wird so breit wie das breiteste Element der Seite.
+    static void KopfZusammenfassung(FlowLayoutPanel f, out Label anzahl, out Label dauer)
+    {
+        Label titel = (Label)f.Controls[0], einleitung = (Label)f.Controls[1];
+        TableLayoutPanel k = new TableLayoutPanel(); k.AutoSize = true; k.AutoSizeMode = AutoSizeMode.GrowAndShrink; k.ColumnCount = 2; k.RowCount = 2;
+        k.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); k.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        k.RowStyles.Add(new RowStyle(SizeType.AutoSize)); k.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        k.BackColor = UI.Panel; k.Margin = new Padding(0); k.Anchor = AnchorStyles.Left | AnchorStyles.Right; k.Tag = "kopf";
+        anzahl = Lbl("", 10.5f, true, UI.Text); anzahl.Margin = new Padding(UI.S(16), UI.S(4), 0, 0); anzahl.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        dauer = Lbl("", UI.SchriftText, false, UI.Muted); dauer.Margin = new Padding(UI.S(16), UI.S(UI.Abstand1), 0, 0); dauer.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        // die Einleitung bricht vor Anzahl und Dauer um (rechts bleiben rund 200 Punkte)
+        einleitung.MaximumSize = new Size(UI.S(UI.Gruppenbreite - 120), 0);
+        f.Controls.Remove(titel); f.Controls.Remove(einleitung);
+        k.Controls.Add(titel, 0, 0); k.Controls.Add(anzahl, 1, 0);
+        k.Controls.Add(einleitung, 0, 1); k.Controls.Add(dauer, 1, 1);
+        f.Controls.Add(k); f.Controls.SetChildIndex(k, 0);
+    }
 
     // Legende der Risikostufen als Etiketten mit kurzer Erklärung (Wartung und Optimierung)
     Control RiskLegend()
@@ -355,6 +382,19 @@ public partial class DiagGui
             }
             if (repPickers.ContainsKey(grp)) repPickers[grp].SetCounts(sel, tot);
             if (repCatCount.ContainsKey(grp)) repCatCount[grp].CountText = sel + " von " + tot + " gewählt";
+        }
+        if (lblRepAnzahl != null)
+        {
+            int s = 0; string neustart = "";
+            for (int i = 0; i < repChk.Length; i++)
+            {
+                if (repChk[i] == null || !repChk[i].Checked) continue;
+                s++;
+                string r = i < repRestart.Length ? repRestart[i] : "";
+                if (r == "immer") neustart = "Neustart nötig"; else if (r == "moeglich" && neustart.Length == 0) neustart = "Neustart möglich";
+            }
+            SetText(lblRepAnzahl, s + " von " + repChk.Length + " Aufgaben");
+            SetText(lblRepDauer, s > 0 ? "ca. " + MinText(ModuleMinutes(3)) + (neustart.Length > 0 ? "  ·  " + neustart : "") : "keine Aufgabe gewählt");
         }
     }
 

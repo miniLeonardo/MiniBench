@@ -433,16 +433,19 @@ public partial class DiagGui
             }
         }
 
-        // 2x2 Grid (Breite StartGruppenbreite, Höhe 458)
+        // Raster: oben Letzter Lauf und Aufgaben, darunter über die ganze Breite Schnell behebbar und Werkzeuge. Bis v4.16
+        // standen die beiden unten als feste Kacheln nebeneinander; ohne Befund blieb die linke fast leer. Ab v4.17 ist
+        // Schnell behebbar so hoch wie ihr Inhalt (ohne Befund eine Zeile), die Werkzeuge stehen nebeneinander.
         TableLayoutPanel grid2x2 = new TableLayoutPanel();
         grid2x2.Width = UI.S(UI.StartGruppenbreite);
-        grid2x2.Height = UI.S(458);
         grid2x2.ColumnCount = 2;
-        grid2x2.RowCount = 2;
+        grid2x2.RowCount = 3;
         grid2x2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
         grid2x2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
         grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(217)));
-        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(217)));
+        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, StartSchnellHoehe(0)));
+        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(100)));
+        grid2x2.Height = UI.S(217) + StartSchnellHoehe(0) + UI.S(100);
         grid2x2.Margin = new Padding(0, 0, 0, UI.S(14));
 
         // --- Kachel 1 (links oben): Letzter Lauf ---
@@ -790,7 +793,7 @@ public partial class DiagGui
         Panel cardQuick = new Panel();
         cardQuick.Dock = DockStyle.Fill;
         cardQuick.BackColor = UI.Panel;
-        cardQuick.Margin = new Padding(0, 0, UI.S(12), UI.S(12));
+        cardQuick.Margin = new Padding(0, 0, 0, UI.S(12));
         cardQuick.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
         cardQuick.Paint += delegate(object sender, PaintEventArgs pe) {
             pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -830,21 +833,28 @@ public partial class DiagGui
         pQuickFixes.Dock = DockStyle.Fill;
         pQuickFixes.BackColor = UI.Panel;
         Label lblLoad = Lbl("Konfiguration wird im Hintergrund geprüft ...", 8.5f, false, UI.Muted);
-        lblLoad.Location = new Point(0, UI.S(16));
+        lblLoad.Location = new Point(0, UI.S(2));
         lblLoad.AutoSize = true;
         Tip(lblLoad, "Prüfungen laufen ...");
         pQuickFixes.Controls.Add(lblLoad);
         quickLayout.Controls.Add(pQuickFixes, 0, 1);
         cardQuick.Controls.Add(quickLayout);
         grid2x2.Controls.Add(cardQuick, 0, 1);
+        grid2x2.SetColumnSpan(cardQuick, 2);
 
-        StartQuickFixChecks(pQuickFixes, lastLoadDt > DateTime.MinValue);
+        TableLayoutPanel rasterStart = grid2x2;
+        StartQuickFixChecks(pQuickFixes, lastLoadDt > DateTime.MinValue, delegate(int befunde) {
+            int h = StartSchnellHoehe(befunde);
+            if (rasterStart.IsDisposed || (int)rasterStart.RowStyles[1].Height == h) return;
+            rasterStart.RowStyles[1].Height = h;
+            rasterStart.Height = UI.S(217) + h + UI.S(100);
+        });
 
         // --- Kachel 4 (rechts unten): Werkzeuge ---
         Panel cardToolsB = new Panel();
         cardToolsB.Dock = DockStyle.Fill;
         cardToolsB.BackColor = UI.Panel;
-        cardToolsB.Margin = new Padding(0, 0, 0, UI.S(12));
+        cardToolsB.Margin = new Padding(0, 0, 0, UI.S(4));
         cardToolsB.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
         cardToolsB.Paint += delegate(object sender, PaintEventArgs pe) {
             pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -868,97 +878,64 @@ public partial class DiagGui
         Tip(lblWHead, "Schnellzugriff auf integrierte Werkzeuge und Übersichten.");
         toolsLayoutB.Controls.Add(lblWHead, 0, 0);
 
+        // ab v4.17 nebeneinander in einer Zeile über die ganze Breite
         TableLayoutPanel toolsListB = new TableLayoutPanel();
         toolsListB.Dock = DockStyle.Top;
-        toolsListB.Height = UI.S(116);
-        toolsListB.RowCount = 3;
-        toolsListB.ColumnCount = 1;
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-        toolsListB.Margin = new Padding(0, UI.S(4), 0, 0);
+        toolsListB.Height = UI.S(40);
+        toolsListB.RowCount = 1;
+        toolsListB.ColumnCount = 3;
+        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(40)));
+        for (int ci = 0; ci < 3; ci++) toolsListB.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+        toolsListB.Margin = new Padding(0, UI.S(2), 0, 0);
 
-        Control rowSensB = CreateToolRowB(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbB = CreateToolRowB(UI.IcoDb, "Datenbank", db.Count + " Systeme", delegate { ShowPage(9); }, "Öffnet die Datenbank aller gespeicherten Messungen.");
+        Control rowSensB = CreateToolItem(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
+        Control rowDbB = CreateToolItem(UI.IcoDb, "Datenbank", db.Count + " Systeme", delegate { ShowPage(9); }, "Öffnet die Datenbank aller gespeicherten Messungen.");
         int openChanges = 0;
         foreach (ChangeEntry ce in changes) if (ce.Undoable) openChanges++;
-        string chgInfo = openChanges == 0 ? "keine offenen" : (openChanges + " offen");
-        Control rowChgB = CreateToolRowB(UI.IcoChg, "Änderungen", chgInfo, delegate { ShowPage(10); }, "Öffnet das Protokoll der Systemänderungen mit Rückgängig-Funktion.");
+        string chgInfo = openChanges == 0 ? "keine rücknehmbaren" : (openChanges + " rücknehmbar");
+        Control rowChgB = CreateToolItem(UI.IcoChg, "Änderungen", chgInfo, delegate { ShowPage(10); }, "Öffnet das Protokoll der Systemänderungen mit Rückgängig-Funktion.");
 
         toolsListB.Controls.Add(rowSensB, 0, 0);
-        toolsListB.Controls.Add(rowDbB, 0, 1);
-        toolsListB.Controls.Add(rowChgB, 0, 2);
+        toolsListB.Controls.Add(rowDbB, 1, 0);
+        toolsListB.Controls.Add(rowChgB, 2, 0);
         toolsLayoutB.Controls.Add(toolsListB, 0, 1);
         cardToolsB.Controls.Add(toolsLayoutB);
-        grid2x2.Controls.Add(cardToolsB, 1, 1);
+        grid2x2.Controls.Add(cardToolsB, 0, 2);
+        grid2x2.SetColumnSpan(cardToolsB, 2);
 
         p.Controls.Add(grid2x2);
 
         // 4. Abschlussleiste
-        p.Controls.Add(BuildStartFooter());
+        Control fussStart = BuildStartFooter();
+        p.Controls.Add(fussStart);
 
         f.Controls.Add(p);
+
+        // ab v4.17 wächst die Startseite mit dem Fenster bis StartBreiteMax, statt bei StartGruppenbreite stehen zu bleiben
+        // (bei 1440 Punkten Fensterbreite blieb rechts ein Drittel leer)
+        startBreit = new Control[] { pillsRow, grid2x2, fussStart };
+        if (startOrdne == null) { startOrdne = delegate { OrdneStartseite(f); }; f.Resize += startOrdne; }
+        OrdneStartseite(f);
     }
 
-    Control CreateToolRowB(string icon, string title, string rightText, Action click, string tipText)
+    public const int StartBreiteMax = 1240;
+    internal Control[] startBreit = new Control[0];
+    EventHandler startOrdne;
+
+    internal void OrdneStartseite(Panel f)
     {
-        Panel row = new Panel();
-        row.Dock = DockStyle.Fill;
-        row.Cursor = Cursors.Hand;
-        row.Margin = new Padding(0, 0, 0, UI.S(4));
-        bool hover = false;
+        int w = StartBreite(f.ClientSize.Width);
+        foreach (Control c in startBreit) if (!c.IsDisposed && c.Width != w) c.Width = w;
+    }
 
-        row.MouseEnter += delegate { hover = true; row.Invalidate(); };
-        row.MouseLeave += delegate { hover = false; row.Invalidate(); };
+    // Breite der Startseite für die Innenbreite des Bereichs: mindestens StartGruppenbreite, höchstens StartBreiteMax
+    internal static int StartBreite(int innen) { return Math.Max(UI.S(UI.StartGruppenbreite), Math.Min(UI.S(StartBreiteMax), innen - UI.S(28))); }
 
-        Panel capturedRow = row;
-        row.Paint += delegate(object sender, PaintEventArgs pe) {
-            if (hover)
-            {
-                pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                Color hbg = UI.IsDark ? Color.FromArgb(46, 48, 52) : Color.FromArgb(240, 242, 246);
-                using (GraphicsPath p = UI.Round(new RectangleF(0.5f, 0.5f, capturedRow.Width - 1.5f, capturedRow.Height - 1.5f), UI.SF(6)))
-                using (SolidBrush b = new SolidBrush(hbg)) pe.Graphics.FillPath(b, p);
-            }
-        };
-
-        Label lblIco = Lbl(icon, 11f, false, UI.Accent);
-        lblIco.Font = UI.SymbolFont(11f);
-        lblIco.Location = new Point(UI.S(6), UI.S(6));
-        lblIco.Size = new Size(UI.S(22), UI.S(22));
-
-        Label lblT = Lbl(title, 9f, true, UI.Text);
-        lblT.Location = new Point(UI.S(32), UI.S(7));
-        lblT.AutoSize = true;
-
-        Label lblR = Lbl(rightText, 8.5f, false, UI.Muted);
-        lblR.Dock = DockStyle.Right;
-        lblR.TextAlign = ContentAlignment.MiddleRight;
-        lblR.Padding = new Padding(0, 0, UI.S(8), 0);
-        lblR.AutoSize = false;
-        lblR.Width = UI.S(180);
-
-        Tip(row, tipText);
-        Tip(lblIco, tipText);
-        Tip(lblT, tipText);
-        Tip(lblR, tipText);
-
-        EventHandler eh = delegate { if (click != null) click(); };
-        row.Click += eh;
-        lblIco.Click += eh;
-        lblT.Click += eh;
-        lblR.Click += eh;
-
-        EventHandler onEnter = delegate { hover = true; capturedRow.Invalidate(); };
-        EventHandler onLeave = delegate { hover = false; capturedRow.Invalidate(); };
-        lblIco.MouseEnter += onEnter; lblIco.MouseLeave += onLeave;
-        lblT.MouseEnter += onEnter; lblT.MouseLeave += onLeave;
-        lblR.MouseEnter += onEnter; lblR.MouseLeave += onLeave;
-
-        row.Controls.Add(lblR);
-        row.Controls.Add(lblIco);
-        row.Controls.Add(lblT);
-        return row;
+    // Höhe der Zeile Schnell behebbar: Kopf, ohne Befund eine Textzeile, sonst bis zu zwei Befunde
+    internal static int StartSchnellHoehe(int befunde)
+    {
+        int inhalt = befunde <= 0 ? UI.S(24) : Math.Min(2, befunde) * UI.S(62);
+        return UI.S(24) + inhalt + UI.S(12 + 10) + UI.S(12);
     }
 
     Control CreateToolItem(string icon, string title, string sub, Action click, string tipText)
@@ -1179,7 +1156,7 @@ public partial class DiagGui
         return types;
     }
 
-    void StartQuickFixChecks(Panel container, bool hadLasttestOnThisPc)
+    void StartQuickFixChecks(Panel container, bool hadLasttestOnThisPc, Action<int> fertig = null)
     {
         if (container == null) return;
         System.ComponentModel.BackgroundWorker bw = new System.ComponentModel.BackgroundWorker();
@@ -1426,8 +1403,8 @@ e.Result = items;
 
             if (items.Count == 0)
             {
-                Label lblOk = Lbl("Keine Auffälligkeiten erkannt. Das System ist optimal konfiguriert.", 9f, false, UI.Ok);
-                lblOk.Location = new Point(0, UI.S(16));
+                Label lblOk = Lbl("Keine Auffälligkeiten erkannt.", 9f, false, UI.Ok);
+                lblOk.Location = new Point(0, UI.S(2));
                 lblOk.AutoSize = true;
                 Tip(lblOk, "Alle schnellen Konfigurationsprüfungen sind unauffällig.");
                 container.Controls.Add(lblOk);
@@ -1487,6 +1464,7 @@ e.Result = items;
                     lnkAct.LinkColor = UI.Accent;
                     lnkAct.ActiveLinkColor = UI.AccentHover;
                     lnkAct.LinkBehavior = LinkBehavior.HoverUnderline;
+                    lnkAct.BackColor = bbg;
                     lnkAct.AutoSize = false;
                     lnkAct.Size = new Size(actionW, UI.S(20));
                     lnkAct.TextAlign = ContentAlignment.MiddleRight;
@@ -1513,6 +1491,7 @@ e.Result = items;
                 }
             }
             container.ResumeLayout(true);
+            if (fertig != null) fertig(items.Count);
         };
 
         bw.RunWorkerAsync();

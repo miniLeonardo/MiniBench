@@ -1282,6 +1282,58 @@ public class DarkComboBox : ComboBox
 }
 
 // Moderner Windows 11 Toggle-Switch (Wintoys-Look, ab v3.9 mit UI.S(38) x UI.S(20))
+// ab v4.17: Kontrollkästchen, das sich als kleiner Schalter mit Text zeichnet (Softwarepakete auf der Seite Tools). Es
+// bleibt ein CheckBox: Auswahl, Sperre installierter Pakete (AutoCheck aus, Tag "installiert", grün) und Installation
+// arbeiten unverändert. Vorher standen dort als einzige Stelle neben der Seite Einstellungen native Kästchen.
+public class SchalterKaestchen : CheckBox
+{
+    bool hover;
+    public SchalterKaestchen(string text)
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Text = text; UseMnemonic = false; AutoSize = false; ForeColor = UI.Text; Font = new Font("Segoe UI", 9f); Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.CheckButton;
+    }
+    public bool Gesperrt { get { return !AutoCheck; } }
+    // Fläche der Pille (für Layout und Selbsttest)
+    public Rectangle Pille { get { int h = UI.S(16), w = UI.S(28); return new Rectangle(UI.S(1), (Height - h) / 2, w, h); } }
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        Color grund = Parent != null ? Parent.BackColor : UI.Panel;
+        if (grund.A < 255) grund = UI.Panel;
+        g.Clear(grund);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle p = Pille;
+        bool an = Checked;
+        using (GraphicsPath pfad = UI.Round(new RectangleF(p.X, p.Y, p.Width, p.Height), p.Height / 2f))
+        {
+            if (an)
+            {
+                Color fill = Gesperrt ? UI.Ok : hover && Enabled ? UI.AccentHover : UI.Accent;
+                if (!Enabled) fill = UI.Mix(fill, UI.Panel, 0.55);
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, pfad);
+            }
+            else
+            {
+                Color rand = hover ? (UI.IsDark ? Color.FromArgb(140, 140, 140) : Color.FromArgb(118, 118, 118)) : (UI.IsDark ? Color.FromArgb(80, 80, 80) : Color.FromArgb(209, 213, 219));
+                using (SolidBrush b = new SolidBrush(UI.IsDark ? Color.FromArgb(50, 54, 62) : Color.FromArgb(226, 230, 236))) g.FillPath(b, pfad);
+                using (Pen pe = new Pen(rand, UI.SF(1.2f))) g.DrawPath(pe, pfad);
+            }
+        }
+        int kd = p.Height - UI.S(6);
+        RectangleF knopf = new RectangleF(an ? p.Right - kd - UI.S(3) : p.X + UI.S(3), p.Y + (p.Height - kd) / 2f, kd, kd);
+        using (SolidBrush kb = new SolidBrush(an ? Color.White : (UI.IsDark ? Color.FromArgb(215, 220, 226) : Color.White))) g.FillEllipse(kb, knopf);
+        if (!an) using (Pen kp = new Pen(UI.IsDark ? Color.FromArgb(80, 80, 80) : Color.FromArgb(118, 118, 118), 1f)) g.DrawEllipse(kp, knopf);
+        Rectangle tr = new Rectangle(p.Right + UI.S(7), 0, Math.Max(1, Width - p.Right - UI.S(7)), Height);
+        TextRenderer.DrawText(g, Text, Font, tr, Enabled ? ForeColor : UI.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        if (Focused && ShowFocusCues) using (Pen fp = new Pen(UI.Accent, 1f)) g.DrawRectangle(fp, p.X - UI.S(1), p.Y - UI.S(2), p.Width + UI.S(2), p.Height + UI.S(3));
+    }
+}
 // ab v4.09: Das Element ist ringsum um Rand größer als die Pille. Vorher füllte die Pille das Element ganz aus: Die
 // geglättete Kontur lag auf der Kante, der Fokusrahmen außerhalb, beides wurde rechts und unten abgeschnitten.
 public class ToggleSwitch : Control

@@ -9,6 +9,8 @@ public partial class DiagGui
     Dictionary<string, Control> optCatBody = new Dictionary<string, Control>();
     Dictionary<string, GroupHeader> optCatToggle = new Dictionary<string, GroupHeader>();
     CheckBox chkOptRestore;
+    // ab v4.17: Summe über alle Kategorien rechts im Kopf
+    internal Label lblOptAnzahl, lblOptDauer;
     Label lblOptInfo, lblOptState;
     Button btnOptTools, btnOptAll;
     List<Button> optPresetButtons = new List<Button>();
@@ -139,6 +141,7 @@ public partial class DiagGui
     {
         ReadOptCatalog();
         FlowLayoutPanel f = Page("Optimierung", "Windows-Einstellungen zu Datenschutz, Werbung, Hintergrunddiensten und Leistung. Jede Änderung wird protokolliert und lässt sich auf der Seite Änderungen zurücknehmen.", 5);
+        KopfZusammenfassung(f, out lblOptAnzahl, out lblOptDauer);
         if (optItems.Count == 0) { lblOptInfo = Lbl("Der Katalog der Optimierung fehlt (Skript ohne Modul Optimierung).", 9f, false, UI.Muted); f.Controls.Add(lblOptInfo); return f; }
 
         TableLayoutPanel md = new TableLayoutPanel();
@@ -193,8 +196,9 @@ public partial class DiagGui
         linkBox.AutoSize = true;
         linkBox.WrapContents = false;
         linkBox.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        lnkOptAll = new LinkLabel(); lnkOptAll.Text = "Alle an"; lnkOptAll.AutoSize = true; lnkOptAll.LinkColor = UI.Accent; lnkOptAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
-        lnkOptNone = new LinkLabel(); lnkOptNone.Text = "Alle aus"; lnkOptNone.AutoSize = true; lnkOptNone.LinkColor = UI.Accent; lnkOptNone.Margin = new Padding(0, UI.S(4), 0, 0);
+        // ab v4.17 wie auf den übrigen Seiten ohne Unterstreichung (KartenVerweis)
+        lnkOptAll = KartenVerweis("Alle an"); lnkOptAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
+        lnkOptNone = KartenVerweis("Alle aus"); lnkOptNone.Margin = new Padding(0, UI.S(4), 0, 0);
         linkBox.Controls.Add(lnkOptAll);
         linkBox.Controls.Add(lnkOptNone);
 
@@ -305,13 +309,18 @@ public partial class DiagGui
         lblOptState = Lbl("", 9f, false, UI.Muted); lblOptState.MaximumSize = new Size(UI.S(UI.Gruppenbreite), 0); lblOptState.Margin = new Padding(UI.S(4), UI.S(2), UI.S(4), UI.S(4)); f.Controls.Add(lblOptState);
 
         f.Controls.Add(Section("Absicherung"));
-        chkOptRestore = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true); f.Controls.Add(chkOptRestore);
+        // ab v4.17 als Schalterzeile; das Kästchen bleibt der Wert für Vorlagen und Start
+        chkOptRestore = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
+        SettingRow rWp = SchalterZeile(chkOptRestore, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
+            "Legt vor der Optimierung einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für Eingriffe wie entfernte Apps und Zusatzfeatures.", null);
+        rWp.Width = UI.S(UI.Gruppenbreite - 270); rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp);
 
         f.Controls.Add(RiskLegend());
         f.Controls.Add(Hint("Einträge ohne Etikett sind Stufe Ändern. verwaltet: ber\u00FChrt Gruppenrichtlinien, auf Dom\u00E4nen-PCs nicht in den Vorlagen. Benutzereinstellungen gelten f\u00FCr den angemeldeten Benutzer.", 4));
 
         if (optCats.Count > 0) SelectOptCategory(optCats[0][0]);
         ApplyOptPreset("M");
+        UpdateOptCounts();
         return f;
     }
 
@@ -458,7 +467,7 @@ public partial class DiagGui
         int[] z = new int[3];
         foreach (OptItem it in items)
         {
-            if (it.Kat != kat) continue;
+            if (kat != null && it.Kat != kat) continue;
             z[2]++;
             if (it.Gesperrt) z[1]++;
             else if (it.Box != null && it.Box.Checked) z[0]++;
@@ -480,6 +489,13 @@ public partial class DiagGui
             if (optPickers.ContainsKey(key)) optPickers[key].SetCounts(z[0], z[2], z[1]);
             if (optCatCount.ContainsKey(key)) optCatCount[key].CountText = z[0] + " von " + z[2] + " gew\u00E4hlt";
             if (key == curOptKey && lblOptCatCount != null) lblOptCatCount.Text = OptZaehlerText(z);
+        }
+        if (lblOptAnzahl != null)
+        {
+            // kat null: alle Kategorien
+            int[] s = OptZaehler(optItems, null);
+            SetText(lblOptAnzahl, s[0] + " von " + (s[2] - s[1]) + " Einstellungen");
+            SetText(lblOptDauer, (s[0] > 0 ? "ca. " + MinText(ModuleMinutes(4)) : "keine Einstellung gewählt") + (s[1] > 0 ? "  ·  " + s[1] + " bereits aktiv" : ""));
         }
     }
 

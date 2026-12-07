@@ -249,7 +249,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.16'
+$ScriptVersion = '4.17'
 $AppName       = 'Leos Minibench'
 # Eingebettete Referenzprofile für Leos Minibench (v3.0)
 $script:EmbeddedReferences = @{
@@ -6817,7 +6817,7 @@ public partial class DiagGui : Form
     Button btnThemeToggle, btnSettings;
     FlowLayoutPanel fo;
     Panel[] modBanners = new Panel[6];
-    Badge badgeSensStatus;
+    internal Badge badgeSensStatus;
     internal List<NavItem> nav = new List<NavItem>();
     internal List<Control> pages = new List<Control>();
     internal int curPage;
@@ -10025,16 +10025,19 @@ public partial class DiagGui
             }
         }
 
-        // 2x2 Grid (Breite StartGruppenbreite, Höhe 458)
+        // Raster: oben Letzter Lauf und Aufgaben, darunter über die ganze Breite Schnell behebbar und Werkzeuge. Bis v4.16
+        // standen die beiden unten als feste Kacheln nebeneinander; ohne Befund blieb die linke fast leer. Ab v4.17 ist
+        // Schnell behebbar so hoch wie ihr Inhalt (ohne Befund eine Zeile), die Werkzeuge stehen nebeneinander.
         TableLayoutPanel grid2x2 = new TableLayoutPanel();
         grid2x2.Width = UI.S(UI.StartGruppenbreite);
-        grid2x2.Height = UI.S(458);
         grid2x2.ColumnCount = 2;
-        grid2x2.RowCount = 2;
+        grid2x2.RowCount = 3;
         grid2x2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
         grid2x2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
         grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(217)));
-        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(217)));
+        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, StartSchnellHoehe(0)));
+        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(100)));
+        grid2x2.Height = UI.S(217) + StartSchnellHoehe(0) + UI.S(100);
         grid2x2.Margin = new Padding(0, 0, 0, UI.S(14));
 
         // --- Kachel 1 (links oben): Letzter Lauf ---
@@ -10382,7 +10385,7 @@ public partial class DiagGui
         Panel cardQuick = new Panel();
         cardQuick.Dock = DockStyle.Fill;
         cardQuick.BackColor = UI.Panel;
-        cardQuick.Margin = new Padding(0, 0, UI.S(12), UI.S(12));
+        cardQuick.Margin = new Padding(0, 0, 0, UI.S(12));
         cardQuick.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
         cardQuick.Paint += delegate(object sender, PaintEventArgs pe) {
             pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -10422,21 +10425,28 @@ public partial class DiagGui
         pQuickFixes.Dock = DockStyle.Fill;
         pQuickFixes.BackColor = UI.Panel;
         Label lblLoad = Lbl("Konfiguration wird im Hintergrund geprüft ...", 8.5f, false, UI.Muted);
-        lblLoad.Location = new Point(0, UI.S(16));
+        lblLoad.Location = new Point(0, UI.S(2));
         lblLoad.AutoSize = true;
         Tip(lblLoad, "Prüfungen laufen ...");
         pQuickFixes.Controls.Add(lblLoad);
         quickLayout.Controls.Add(pQuickFixes, 0, 1);
         cardQuick.Controls.Add(quickLayout);
         grid2x2.Controls.Add(cardQuick, 0, 1);
+        grid2x2.SetColumnSpan(cardQuick, 2);
 
-        StartQuickFixChecks(pQuickFixes, lastLoadDt > DateTime.MinValue);
+        TableLayoutPanel rasterStart = grid2x2;
+        StartQuickFixChecks(pQuickFixes, lastLoadDt > DateTime.MinValue, delegate(int befunde) {
+            int h = StartSchnellHoehe(befunde);
+            if (rasterStart.IsDisposed || (int)rasterStart.RowStyles[1].Height == h) return;
+            rasterStart.RowStyles[1].Height = h;
+            rasterStart.Height = UI.S(217) + h + UI.S(100);
+        });
 
         // --- Kachel 4 (rechts unten): Werkzeuge ---
         Panel cardToolsB = new Panel();
         cardToolsB.Dock = DockStyle.Fill;
         cardToolsB.BackColor = UI.Panel;
-        cardToolsB.Margin = new Padding(0, 0, 0, UI.S(12));
+        cardToolsB.Margin = new Padding(0, 0, 0, UI.S(4));
         cardToolsB.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
         cardToolsB.Paint += delegate(object sender, PaintEventArgs pe) {
             pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -10460,97 +10470,64 @@ public partial class DiagGui
         Tip(lblWHead, "Schnellzugriff auf integrierte Werkzeuge und Übersichten.");
         toolsLayoutB.Controls.Add(lblWHead, 0, 0);
 
+        // ab v4.17 nebeneinander in einer Zeile über die ganze Breite
         TableLayoutPanel toolsListB = new TableLayoutPanel();
         toolsListB.Dock = DockStyle.Top;
-        toolsListB.Height = UI.S(116);
-        toolsListB.RowCount = 3;
-        toolsListB.ColumnCount = 1;
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-        toolsListB.Margin = new Padding(0, UI.S(4), 0, 0);
+        toolsListB.Height = UI.S(40);
+        toolsListB.RowCount = 1;
+        toolsListB.ColumnCount = 3;
+        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(40)));
+        for (int ci = 0; ci < 3; ci++) toolsListB.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
+        toolsListB.Margin = new Padding(0, UI.S(2), 0, 0);
 
-        Control rowSensB = CreateToolRowB(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbB = CreateToolRowB(UI.IcoDb, "Datenbank", db.Count + " Systeme", delegate { ShowPage(9); }, "Öffnet die Datenbank aller gespeicherten Messungen.");
+        Control rowSensB = CreateToolItem(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
+        Control rowDbB = CreateToolItem(UI.IcoDb, "Datenbank", db.Count + " Systeme", delegate { ShowPage(9); }, "Öffnet die Datenbank aller gespeicherten Messungen.");
         int openChanges = 0;
         foreach (ChangeEntry ce in changes) if (ce.Undoable) openChanges++;
-        string chgInfo = openChanges == 0 ? "keine offenen" : (openChanges + " offen");
-        Control rowChgB = CreateToolRowB(UI.IcoChg, "Änderungen", chgInfo, delegate { ShowPage(10); }, "Öffnet das Protokoll der Systemänderungen mit Rückgängig-Funktion.");
+        string chgInfo = openChanges == 0 ? "keine rücknehmbaren" : (openChanges + " rücknehmbar");
+        Control rowChgB = CreateToolItem(UI.IcoChg, "Änderungen", chgInfo, delegate { ShowPage(10); }, "Öffnet das Protokoll der Systemänderungen mit Rückgängig-Funktion.");
 
         toolsListB.Controls.Add(rowSensB, 0, 0);
-        toolsListB.Controls.Add(rowDbB, 0, 1);
-        toolsListB.Controls.Add(rowChgB, 0, 2);
+        toolsListB.Controls.Add(rowDbB, 1, 0);
+        toolsListB.Controls.Add(rowChgB, 2, 0);
         toolsLayoutB.Controls.Add(toolsListB, 0, 1);
         cardToolsB.Controls.Add(toolsLayoutB);
-        grid2x2.Controls.Add(cardToolsB, 1, 1);
+        grid2x2.Controls.Add(cardToolsB, 0, 2);
+        grid2x2.SetColumnSpan(cardToolsB, 2);
 
         p.Controls.Add(grid2x2);
 
         // 4. Abschlussleiste
-        p.Controls.Add(BuildStartFooter());
+        Control fussStart = BuildStartFooter();
+        p.Controls.Add(fussStart);
 
         f.Controls.Add(p);
+
+        // ab v4.17 wächst die Startseite mit dem Fenster bis StartBreiteMax, statt bei StartGruppenbreite stehen zu bleiben
+        // (bei 1440 Punkten Fensterbreite blieb rechts ein Drittel leer)
+        startBreit = new Control[] { pillsRow, grid2x2, fussStart };
+        if (startOrdne == null) { startOrdne = delegate { OrdneStartseite(f); }; f.Resize += startOrdne; }
+        OrdneStartseite(f);
     }
 
-    Control CreateToolRowB(string icon, string title, string rightText, Action click, string tipText)
+    public const int StartBreiteMax = 1240;
+    internal Control[] startBreit = new Control[0];
+    EventHandler startOrdne;
+
+    internal void OrdneStartseite(Panel f)
     {
-        Panel row = new Panel();
-        row.Dock = DockStyle.Fill;
-        row.Cursor = Cursors.Hand;
-        row.Margin = new Padding(0, 0, 0, UI.S(4));
-        bool hover = false;
+        int w = StartBreite(f.ClientSize.Width);
+        foreach (Control c in startBreit) if (!c.IsDisposed && c.Width != w) c.Width = w;
+    }
 
-        row.MouseEnter += delegate { hover = true; row.Invalidate(); };
-        row.MouseLeave += delegate { hover = false; row.Invalidate(); };
+    // Breite der Startseite für die Innenbreite des Bereichs: mindestens StartGruppenbreite, höchstens StartBreiteMax
+    internal static int StartBreite(int innen) { return Math.Max(UI.S(UI.StartGruppenbreite), Math.Min(UI.S(StartBreiteMax), innen - UI.S(28))); }
 
-        Panel capturedRow = row;
-        row.Paint += delegate(object sender, PaintEventArgs pe) {
-            if (hover)
-            {
-                pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                Color hbg = UI.IsDark ? Color.FromArgb(46, 48, 52) : Color.FromArgb(240, 242, 246);
-                using (GraphicsPath p = UI.Round(new RectangleF(0.5f, 0.5f, capturedRow.Width - 1.5f, capturedRow.Height - 1.5f), UI.SF(6)))
-                using (SolidBrush b = new SolidBrush(hbg)) pe.Graphics.FillPath(b, p);
-            }
-        };
-
-        Label lblIco = Lbl(icon, 11f, false, UI.Accent);
-        lblIco.Font = UI.SymbolFont(11f);
-        lblIco.Location = new Point(UI.S(6), UI.S(6));
-        lblIco.Size = new Size(UI.S(22), UI.S(22));
-
-        Label lblT = Lbl(title, 9f, true, UI.Text);
-        lblT.Location = new Point(UI.S(32), UI.S(7));
-        lblT.AutoSize = true;
-
-        Label lblR = Lbl(rightText, 8.5f, false, UI.Muted);
-        lblR.Dock = DockStyle.Right;
-        lblR.TextAlign = ContentAlignment.MiddleRight;
-        lblR.Padding = new Padding(0, 0, UI.S(8), 0);
-        lblR.AutoSize = false;
-        lblR.Width = UI.S(180);
-
-        Tip(row, tipText);
-        Tip(lblIco, tipText);
-        Tip(lblT, tipText);
-        Tip(lblR, tipText);
-
-        EventHandler eh = delegate { if (click != null) click(); };
-        row.Click += eh;
-        lblIco.Click += eh;
-        lblT.Click += eh;
-        lblR.Click += eh;
-
-        EventHandler onEnter = delegate { hover = true; capturedRow.Invalidate(); };
-        EventHandler onLeave = delegate { hover = false; capturedRow.Invalidate(); };
-        lblIco.MouseEnter += onEnter; lblIco.MouseLeave += onLeave;
-        lblT.MouseEnter += onEnter; lblT.MouseLeave += onLeave;
-        lblR.MouseEnter += onEnter; lblR.MouseLeave += onLeave;
-
-        row.Controls.Add(lblR);
-        row.Controls.Add(lblIco);
-        row.Controls.Add(lblT);
-        return row;
+    // Höhe der Zeile Schnell behebbar: Kopf, ohne Befund eine Textzeile, sonst bis zu zwei Befunde
+    internal static int StartSchnellHoehe(int befunde)
+    {
+        int inhalt = befunde <= 0 ? UI.S(24) : Math.Min(2, befunde) * UI.S(62);
+        return UI.S(24) + inhalt + UI.S(12 + 10) + UI.S(12);
     }
 
     Control CreateToolItem(string icon, string title, string sub, Action click, string tipText)
@@ -10771,7 +10748,7 @@ public partial class DiagGui
         return types;
     }
 
-    void StartQuickFixChecks(Panel container, bool hadLasttestOnThisPc)
+    void StartQuickFixChecks(Panel container, bool hadLasttestOnThisPc, Action<int> fertig = null)
     {
         if (container == null) return;
         System.ComponentModel.BackgroundWorker bw = new System.ComponentModel.BackgroundWorker();
@@ -11018,8 +10995,8 @@ e.Result = items;
 
             if (items.Count == 0)
             {
-                Label lblOk = Lbl("Keine Auffälligkeiten erkannt. Das System ist optimal konfiguriert.", 9f, false, UI.Ok);
-                lblOk.Location = new Point(0, UI.S(16));
+                Label lblOk = Lbl("Keine Auffälligkeiten erkannt.", 9f, false, UI.Ok);
+                lblOk.Location = new Point(0, UI.S(2));
                 lblOk.AutoSize = true;
                 Tip(lblOk, "Alle schnellen Konfigurationsprüfungen sind unauffällig.");
                 container.Controls.Add(lblOk);
@@ -11079,6 +11056,7 @@ e.Result = items;
                     lnkAct.LinkColor = UI.Accent;
                     lnkAct.ActiveLinkColor = UI.AccentHover;
                     lnkAct.LinkBehavior = LinkBehavior.HoverUnderline;
+                    lnkAct.BackColor = bbg;
                     lnkAct.AutoSize = false;
                     lnkAct.Size = new Size(actionW, UI.S(20));
                     lnkAct.TextAlign = ContentAlignment.MiddleRight;
@@ -11105,6 +11083,7 @@ e.Result = items;
                 }
             }
             container.ResumeLayout(true);
+            if (fertig != null) fertig(items.Count);
         };
 
         bw.RunWorkerAsync();
@@ -12135,10 +12114,13 @@ public partial class DiagGui
     // Warnung ohne Wiederherstellungspunkt bei gewählten Eingriffen
     Label lblRestoreWarn;
     Button btnRepAll;
+    // ab v4.17: Anzahl und Dauer rechts im Kopf wie bei Diagnose, Benchmark und Lasttest
+    internal Label lblRepAnzahl, lblRepDauer;
 
     Control BuildRepairPage()
     {
         FlowLayoutPanel f = Page("Wartung", "Führt die gewählten Wartungs- und Reparaturaufgaben nacheinander aus. Vorher wird auf Wunsch ein Wiederherstellungspunkt angelegt. Aufgaben mit dem Etikett Neustart werden erst danach vollständig wirksam.", 4);
+        KopfZusammenfassung(f, out lblRepAnzahl, out lblRepDauer);
 
         repChk = new CheckBox[repKeys.Length];
         ToggleSwitch[] localRepToggles = new ToggleSwitch[repKeys.Length];
@@ -12205,8 +12187,9 @@ public partial class DiagGui
         linkBox.AutoSize = true;
         linkBox.WrapContents = false;
         linkBox.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        lnkRepAll = new LinkLabel(); lnkRepAll.Text = "Alle an"; lnkRepAll.AutoSize = true; lnkRepAll.LinkColor = UI.Accent; lnkRepAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
-        lnkRepNone = new LinkLabel(); lnkRepNone.Text = "Alle aus"; lnkRepNone.AutoSize = true; lnkRepNone.LinkColor = UI.Accent; lnkRepNone.Margin = new Padding(0, UI.S(4), 0, 0);
+        // ab v4.17 wie auf den übrigen Seiten ohne Unterstreichung (KartenVerweis)
+        lnkRepAll = KartenVerweis("Alle an"); lnkRepAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
+        lnkRepNone = KartenVerweis("Alle aus"); lnkRepNone.Margin = new Padding(0, UI.S(4), 0, 0);
         linkBox.Controls.Add(lnkRepAll);
         linkBox.Controls.Add(lnkRepNone);
 
@@ -12319,7 +12302,11 @@ public partial class DiagGui
         b.Controls.Add(pillRepUsual); b.Controls.Add(pillRepNone); f.Controls.Add(b);
 
         f.Controls.Add(Section("Absicherung"));
-        chkRestorePoint = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true); chkRestorePoint.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(2)); f.Controls.Add(chkRestorePoint);
+        // ab v4.17 als Schalterzeile wie die Aufgaben; das Kästchen bleibt der Wert für Vorlagen und Start
+        chkRestorePoint = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
+        SettingRow rWp = SchalterZeile(chkRestorePoint, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
+            "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieses Laufs.", null);
+        rWp.Width = UI.S(UI.Gruppenbreite - 270); rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp);
         lblRestoreWarn = Lbl("", UI.SchriftText, true, UI.Warn); lblRestoreWarn.BackColor = UI.WarnBg; lblRestoreWarn.Padding = new Padding(UI.S(6)); lblRestoreWarn.Margin = new Padding(UI.S(4), UI.S(4), 0, UI.S(2));
         lblRestoreWarn.MaximumSize = new Size(UI.S(UI.Gruppenbreite), 0); lblRestoreWarn.Visible = false; f.Controls.Add(lblRestoreWarn);
         chkRestorePoint.CheckedChanged += delegate { UpdateRestoreWarn(); UpdateSummary(); };
@@ -12354,8 +12341,8 @@ public partial class DiagGui
     {
         FlowLayoutPanel h = new FlowLayoutPanel(); h.AutoSize = true; h.WrapContents = false; h.BackColor = UI.Panel; h.Margin = new Padding(0, UI.S(UI.Abstand2), 0, 0);
         tg = new GroupHeader(title); tg.Width = UI.S(UI.Gruppenbreite - 110); tg.Margin = new Padding(0);
-        all = new LinkLabel(); all.Text = "Alle an"; all.AutoSize = true; all.Margin = new Padding(UI.S(12), UI.S(8), UI.S(8), 0); all.LinkColor = UI.Accent;
-        none = new LinkLabel(); none.Text = "Alle aus"; none.AutoSize = true; none.Margin = new Padding(0, UI.S(8), 0, 0); none.LinkColor = UI.Accent;
+        all = KartenVerweis("Alle an"); all.Margin = new Padding(UI.S(12), UI.S(8), UI.S(8), 0);
+        none = KartenVerweis("Alle aus"); none.Margin = new Padding(0, UI.S(8), 0, 0);
         h.Controls.Add(tg); h.Controls.Add(all); h.Controls.Add(none);
         f.Controls.Add(h);
         if (!String.IsNullOrEmpty(desc)) f.Controls.Add(Hint(desc, 30));
@@ -12376,6 +12363,25 @@ public partial class DiagGui
         { "Bereinigung und Speicherplatz", "Temporäre Dateien, Caches, alte Update-Downloads und Absturzabbilder entfernen." },
         { "Windows Update, Netzwerk und Zeit", "Update-Komponenten, Netzwerkeinstellungen und Zeitsynchronisierung zurücksetzen." },
         { "Dienste, Geräte und Energie", "WMI, Leistungszähler, Druckwarteschlange, Geräteerkennung, Schnellstart und Energiepläne." } };
+
+    // ab v4.17: Kopf der Seiten Wartung und Optimierung wie bei den Modulseiten: links Titel und Einleitung, rechts daneben
+    // Anzahl (fett) und Dauer. Die Tabelle ist links und rechts verankert und wird so breit wie das breiteste Element der Seite.
+    static void KopfZusammenfassung(FlowLayoutPanel f, out Label anzahl, out Label dauer)
+    {
+        Label titel = (Label)f.Controls[0], einleitung = (Label)f.Controls[1];
+        TableLayoutPanel k = new TableLayoutPanel(); k.AutoSize = true; k.AutoSizeMode = AutoSizeMode.GrowAndShrink; k.ColumnCount = 2; k.RowCount = 2;
+        k.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); k.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        k.RowStyles.Add(new RowStyle(SizeType.AutoSize)); k.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        k.BackColor = UI.Panel; k.Margin = new Padding(0); k.Anchor = AnchorStyles.Left | AnchorStyles.Right; k.Tag = "kopf";
+        anzahl = Lbl("", 10.5f, true, UI.Text); anzahl.Margin = new Padding(UI.S(16), UI.S(4), 0, 0); anzahl.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        dauer = Lbl("", UI.SchriftText, false, UI.Muted); dauer.Margin = new Padding(UI.S(16), UI.S(UI.Abstand1), 0, 0); dauer.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        // die Einleitung bricht vor Anzahl und Dauer um (rechts bleiben rund 200 Punkte)
+        einleitung.MaximumSize = new Size(UI.S(UI.Gruppenbreite - 120), 0);
+        f.Controls.Remove(titel); f.Controls.Remove(einleitung);
+        k.Controls.Add(titel, 0, 0); k.Controls.Add(anzahl, 1, 0);
+        k.Controls.Add(einleitung, 0, 1); k.Controls.Add(dauer, 1, 1);
+        f.Controls.Add(k); f.Controls.SetChildIndex(k, 0);
+    }
 
     // Legende der Risikostufen als Etiketten mit kurzer Erklärung (Wartung und Optimierung)
     Control RiskLegend()
@@ -12465,6 +12471,19 @@ public partial class DiagGui
             if (repPickers.ContainsKey(grp)) repPickers[grp].SetCounts(sel, tot);
             if (repCatCount.ContainsKey(grp)) repCatCount[grp].CountText = sel + " von " + tot + " gewählt";
         }
+        if (lblRepAnzahl != null)
+        {
+            int s = 0; string neustart = "";
+            for (int i = 0; i < repChk.Length; i++)
+            {
+                if (repChk[i] == null || !repChk[i].Checked) continue;
+                s++;
+                string r = i < repRestart.Length ? repRestart[i] : "";
+                if (r == "immer") neustart = "Neustart nötig"; else if (r == "moeglich" && neustart.Length == 0) neustart = "Neustart möglich";
+            }
+            SetText(lblRepAnzahl, s + " von " + repChk.Length + " Aufgaben");
+            SetText(lblRepDauer, s > 0 ? "ca. " + MinText(ModuleMinutes(3)) + (neustart.Length > 0 ? "  ·  " + neustart : "") : "keine Aufgabe gewählt");
+        }
     }
 
     void UpdateRepairGroupVisibility()
@@ -12493,6 +12512,8 @@ public partial class DiagGui
     Dictionary<string, Control> optCatBody = new Dictionary<string, Control>();
     Dictionary<string, GroupHeader> optCatToggle = new Dictionary<string, GroupHeader>();
     CheckBox chkOptRestore;
+    // ab v4.17: Summe über alle Kategorien rechts im Kopf
+    internal Label lblOptAnzahl, lblOptDauer;
     Label lblOptInfo, lblOptState;
     Button btnOptTools, btnOptAll;
     List<Button> optPresetButtons = new List<Button>();
@@ -12623,6 +12644,7 @@ public partial class DiagGui
     {
         ReadOptCatalog();
         FlowLayoutPanel f = Page("Optimierung", "Windows-Einstellungen zu Datenschutz, Werbung, Hintergrunddiensten und Leistung. Jede Änderung wird protokolliert und lässt sich auf der Seite Änderungen zurücknehmen.", 5);
+        KopfZusammenfassung(f, out lblOptAnzahl, out lblOptDauer);
         if (optItems.Count == 0) { lblOptInfo = Lbl("Der Katalog der Optimierung fehlt (Skript ohne Modul Optimierung).", 9f, false, UI.Muted); f.Controls.Add(lblOptInfo); return f; }
 
         TableLayoutPanel md = new TableLayoutPanel();
@@ -12677,8 +12699,9 @@ public partial class DiagGui
         linkBox.AutoSize = true;
         linkBox.WrapContents = false;
         linkBox.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-        lnkOptAll = new LinkLabel(); lnkOptAll.Text = "Alle an"; lnkOptAll.AutoSize = true; lnkOptAll.LinkColor = UI.Accent; lnkOptAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
-        lnkOptNone = new LinkLabel(); lnkOptNone.Text = "Alle aus"; lnkOptNone.AutoSize = true; lnkOptNone.LinkColor = UI.Accent; lnkOptNone.Margin = new Padding(0, UI.S(4), 0, 0);
+        // ab v4.17 wie auf den übrigen Seiten ohne Unterstreichung (KartenVerweis)
+        lnkOptAll = KartenVerweis("Alle an"); lnkOptAll.Margin = new Padding(0, UI.S(4), UI.S(10), 0);
+        lnkOptNone = KartenVerweis("Alle aus"); lnkOptNone.Margin = new Padding(0, UI.S(4), 0, 0);
         linkBox.Controls.Add(lnkOptAll);
         linkBox.Controls.Add(lnkOptNone);
 
@@ -12789,13 +12812,18 @@ public partial class DiagGui
         lblOptState = Lbl("", 9f, false, UI.Muted); lblOptState.MaximumSize = new Size(UI.S(UI.Gruppenbreite), 0); lblOptState.Margin = new Padding(UI.S(4), UI.S(2), UI.S(4), UI.S(4)); f.Controls.Add(lblOptState);
 
         f.Controls.Add(Section("Absicherung"));
-        chkOptRestore = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true); f.Controls.Add(chkOptRestore);
+        // ab v4.17 als Schalterzeile; das Kästchen bleibt der Wert für Vorlagen und Start
+        chkOptRestore = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
+        SettingRow rWp = SchalterZeile(chkOptRestore, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
+            "Legt vor der Optimierung einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für Eingriffe wie entfernte Apps und Zusatzfeatures.", null);
+        rWp.Width = UI.S(UI.Gruppenbreite - 270); rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp);
 
         f.Controls.Add(RiskLegend());
         f.Controls.Add(Hint("Einträge ohne Etikett sind Stufe Ändern. verwaltet: ber\u00FChrt Gruppenrichtlinien, auf Dom\u00E4nen-PCs nicht in den Vorlagen. Benutzereinstellungen gelten f\u00FCr den angemeldeten Benutzer.", 4));
 
         if (optCats.Count > 0) SelectOptCategory(optCats[0][0]);
         ApplyOptPreset("M");
+        UpdateOptCounts();
         return f;
     }
 
@@ -12942,7 +12970,7 @@ public partial class DiagGui
         int[] z = new int[3];
         foreach (OptItem it in items)
         {
-            if (it.Kat != kat) continue;
+            if (kat != null && it.Kat != kat) continue;
             z[2]++;
             if (it.Gesperrt) z[1]++;
             else if (it.Box != null && it.Box.Checked) z[0]++;
@@ -12964,6 +12992,13 @@ public partial class DiagGui
             if (optPickers.ContainsKey(key)) optPickers[key].SetCounts(z[0], z[2], z[1]);
             if (optCatCount.ContainsKey(key)) optCatCount[key].CountText = z[0] + " von " + z[2] + " gew\u00E4hlt";
             if (key == curOptKey && lblOptCatCount != null) lblOptCatCount.Text = OptZaehlerText(z);
+        }
+        if (lblOptAnzahl != null)
+        {
+            // kat null: alle Kategorien
+            int[] s = OptZaehler(optItems, null);
+            SetText(lblOptAnzahl, s[0] + " von " + (s[2] - s[1]) + " Einstellungen");
+            SetText(lblOptDauer, (s[0] > 0 ? "ca. " + MinText(ModuleMinutes(4)) : "keine Einstellung gewählt") + (s[1] > 0 ? "  ·  " + s[1] + " bereits aktiv" : ""));
         }
     }
 
@@ -13209,7 +13244,7 @@ public partial class DiagGui
         // 2. Windows-Schnellstarter
         f.Controls.Add(Section("Windows-Schnellstarter"));
         FlowLayoutPanel rs = ToolRaster(); f.Controls.Add(rs);
-        ToolRow rUefi = new ToolRow("Ins BIOS/UEFI neu starten", "Sofortiger Neustart in das UEFI-Setup (shutdown /r /fw /t 0), nach Rückfrage.", UI.IcoAdmin);
+        ToolRow rUefi = new ToolRow("Ins BIOS/UEFI neu starten", "Neustart direkt ins UEFI-Setup, nach Rückfrage.", UI.IcoAdmin);
         Button bUefi = UI.Secondary("Neu starten"); bUefi.MinimumSize = new Size(UI.S(110), 0); bUefi.Margin = new Padding(0);
         Tip(bUefi, "Prüft auf UEFI-Unterstützung und führt nach Bestätigung 'shutdown.exe /r /fw /t 0' aus.");
         bUefi.Click += delegate {
@@ -13224,9 +13259,9 @@ public partial class DiagGui
         rUefi.MainButton = bUefi;
         Tip(rUefi, "Startet das System neu und leitet direkt in das UEFI-Setup weiter.");
         rs.Controls.Add(rUefi);
-        rs.Controls.Add(LauncherRow("Datenträgerverwaltung", "Partitionen anlegen, verkleinern, Laufwerksbuchstaben (diskmgmt.msc).", UI.IcoOrdner, "diskmgmt.msc", ""));
-        rs.Controls.Add(LauncherRow("Geräte-Manager", "Hardware, Treiber und Ressourcen prüfen (devmgmt.msc).", UI.IcoGeraete, "devmgmt.msc", ""));
-        rs.Controls.Add(LauncherRow("Zuverlässigkeitsverlauf", "Stabilitätsindex mit Abstürzen und Fehlern im Zeitverlauf (perfmon /rel).", UI.IcoDiag, "perfmon.exe", "/rel"));
+        rs.Controls.Add(LauncherRow("Datenträgerverwaltung", "Partitionen und Laufwerksbuchstaben.", UI.IcoOrdner, "diskmgmt.msc", ""));
+        rs.Controls.Add(LauncherRow("Geräte-Manager", "Hardware, Treiber und Ressourcen.", UI.IcoGeraete, "devmgmt.msc", ""));
+        rs.Controls.Add(LauncherRow("Zuverlässigkeitsverlauf", "Abstürze und Fehler im Zeitverlauf.", UI.IcoDiag, "perfmon.exe", "/rel"));
 
         // 3. Softwarepakete (winget), Liste aus Kern\Softwarepakete.psd1
         f.Controls.Add(Section("Softwarepakete installieren"));
@@ -13290,8 +13325,9 @@ public partial class DiagGui
             for (int i = 0; i < pakete.Count; i++)
             {
                 if (pakete[i][0] != g) continue;
-                CheckBox cb = Chk(pakete[i][2], false);
-                cb.AutoSize = false; cb.Size = new Size(UI.S(154), UI.S(24)); cb.Margin = new Padding(0, 0, UI.S(4), 0); cb.AutoEllipsis = true;
+                // ab v4.17 als Schalter wie auf den übrigen Seiten (SchalterKaestchen bleibt ein CheckBox)
+                CheckBox cb = new SchalterKaestchen(pakete[i][2]);
+                cb.Size = new Size(UI.S(172), UI.S(26)); cb.Margin = new Padding(0, 0, UI.S(4), 0);
                 Tip(cb, PaketTip(pakete[i][2], pakete[i][3], pakete[i][1], false));
                 allWgIds[i] = pakete[i][1]; allWgNames[i] = pakete[i][2]; allWgBoxes[i] = cb;
                 paketBoxen[pakete[i][1]] = cb; paketInfo[pakete[i][1]] = new string[] { pakete[i][2], pakete[i][3] };
@@ -13309,7 +13345,7 @@ public partial class DiagGui
         Button btnInstallWg = UI.Primary("Ausgewählte installieren");
         btnInstallWg.Margin = new Padding(0); btnInstallWg.Font = new Font("Segoe UI Semibold", UI.SchriftText); btnInstallWg.Padding = new Padding(UI.S(14), UI.S(3), UI.S(14), UI.S(3));
         LinkLabel lnkWgNone = new LinkLabel(); lnkWgNone.Text = "Auswahl leeren"; lnkWgNone.AutoSize = true;
-        lnkWgNone.Margin = new Padding(UI.S(16), UI.S(7), UI.S(8), 0); lnkWgNone.LinkColor = UI.Accent;
+        lnkWgNone.Margin = new Padding(UI.S(16), UI.S(7), UI.S(8), 0); lnkWgNone.LinkColor = UI.Accent; lnkWgNone.ActiveLinkColor = UI.AccentHover; lnkWgNone.LinkBehavior = LinkBehavior.HoverUnderline;
         Tip(lnkWgNone, "Alle gewählten Softwarepakete abwählen.");
         Label lblWgStatus = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblWgStatus.Margin = new Padding(UI.S(12), UI.S(7), 0, 0);
         lblPaketZustand = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblPaketZustand.Margin = new Padding(0, UI.S(6), 0, 0);
@@ -13984,7 +14020,7 @@ public partial class DiagGui
         }
         else
         {
-            SetSensorBadgeState("Eingeschraenkt", "Eingeschränkt (Standard-WMI / Leistungszähler): Basis-Takte und Standard-Temperaturen vorhanden, keine direkte VRM/Power-Telemetrie.");
+            SetSensorBadgeState("Eingeschraenkt", "Sensoren eingeschränkt: LibreHardwareMonitor oder PawnIO fehlt, deshalb nur Standard-WMI und Leistungszähler mit Grundtakt und Standardtemperaturen, ohne Leistung des CPU-Pakets und der Spannungswandler. Abhilfe: Sensorwerkzeuge holen auf der Seite Sensoren live.");
         }
     }
 
@@ -13992,6 +14028,9 @@ public partial class DiagGui
     {
         if (badgeSensStatus == null) return;
         SetzeSensorBadge(badgeSensStatus, state, tooltip);
+        // ab v4.17 nennt der Kopf des Fensters, worauf sich der Zustand bezieht ("Eingeschränkt" allein war missverständlich)
+        string kopf = state == "Vollstaendig" ? "● Sensoren vollständig" : state == "Eingeschraenkt" ? "● Sensoren eingeschränkt" : state == "Inaktiv" ? "○ Sensoren aus" : state == "Fehler" ? "● Sensorfehler" : "";
+        if (kopf.Length > 0) badgeSensStatus.Text = kopf;
         if (badgeSensSeite != null) SetzeSensorBadge(badgeSensSeite, state, tooltip);
     }
 
@@ -14032,12 +14071,13 @@ public partial class DiagGui
         if (rowSensLhm == null) return;
         string pv = PawnIoVersion();
         // ab v4.10 zwei Zeilen mit Etikett statt eines Fließtexts; der volle Text steht im Hinweis beim Überfahren
-        string tl = LhmPresent ? "liegt im Tools-Ordner (geladen wird nur mit passender Prüfsumme)" : "fehlt im Tools-Ordner; ohne die Bibliothek zeigt die Seite nur Ersatzwerte (Windows-Takt, ACPI, nvidia-smi, Datenträger, Akku)";
+        string tl = LhmPresent ? "liegt im Tools-Ordner (geladen wird nur mit passender Prüfsumme)" : "fehlt; nur Ersatzwerte aus Windows";
         rowSensLhm.Description = tl; rowSensLhm.StatusText = LhmPresent ? "vorhanden" : "fehlt"; rowSensLhm.StatusLevel = LhmPresent ? "ok" : "warn";
-        Tip(rowSensLhm, "LibreHardwareMonitor " + tl + ".");
-        string tp = pv.Length > 0 ? "Version " + pv + " ist auf diesem PC installiert und bleibt unverändert" : PawnSetupPresent ? "nicht installiert; das Setup liegt im Tools-Ordner bereit" : "nicht installiert; das Setup fehlt im Tools-Ordner";
+        // ab v4.17 kurze Beschreibung in der Zeile (wurde bei 1440 Punkten abgeschnitten), der volle Text im Hinweis
+        Tip(rowSensLhm, "LibreHardwareMonitor " + (LhmPresent ? tl : "fehlt im Tools-Ordner; ohne die Bibliothek zeigt die Seite nur Ersatzwerte (Windows-Takt, ACPI, nvidia-smi, Datenträger, Akku)") + ".");
+        string tp = pv.Length > 0 ? "Version " + pv + " installiert, bleibt unverändert" : PawnSetupPresent ? "nicht installiert; das Setup liegt im Tools-Ordner bereit" : "nicht installiert; das Setup fehlt im Tools-Ordner";
         rowSensPawn.Description = tp; rowSensPawn.StatusText = pv.Length > 0 ? "installiert" : PawnSetupPresent ? "bereit" : "fehlt"; rowSensPawn.StatusLevel = pv.Length > 0 ? "ok" : PawnSetupPresent ? "skip" : "warn";
-        Tip(rowSensPawn, "PawnIO: " + tp + ".");
+        Tip(rowSensPawn, "PawnIO: " + (pv.Length > 0 ? "Version " + pv + " ist auf diesem PC installiert und bleibt unverändert" : tp) + ".");
         btnSensTools.Text = LhmPresent && PawnSetupPresent ? "Erneut holen" : "Sensorwerkzeuge holen";
         UpdateSensStatusBadge();
         StartUpdateCheck();
@@ -14644,14 +14684,20 @@ public partial class DiagGui
 // Vergleichsdatenbank und Systemvergleich (Teilklasse DiagGui)
 public partial class DiagGui
 {
-    // ab v4.10: Zeile der Datenbankliste. Gruppe = Zeile eines Geräts (steht für dessen neuesten Lauf), sonst ein
-    // älterer Lauf darunter. Bis v4.09 ein natives Listenfeld mit eigenen Gruppenköpfen (DbListView).
+    // ab v4.10: Zeile der Datenbankliste. Gruppe = Kopfzeile (Gerät oder Referenzen), sonst ein Lauf darunter. Bis v4.09
+    // ein natives Listenfeld mit eigenen Gruppenköpfen (DbListView).
+    // ab v4.17 (Wunsch Leonardo vom 07.12.2026): Die Zeile eines Geräts (Geraet) zeigt das Gerät, nicht mehr seinen
+    // neuesten Lauf: Datum des letzten Laufs (Neu), die neuesten gemessenen Benchmarkwerte (E, Bench) und die Befunde des
+    // neuesten Laufs mit Befunden (Befund). Aufgeklappt stehen darunter alle Läufe, auch der neueste. Der Haken der Zeile
+    // nimmt das Gerät mit seinem neuesten Benchmark ins Dashboard (E). Bis v4.16 stand die Zeile für den neuesten Lauf,
+    // und beim 6600K blieben Punkte und Messwerte leer, weil sein neuester Lauf nur ein Lasttest war.
     public class DbZeile : ListenZeile
     {
         public DbEntry E; public string Key = "", Name = ""; public bool Gruppe; public int Anzahl = 1;
         // Lauf, aus dem die Hardware der Gerätezeile stammt: der neueste mit Hardwareangaben (ab v4.15, Deck-Karte 239).
         // Der neueste Lauf selbst kann ohne sie sein (nur Optimierung oder Wartung).
         public DbEntry Hw;
+        public bool Geraet; public DbEntry Neu, Bench, Befund;
     }
 
     internal ListenSeite dbSeite;
@@ -14664,14 +14710,17 @@ public partial class DiagGui
 
     static string DbKey(DbEntry e) { return e.IsReference ? "REF" : (String.IsNullOrEmpty(e.GeraetKey) ? "PC:" + (e.Computer ?? "").ToUpperInvariant() : e.GeraetKey); }
 
-    // markierte Läufe (Zeilen der Liste), in der Reihenfolge der Liste
+    // markierte Läufe (Zeilen der Liste), in der Reihenfolge der Liste. Ab v4.17 ohne Zeilen von Geräten: Bericht, Ordner,
+    // Export, Referenz und Entfernen gelten nur für Läufe.
     internal List<DbEntry> DbMarkierte()
     {
         List<DbEntry> l = new List<DbEntry>();
-        if (lvDb != null) foreach (ListenZeile z in lvDb.Zeilen) if (lvDb.Markiert.Contains(z)) { DbZeile d = z as DbZeile; if (d != null && d.E != null) l.Add(d.E); }
+        if (lvDb != null) foreach (ListenZeile z in lvDb.Zeilen) if (lvDb.Markiert.Contains(z)) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !d.Geraet) l.Add(d.E); }
         return l;
     }
-    DbZeile DbMarkierteZeile() { if (lvDb == null) return null; List<ListenZeile> m = lvDb.Markiert; return m.Count == 1 ? m[0] as DbZeile : null; }
+    internal DbZeile DbMarkierteZeile() { if (lvDb == null) return null; List<ListenZeile> m = lvDb.Markiert; return m.Count == 1 ? m[0] as DbZeile : null; }
+    // genau eine Zeile markiert, und sie gehört zu einem Gerät
+    internal DbZeile DbMarkiertesGeraet() { DbZeile z = DbMarkierteZeile(); return z != null && z.Geraet ? z : null; }
 
     HashSet<string> expandedGroups = new HashSet<string>();
 
@@ -14685,9 +14734,10 @@ public partial class DiagGui
             if (!counts.ContainsKey(k)) counts[k] = 0;
             counts[k]++;
         }
+        // ab v4.17 lässt sich jedes Gerät aufklappen (darunter stehen alle seine Läufe), die Referenzen ab zwei Einträgen
         foreach (KeyValuePair<string, int> kv in counts)
         {
-            if (kv.Value > 1) keys.Add(kv.Key);
+            if (kv.Value > 1 || kv.Key != "REF") keys.Add(kv.Key);
         }
         return keys;
     }
@@ -14809,8 +14859,8 @@ public partial class DiagGui
         else if (CheckedEntries().Count == 1) { target = CheckedEntries()[0]; foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = z as DbZeile; if (d != null && d.E == target) { lvi = d; break; } } }
         if (target == null || target.IsReference) return;
 
-        // Zeile eines Geräts mit mehreren Läufen: Der Name gilt für alle Läufe des Geräts
-        bool isMasterGroup = lvi != null && lvi.Gruppe && lvi.Anzahl > 1;
+        // Zeile eines Geräts: Der Name gilt für alle Läufe des Geräts
+        bool isMasterGroup = lvi != null && lvi.Geraet;
         List<string> pathsToRename = new List<string>();
         string currentName = "";
 
@@ -14856,7 +14906,7 @@ public partial class DiagGui
 
     Control BuildDbPage()
     {
-        dbSeite = new ListenSeite("Datenbank", "Alle gespeicherten Läufe, nach Gerät gebündelt. Zum Vergleichen Läufe anhaken und \"Im Dashboard vergleichen\" wählen. Doppelklick öffnet den Bericht, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
+        dbSeite = new ListenSeite("Datenbank", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Zum Vergleichen Geräte oder Läufe anhaken und \"Im Dashboard vergleichen\" wählen. Doppelklick auf einen Lauf öffnet den Bericht, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
         listenSeiten.Add(dbSeite);
         btnDashboard = dbSeite.BandKnopf;
         btnDashboard.Click += delegate { OpenDashboard(); };
@@ -14890,14 +14940,15 @@ public partial class DiagGui
         lvDb.Spalten.Add(new ListenSpalte("Punkte", UI.S(70), true, 2)); lvDb.Spalten.Add(new ListenSpalte("CPU multi", UI.S(80), true, 6));
         lvDb.Spalten.Add(new ListenSpalte("RAM lesen", UI.S(88), true, 7)); lvDb.Spalten.Add(new ListenSpalte("Grafik", UI.S(82), true, 8));
         lvDb.Spalten.Add(new ListenSpalte("    Befunde", UI.S(86), false, 9));
-        lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise";
+        lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise. In der Zeile eines Geräts die des neuesten Laufs mit Befunden.";
         lvDb.Spalten[5].Hinweis = "Bilder je Sekunde im Rendertest, sonst der Speicherdurchsatz der Grafikeinheit";
         dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
         lvDb.Resize += delegate { OrdneDbSpalten(); };
         lvDb.SpalteGeklickt += OnDbColumnClick;
         lvDb.HakenGeklickt += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E == null || String.IsNullOrEmpty(d.E.Path)) return; if (!dbHaken.Remove(d.E.Path)) dbHaken.Add(d.E.Path); FillDbList(); };
         lvDb.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
-        lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E != null) OpenEntry(d.E); };
+        // Doppelklick: Lauf öffnet seinen Bericht, Gerät klappt auf oder zu (ab v4.17 steht die Gerätezeile für keinen Lauf)
+        lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) OpenEntry(d.E); };
         lvDb.MarkierungGeaendert += delegate { UpdateDbButtons(); };
         lvDb.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
         Tip(lvDb, "Datenbank aller gespeicherten Systeme. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
@@ -14933,7 +14984,7 @@ public partial class DiagGui
             DbEntry selTarget = null;
             if (selN == 1) selTarget = selL[0];
             else if (chkN == 1) selTarget = chkL[0];
-            miRename.Enabled = (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
+            miRename.Enabled = DbMarkiertesGeraet() != null || (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
             miOpen.Enabled = selN == 1; miFolder.Enabled = selN == 1;
             miExport.Enabled = selN == 1 || (selN == 0 && chkN == 1);
             miDelete.Enabled = chkN >= 1 || selN >= 1;
@@ -15040,7 +15091,7 @@ public partial class DiagGui
         if (z.Gruppe)
         {
             int halb = r.Height / 2;
-            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Läufe" : "");
+            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Läufe" : "1 Lauf");
             int ew = ZeilenListe.EtikettBreite(et);
             int nw = Math.Min(ZeilenListe.Breite(z.Name, ZeilenListe.FFett), Math.Max(UI.S(40), grenze - r.X - (ew > 0 ? ew + UI.S(8) : 0)));
             Rectangle oben = new Rectangle(r.X, r.Y + UI.S(4), nw, halb - UI.S(2));
@@ -15050,13 +15101,15 @@ public partial class DiagGui
         }
         else ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FText, new Rectangle(r.X, r.Y, grenze - r.X, r.Height), c, false);
         Color wc = z.Gruppe ? c : UI.Muted;
-        ZeilenListe.Schreibe(g, ShortDate(e.Datum), ZeilenListe.FKlein, lvDb.Zelle(1, voll), wc, false);
+        // Gerät: Datum des letzten Laufs, Messwerte aus dem neuesten Lauf mit Benchmark (E), Befunde aus dem neuesten mit Befunden
+        ZeilenListe.Schreibe(g, ShortDate(z.Geraet && z.Neu != null ? z.Neu.Datum : e.Datum), ZeilenListe.FKlein, lvDb.Zelle(1, voll), wc, false);
         ZeilenListe.Schreibe(g, e.OverallScore > 0 ? Num(e.OverallScore, "N0") : "", z.Gruppe ? ZeilenListe.FFett : ZeilenListe.FText, lvDb.Zelle(2, voll), c, true);
         ZeilenListe.Schreibe(g, Num(e.Get("CPU|MT"), "N0"), ZeilenListe.FKlein, lvDb.Zelle(3, voll), wc, true);
         ZeilenListe.Schreibe(g, Num(e.Get("RAM|Lesen"), "N1") + (e.Get("RAM|Lesen") > 0 ? " GB/s" : ""), ZeilenListe.FKlein, lvDb.Zelle(4, voll), wc, true);
         ZeilenListe.Schreibe(g, DbGrafikWert(e), ZeilenListe.FKlein, lvDb.Zelle(5, voll), wc, true);
         Rectangle cb = lvDb.Zelle(6, voll);
-        ZeichneBefunde(g, e.Befunde, new Rectangle(cb.X + UI.S(14), cb.Y, cb.Width - UI.S(14), cb.Height), z.Blass);
+        DbEntry eb = z.Geraet ? z.Befund : e;
+        if (eb != null) ZeichneBefunde(g, eb.Befunde, new Rectangle(cb.X + UI.S(14), cb.Y, cb.Width - UI.S(14), cb.Height), z.Blass);
     }
 
     // Sichtbarkeit der Aktionen als eigener Zustand: Control.Visible ist falsch, solange die Seite im Hintergrund steht
@@ -15067,6 +15120,36 @@ public partial class DiagGui
     void DbZeige(Control c, bool an) { dbSoll[c] = an; c.Visible = an; }
     internal bool DbSoll(Control c) { bool an; return dbSoll.TryGetValue(c, out an) && an; }
 
+    static bool DbHatBench(DbEntry e) { return e != null && (e.HasBench || e.OverallScore > 0); }
+
+    // Lauf eines Geräts, der die Spalte seiner Zeile füllt (Läufe neueste zuerst): Datum und Name aus dem neuesten Lauf,
+    // Befunde aus dem neuesten mit Befunden, alle Messwerte aus dem neuesten mit Benchmark. Fehlt einer, der neueste Lauf.
+    internal static DbEntry DbGeraetWert(List<DbEntry> laeufe, int spalte)
+    {
+        if (laeufe == null || laeufe.Count == 0) return null;
+        if (spalte == 0 || spalte == 1) return laeufe[0];
+        foreach (DbEntry e in laeufe)
+        {
+            if (spalte == 9 ? (e.Befunde ?? "").Length > 0 : DbHatBench(e)) return e;
+        }
+        return laeufe[0];
+    }
+
+    string DbGeraetHinweis(DbZeile z)
+    {
+        StringBuilder sb = new StringBuilder(z.Name);
+        string hw = DbHardware(z.Hw ?? z.E); if (hw.Length > 0) sb.Append("\r\n").Append(hw);
+        sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Lauf" : z.Anzahl + " Läufe").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
+        sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus dem Lauf vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
+        if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus dem Lauf vom ").Append(FormatRunDate(z.Befund.Datum));
+        sb.Append("\r\nDer Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.");
+        return WrapTip(sb.ToString());
+    }
+
+    // Schlüssel, unter dem eine Markierung den Neuaufbau übersteht: ein Gerät über seinen Schlüssel (sein Lauf mit Benchmark
+    // kann wechseln), sonst Art und Pfad
+    static string DbMarkSchluessel(DbZeile d) { return d.Geraet ? "D|" + d.Key : (d.Gruppe ? "G|" : "L|") + d.E.Path; }
+
     DbZeile NeueDbZeile(DbEntry e, string name, string key, bool gruppe, int anzahl)
     {
         DbZeile z = new DbZeile(); z.E = e; z.Tag = e; z.Name = name; z.Key = key; z.Gruppe = gruppe; z.Anzahl = anzahl; z.Art = gruppe ? "geraet" : "lauf";
@@ -15074,7 +15157,7 @@ public partial class DiagGui
         bool hasBench = e.HasBench || e.OverallScore > 0;
         z.Blass = !hasBench;
         z.Hinweis = WrapTip(e.DisplayName + (e.Disk.Length > 0 ? "\r\n" + e.Disk : "") + (hasBench ? "" : "\r\n(ohne Benchmark-Werte)"));
-        if (gruppe) { z.Hoehe = UI.S(44); z.Aufklappbar = anzahl > 1; z.Offen = expandedGroups.Contains(key); }
+        if (gruppe) { z.Hoehe = UI.S(44); z.Aufklappbar = anzahl > 1 || key != "REF"; z.Offen = z.Aufklappbar && expandedGroups.Contains(key); }
         else { z.Hoehe = UI.S(28); z.Ebene = 1; z.Grund = 2; }
         return z;
     }
@@ -15085,7 +15168,7 @@ public partial class DiagGui
 
         // Markierung über den Neuaufbau halten (Pfad und Art der Zeile)
         List<string> selKeys = new List<string>();
-        foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null) selKeys.Add((d.Gruppe ? "G|" : "L|") + d.E.Path); }
+        foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null) selKeys.Add(DbMarkSchluessel(d)); }
 
         Dictionary<string, List<DbEntry>> grpMap = new Dictionary<string, List<DbEntry>>();
         List<string> orderedKeys = new List<string>();
@@ -15108,9 +15191,12 @@ public partial class DiagGui
             });
         }
 
+        // ab v4.17 sortiert die Liste Geräte nach dem, was ihre Zeile zeigt: Datum des letzten Laufs, Messwerte des neuesten
+        // Laufs mit Benchmark, Befunde des neuesten Laufs mit Befunden
+        int sortSpalte = dbSortCol >= 0 ? dbSortCol : 1;
         orderedKeys.Sort(delegate(string k1, string k2) {
-            DbEntry e1 = grpMap[k1].Count > 0 ? grpMap[k1][0] : null;
-            DbEntry e2 = grpMap[k2].Count > 0 ? grpMap[k2][0] : null;
+            DbEntry e1 = DbGeraetWert(grpMap[k1], sortSpalte);
+            DbEntry e2 = DbGeraetWert(grpMap[k2], sortSpalte);
             if (e1 == null && e2 == null) return 0;
             if (e1 == null) return 1;
             if (e2 == null) return -1;
@@ -15163,11 +15249,14 @@ public partial class DiagGui
                     devName = !String.IsNullOrEmpty(newest.DisplayName) ? newest.DisplayName : (!String.IsNullOrEmpty(newest.Computer) ? newest.Computer : "System");
                 }
 
-                DbZeile kopf = NeueDbZeile(newest, devName, k, true, entries.Count);
+                // ab v4.17 steht die Zeile für das Gerät: Werte aus dem neuesten Lauf mit Benchmark, darunter alle Läufe
+                DbEntry bench = DbGeraetWert(entries, 2), befund = DbGeraetWert(entries, 9);
+                DbZeile kopf = NeueDbZeile(bench, devName, k, true, entries.Count);
+                kopf.Geraet = true; kopf.Neu = newest; kopf.Bench = DbHatBench(bench) ? bench : null; kopf.Befund = befund.Befunde.Length > 0 ? befund : null;
                 foreach (DbEntry e in entries) if (DbHardware(e).Length > 0) { kopf.Hw = e; break; }
+                kopf.Hinweis = DbGeraetHinweis(kopf);
                 lvDb.Zeilen.Add(kopf);
-                // wie bisher steht die Zeile des Geräts für den neuesten Lauf, darunter folgen die älteren
-                if (kopf.Offen) for (int i = 1; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
+                if (kopf.Offen) for (int i = 0; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
             }
         }
 
@@ -15178,7 +15267,7 @@ public partial class DiagGui
         lvDb.SortSpalte = dbSortCol < 0 ? 1 : dbSortCol; lvDb.SortAuf = dbSortCol < 0 ? false : dbSortAsc;
         lvDb.Aktualisiere();
         List<ListenZeile> wieder = new List<ListenZeile>();
-        foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains((d.Gruppe ? "G|" : "L|") + d.E.Path)) wieder.Add(z); }
+        foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains(DbMarkSchluessel(d))) wieder.Add(z); }
         lvDb.MarkiereMehrere(wieder);
 
         int laeufe = 0; foreach (DbEntry e in db) if (!e.IsReference) laeufe++;
@@ -15214,10 +15303,12 @@ public partial class DiagGui
         dbSeite.BandSichtbar = chkN >= 1;
 
         // Aktionen des Detailbereichs: für genau einen markierten Lauf; Entfernen auch für angehakte Läufe
+        // ab v4.17: Ist ein Gerät markiert, gibt es nur Verlauf und Name ändern; alles andere gilt einem Lauf
         DbEntry sel = SelectedDbEntry();
+        bool geraet = DbMarkiertesGeraet() != null;
         foreach (Control c in new Control[] { btnOpenReport, btnDbFolder, lnkDbRef, lnkDbBasis, lnkDbExport }) DbZeige(c, selN == 1);
-        DbZeige(btnVerlauf, selN == 1 && GetSelectedDeviceTarget() != null);
-        DbZeige(lnkDbName, selN == 1 && sel != null && !sel.IsReference);
+        DbZeige(btnVerlauf, (selN == 1 || geraet) && GetSelectedDeviceTarget() != null);
+        DbZeige(lnkDbName, geraet || (selN == 1 && sel != null && !sel.IsReference));
         DbZeige(lnkDbDelete, selN == 1 || chkN > 0);
         SetText(lnkDbDelete, chkN > 1 ? "Angehakte Läufe entfernen (" + chkN + ") …" : chkN == 1 ? "Angehakten Lauf entfernen …" : "Lauf entfernen …");
         OrdneDbDetail();
@@ -15241,27 +15332,32 @@ public partial class DiagGui
     {
         int x = UI.S(16), w = Math.Max(UI.S(120), dbDetail.ClientSize.Width - UI.S(32)), y = oben + UI.S(14);
         List<DbEntry> m = DbMarkierte();
+        // ab v4.17: Ein markiertes Gerät zeigt das Gerät selbst, Messwerte aus seinem neuesten Lauf mit Benchmark
+        DbZeile gz = DbMarkiertesGeraet();
         TextFormatFlags um = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-        if (m.Count != 1)
+        if (gz == null && m.Count != 1)
         {
             string t = m.Count == 0 ? "Einen Lauf markieren, um Einzelheiten und Aktionen zu sehen." : m.Count + " Läufe markiert. Zum Vergleichen anhaken oder das Kontextmenü nutzen.";
             int th = TextRenderer.MeasureText(t, ZeilenListe.FText, new Size(w, int.MaxValue), um).Height;
             if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FText, new Rectangle(x, y, w, th), UI.Muted, um);
             return y + th + UI.S(12);
         }
-        DbEntry e = m[0]; DbZeile z = DbMarkierteZeile();
+        DbZeile z = gz ?? DbMarkierteZeile();
+        DbEntry e = gz != null ? (gz.Bench ?? gz.Neu ?? gz.E) : m[0];
         using (Font fn = new Font("Segoe UI Semibold", 11.5f)) using (Font fp = new Font("Segoe UI", 18f, FontStyle.Bold))
         {
-            string name = z != null && z.Gruppe ? z.Name : e.DisplayName;
+            string name = z != null && (z.Gruppe || z.Geraet) ? z.Name : e.DisplayName;
             int nh = fn.Height + UI.S(2);
             if (g != null) ZeilenListe.Schreibe(g, name, fn, new Rectangle(x - UI.S(2), y, w - (DbSoll(lnkDbName) ? lnkDbName.PreferredSize.Width + UI.S(8) : 0), nh), UI.Text, false);
             y += nh + UI.S(2);
-            string zeile = FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Läufen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
+            string zeile = gz != null
+                ? Mehrzahl(gz.Anzahl, "Lauf", "Läufe") + "  ·  zuletzt " + FormatRunDate((gz.Neu ?? e).Datum) + (gz.Bench != null ? "\r\nMesswerte aus dem Benchmark vom " + FormatRunDate(gz.Bench.Datum) : "")
+                : FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Läufen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
             Size zs = TextRenderer.MeasureText(zeile, ZeilenListe.FKlein, new Size(w, int.MaxValue), um);
             int zh = Math.Min(zs.Height, ZeilenListe.FKlein.Height * 4 + UI.S(2));
             if (g != null) TextRenderer.DrawText(g, zeile, ZeilenListe.FKlein, new Rectangle(x, y, w, zh), UI.Muted, um);
             y += zh + UI.S(10);
-            if (e.OverallScore > 0)
+            if (e.OverallScore > 0 && (gz == null || gz.Bench != null))
             {
                 string p = Num(e.OverallScore, "N0"); int ph = fp.Height;
                 if (g != null)
@@ -15278,7 +15374,7 @@ public partial class DiagGui
                 y += UI.S(24);
             }
             // Vergleich mit der Referenz, wie ihn der Lauf gespeichert hat (ab v4.08)
-            if (e.HatVergleich && e.GruppenPct.Count > 0)
+            if (e.HatVergleich && e.GruppenPct.Count > 0 && (gz == null || gz.Bench != null))
             {
                 if (g != null) ZeilenListe.Schreibe(g, "gegen " + (e.RefName.Length > 0 ? e.RefName : "die Referenz des Laufs"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
                 y += UI.S(20);
@@ -15300,7 +15396,7 @@ public partial class DiagGui
                     y += UI.S(22);
                 }
             }
-            else if (e.OverallScore > 0 && !e.IsReference)
+            else if (e.OverallScore > 0 && !e.IsReference && (gz == null || gz.Bench != null))
             {
                 string t = "Vergleich mit der Referenz: nicht gespeichert (Lauf vor Version 4.08 oder Import). Der Bericht nennt ihn.";
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
@@ -15311,8 +15407,10 @@ public partial class DiagGui
             if (g != null) using (Pen pl = new Pen(UI.Line)) g.DrawLine(pl, x, y, x + w, y);
             y += UI.S(8);
             string[] kn = new string[] { "Prozessor", "Grafik", "Speicher", "Laufwerke", "Befunde" };
-            DbEntry hw = z != null && z.Gruppe && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
-            string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, e.IsReference ? "" : DbBefundText(e) };
+            DbEntry hw = z != null && (z.Gruppe || z.Geraet) && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
+            string befunde = e.IsReference ? "" : DbBefundText(e);
+            if (gz != null) befunde = gz.Befund == null ? "" : DbBefundText(gz.Befund) + (gz.Befund != gz.Bench ? " (Lauf vom " + FormatRunDate(gz.Befund.Datum) + ")" : "");
+            string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, befunde };
             int kl = UI.S(74);
             for (int i = 0; i < kn.Length; i++)
             {
@@ -15325,6 +15423,14 @@ public partial class DiagGui
                     TextRenderer.DrawText(g, kw[i], ZeilenListe.FKlein, new Rectangle(x + kl, y, w - kl, wh), UI.Text, um);
                 }
                 y += wh + UI.S(4);
+            }
+            if (gz != null)
+            {
+                string t = "Aufgeklappt stehen darunter alle Läufe des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.";
+                y += UI.S(6);
+                int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
+                if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
+                y += th + UI.S(2);
             }
         }
         return y + UI.S(8);
@@ -15545,6 +15651,8 @@ public partial class DiagGui
     DbEntry GetSelectedDeviceTarget()
     {
         List<DbEntry> targets = new List<DbEntry>();
+        DbZeile gz = DbMarkiertesGeraet();
+        if (gz != null) return gz.Neu ?? gz.E;
         if (lvDb != null)
         {
             List<DbEntry> quelle = DbMarkierte();
@@ -15623,7 +15731,7 @@ public partial class DiagGui
     // ab v4.14: Tasten der Datenbankliste. F2 benennt um (wie bisher). Entf entfernt die angehakten Läufe, ohne Haken die
     // markierten (immer mit Rückfrage). Leertaste bei mehreren markierten Zeilen: Sind alle angehakt, entfallen die Haken,
     // sonst werden alle gesetzt; bei einer Zeile hakt die Liste selbst die Zeile mit dem Fokus an (Liste.cs). Die Zeile
-    // eines Geräts steht wie beim Klick auf ihr Kästchen für seinen neuesten Lauf.
+    // eines Geräts steht wie beim Klick auf ihr Kästchen für seinen neuesten Lauf mit Benchmark (ab v4.17).
     internal bool DbTaste(Keys k)
     {
         if (lvDb == null) return false;
@@ -15632,7 +15740,7 @@ public partial class DiagGui
         if (k == Keys.Space && lvDb.Markiert.Count > 1)
         {
             List<string> pfade = new List<string>();
-            foreach (DbEntry e in DbMarkierte()) if (!String.IsNullOrEmpty(e.Path) && !pfade.Contains(e.Path)) pfade.Add(e.Path);
+            foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !String.IsNullOrEmpty(d.E.Path) && !pfade.Contains(d.E.Path)) pfade.Add(d.E.Path); }
             if (pfade.Count == 0) return true;
             bool alle = true;
             foreach (string p in pfade) if (!dbHaken.Contains(p)) { alle = false; break; }
@@ -17168,7 +17276,7 @@ public partial class DiagGui
             t = m + 1;
         }
         else if (mod == 3) { for (int i = 0; i < repChk.Length; i++) if (repChk[i].Checked) t += repMinutes[i]; }
-        else if (mod == 4) { int n = 0; foreach (OptItem it in optItems) if (it.Box.Checked && !it.Gesperrt) { n++; t += it.Minuten; } t += 1 + n / 40; }
+        else if (mod == 4) { int n = 0; foreach (OptItem it in optItems) if (it.Box != null && it.Box.Checked && !it.Gesperrt) { n++; t += it.Minuten; } t += 1 + n / 40; }
         return t;
     }
 
@@ -21146,6 +21254,58 @@ public class DarkComboBox : ComboBox
 }
 
 // Moderner Windows 11 Toggle-Switch (Wintoys-Look, ab v3.9 mit UI.S(38) x UI.S(20))
+// ab v4.17: Kontrollkästchen, das sich als kleiner Schalter mit Text zeichnet (Softwarepakete auf der Seite Tools). Es
+// bleibt ein CheckBox: Auswahl, Sperre installierter Pakete (AutoCheck aus, Tag "installiert", grün) und Installation
+// arbeiten unverändert. Vorher standen dort als einzige Stelle neben der Seite Einstellungen native Kästchen.
+public class SchalterKaestchen : CheckBox
+{
+    bool hover;
+    public SchalterKaestchen(string text)
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Text = text; UseMnemonic = false; AutoSize = false; ForeColor = UI.Text; Font = new Font("Segoe UI", 9f); Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.CheckButton;
+    }
+    public bool Gesperrt { get { return !AutoCheck; } }
+    // Fläche der Pille (für Layout und Selbsttest)
+    public Rectangle Pille { get { int h = UI.S(16), w = UI.S(28); return new Rectangle(UI.S(1), (Height - h) / 2, w, h); } }
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnCheckedChanged(EventArgs e) { Invalidate(); base.OnCheckedChanged(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        Color grund = Parent != null ? Parent.BackColor : UI.Panel;
+        if (grund.A < 255) grund = UI.Panel;
+        g.Clear(grund);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Rectangle p = Pille;
+        bool an = Checked;
+        using (GraphicsPath pfad = UI.Round(new RectangleF(p.X, p.Y, p.Width, p.Height), p.Height / 2f))
+        {
+            if (an)
+            {
+                Color fill = Gesperrt ? UI.Ok : hover && Enabled ? UI.AccentHover : UI.Accent;
+                if (!Enabled) fill = UI.Mix(fill, UI.Panel, 0.55);
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, pfad);
+            }
+            else
+            {
+                Color rand = hover ? (UI.IsDark ? Color.FromArgb(140, 140, 140) : Color.FromArgb(118, 118, 118)) : (UI.IsDark ? Color.FromArgb(80, 80, 80) : Color.FromArgb(209, 213, 219));
+                using (SolidBrush b = new SolidBrush(UI.IsDark ? Color.FromArgb(50, 54, 62) : Color.FromArgb(226, 230, 236))) g.FillPath(b, pfad);
+                using (Pen pe = new Pen(rand, UI.SF(1.2f))) g.DrawPath(pe, pfad);
+            }
+        }
+        int kd = p.Height - UI.S(6);
+        RectangleF knopf = new RectangleF(an ? p.Right - kd - UI.S(3) : p.X + UI.S(3), p.Y + (p.Height - kd) / 2f, kd, kd);
+        using (SolidBrush kb = new SolidBrush(an ? Color.White : (UI.IsDark ? Color.FromArgb(215, 220, 226) : Color.White))) g.FillEllipse(kb, knopf);
+        if (!an) using (Pen kp = new Pen(UI.IsDark ? Color.FromArgb(80, 80, 80) : Color.FromArgb(118, 118, 118), 1f)) g.DrawEllipse(kp, knopf);
+        Rectangle tr = new Rectangle(p.Right + UI.S(7), 0, Math.Max(1, Width - p.Right - UI.S(7)), Height);
+        TextRenderer.DrawText(g, Text, Font, tr, Enabled ? ForeColor : UI.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        if (Focused && ShowFocusCues) using (Pen fp = new Pen(UI.Accent, 1f)) g.DrawRectangle(fp, p.X - UI.S(1), p.Y - UI.S(2), p.Width + UI.S(2), p.Height + UI.S(3));
+    }
+}
 // ab v4.09: Das Element ist ringsum um Rand größer als die Pille. Vorher füllte die Pille das Element ganz aus: Die
 // geglättete Kontur lag auf der Kante, der Fokusrahmen außerhalb, beides wurde rechts und unten abgeschnitten.
 public class ToggleSwitch : Control
@@ -24246,6 +24406,13 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.17", "07.12.2026", "Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests",
+            "• Datenbank: Die Zeile eines Geräts zeigt das Gerät, nicht mehr seinen neuesten Lauf. Punkte und Messwerte stammen aus dem neuesten Lauf mit Benchmark (bisher leere Spalten, wenn zuletzt nur ein Lasttest lief), Befunde aus dem neuesten Lauf mit Befunden; der Hinweis nennt, aus welchem Lauf. Aufgeklappt stehen darunter alle Läufe, auch der neueste. Ist das Gerät markiert, zeigt der Detailbereich Hardware, Zahl der Läufe und Messwerte mit Datum; der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.\r\n" +
+            "• Startseite: nutzt die Breite des Fensters (bis 1240 Punkte statt fest 860). Schnell behebbar steht über die ganze Breite und ist ohne Befund eine Zeile hoch, die Werkzeuge stehen nebeneinander.\r\n" +
+            "• Wartung und Optimierung: rechts im Kopf Anzahl und Dauer wie bei Diagnose, Benchmark und Lasttest („2 von 23 Aufgaben“, „ca. 32 Min. · Neustart möglich“; Optimierung über alle Kategorien). „Alle an · Alle aus“ ohne Unterstreichung, der Wiederherstellungspunkt als Schalter; die Softwarepakete auf der Seite Tools ebenfalls als Schalter.\r\n" +
+            "• Abgeschnittene Beschreibungen gekürzt (Windows-Schnellstarter, Sensorwerkzeuge); der volle Text steht im Hinweis.\r\n" +
+            "• Klarere Begriffe: Der Zustand oben rechts heißt „Sensoren eingeschränkt“ (bisher nur „Eingeschränkt“), die Startseite nennt „215 rücknehmbar“ statt „215 offen“.\r\n" +
+            "• Tests: Die Gesamtläufe laufen zu sechst gleichzeitig und teilen sich ein einmal erzeugtes Testskript (121 s statt 371 s auf dem Entwicklungs-PC); Bauen.cmd wird damit rund vier Minuten schneller."),
         new Eintrag("4.16", "07.12.2026", "Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs",
             "• Neu, Sensoren live während des Laufs (Deck-Karte 243): Die Seitenleiste führt während Diagnose, Benchmark und Lasttest zur Seite Sensoren live. Sie zeigt alle Werte, die der Lauf ohnehin liest, mit Kennzahlen, Kurven über den ganzen Lauf und Abbruchschwelle; ein zweiter Sensorprozess entsteht nicht. Der Reiter Sensoren der Laufansicht entfällt.\r\n" +
             "• Schnellerer Start: Die übersetzte Oberfläche im Cache gilt jetzt auf jedem PC. Der Schlüssel hing bisher an der Schreibweise des Windows-Ordners (C:\\Windows oder C:\\WINDOWS), ein Stick zwischen zwei PCs übersetzte die Oberfläche deshalb jedes Mal neu (3 bis 11 s).\r\n" +

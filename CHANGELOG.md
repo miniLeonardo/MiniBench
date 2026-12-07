@@ -2,6 +2,17 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.17 (07.12.2026)
+
+Rückmeldungen zur Durchsicht aller Seiten nach 4.16 und zur Dauer von Bauen.cmd.
+
+### Verbessert
+* **Datenbank:** Die Zeile eines Geräts zeigt das Gerät mit den Messwerten seines neuesten Laufs mit Benchmark und den Befunden seines neuesten Laufs mit Befunden; aufgeklappt stehen alle Läufe darunter. Der Detailbereich zeigt für ein markiertes Gerät Hardware, Läufe und Messwerte mit Datum.
+* **Startseite:** nutzt die Fensterbreite; Schnell behebbar ist ohne Befund eine Zeile hoch, die Werkzeuge stehen nebeneinander.
+* **Wartung und Optimierung:** Anzahl und Dauer rechts im Kopf, Verweise ohne Unterstreichung, Wiederherstellungspunkt als Schalter. Softwarepakete auf der Seite Tools als Schalter.
+* **Texte:** gekürzte Beschreibungen der Windows-Schnellstarter und Sensorwerkzeuge; „Sensoren eingeschränkt“ und „rücknehmbar“ statt „Eingeschränkt“ und „offen“.
+* **Tests:** Gesamtläufe gleichzeitig und mit einmal erzeugtem Testskript (121 s statt 371 s).
+
 ## v4.16 (07.12.2026)
 
 Rückmeldungen aus Läufen auf dem PC mit Core i5-6600K (langer Start, lange Initialisierung von Benchmark und Lasttest) und Deck-Karte 243.

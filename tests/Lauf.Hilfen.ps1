@@ -1,4 +1,4 @@
-# Gesamtlauf des Arbeitsprozesses unter PowerShell 7 (auch Linux) mit Attrappen für Windows-Befehle.
+﻿# Gesamtlauf des Arbeitsprozesses unter PowerShell 7 (auch Linux) mit Attrappen für Windows-Befehle.
 #
 # Das Skript wird wie von Bauen.cmd zusammengebaut. Drei Teile werden für den Test ersetzt:
 #   Kern\Adminrechte.ps1   immer Administrator
@@ -141,13 +141,36 @@ public static class DiagRam {
     [IO.File]::WriteAllText($Ziel, ($out -join "`r`n"), (New-Object Text.UTF8Encoding($true)))
 }
 
+# Skript der Gesamtläufe einmal je Testprozess erzeugen (ab v4.17). Bis v4.16 entstand es für jeden der 20 Läufe neu
+# (rund 40 000 Zeilen mit Ersetzungen je Zeile); alle Läufe bekommen dieselbe Fassung als Kopie.
+function Get-MinibenchLaufVorlage {
+    if (-not $global:MinibenchLaufVorlage -or -not (Test-Path -LiteralPath $global:MinibenchLaufVorlage)) {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ('MinibenchLaufVorlage_' + $PID + '_' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        $global:MinibenchLaufVorlage = Join-Path $dir 'LeosMinibench.ps1'
+        New-MinibenchLaufSkript $global:MinibenchLaufVorlage
+    }
+    return $global:MinibenchLaufVorlage
+}
+
+function Remove-MinibenchLaufVorlage {
+    if ($global:MinibenchLaufVorlage) { Remove-Item -LiteralPath (Split-Path -Parent $global:MinibenchLaufVorlage) -Recurse -Force -ErrorAction SilentlyContinue; $global:MinibenchLaufVorlage = $null }
+}
+
 # Startet einen Lauf und liefert Ereignisse, Rückgabecode und Bericht
 function Invoke-MinibenchLauf {
+    param([string[]]$Argumente, [string]$Name = 'Lauf', [int]$TimeoutSec = 300, [hashtable]$Umgebung = @{})
+    return Complete-MinibenchLauf (Start-MinibenchLauf -Argumente $Argumente -Name $Name -TimeoutSec $TimeoutSec -Umgebung $Umgebung)
+}
+
+# ab v4.17 getrennt: Start-MinibenchLauf startet den Prozess und kehrt sofort zurück, Complete-MinibenchLauf wartet und
+# liest das Ergebnis. So laufen mehrere Gesamtläufe gleichzeitig (Lauf.Tests.ps1), jeder in seinem eigenen Ordner.
+function Start-MinibenchLauf {
     param([string[]]$Argumente, [string]$Name = 'Lauf', [int]$TimeoutSec = 300, [hashtable]$Umgebung = @{})
     $root = Join-Path ([IO.Path]::GetTempPath()) ('MinibenchLauf_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Path $root -Force | Out-Null
     $skript = Join-Path $root 'LeosMinibench.ps1'
-    New-MinibenchLaufSkript $skript
+    Copy-Item -LiteralPath (Get-MinibenchLaufVorlage) -Destination $skript -Force
     $daten = Join-Path $root 'Minibench-Daten'
     New-Item -ItemType Directory -Path $daten -Force | Out-Null
     $envSet = @{ COMPUTERNAME = 'TESTPC'; windir = (Join-Path $root 'Windows'); SystemDrive = $root; ProgramFiles = (Join-Path $root 'Programme'); ProgramData = (Join-Path $root 'ProgramData'); PUBLIC = (Join-Path $root 'Public'); TEMP = (Join-Path $root 'Temp'); USERNAME = 'tester' }
@@ -161,9 +184,17 @@ function Invoke-MinibenchLauf {
     # Testdateien (z. B. des Datenträgertests) landen im Testordner, nicht im Arbeitsordner von Pester
     $psi.WorkingDirectory = $root
     $p = [Diagnostics.Process]::Start($psi)
-    $errTask = $p.StandardError.ReadToEndAsync()
-    $outTask = $p.StandardOutput.ReadToEndAsync()
-    if (-not $p.WaitForExit($TimeoutSec * 1000)) { try { $p.Kill($true) } catch { }; throw ('Lauf {0} hat nach {1} s nicht geendet.' -f $Name, $TimeoutSec) }
+    [pscustomobject]@{
+        Name = $Name; Prozess = $p; Fehler = $p.StandardError.ReadToEndAsync(); Aus = $p.StandardOutput.ReadToEndAsync()
+        Uhr = [Diagnostics.Stopwatch]::StartNew(); TimeoutSec = $TimeoutSec; Wurzel = $root; Daten = $daten
+    }
+}
+
+function Complete-MinibenchLauf($Lauf) {
+    $p = $Lauf.Prozess; $Name = $Lauf.Name; $root = $Lauf.Wurzel; $daten = $Lauf.Daten; $errTask = $Lauf.Fehler; $outTask = $Lauf.Aus
+    $rest = [Math]::Max(1000, [int]($Lauf.TimeoutSec * 1000 - $Lauf.Uhr.ElapsedMilliseconds))
+    if (-not $p.WaitForExit($rest)) { try { $p.Kill() } catch { }; throw ('Lauf {0} hat nach {1} s nicht geendet.' -f $Name, $Lauf.TimeoutSec) }
+    $p.WaitForExit()
     $out = $outTask.Result -split "`r?`n"
     $events = @($out | Where-Object { $_ -like '@@*' })
     $done = @($events | Where-Object { $_ -like '@@DONE|*' }) | Select-Object -First 1

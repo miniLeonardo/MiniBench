@@ -1,0 +1,118 @@
+﻿LEOS MINIBENCH 4.17: ÄNDERUNGEN
+===============================
+
+Auftrag vom 07.12.2026 nach der Durchsicht aller Seiten mit 4.16 (Bilder bei 1440 x 920 Punkten): Punkte 3 bis 8 der
+Vorschläge umsetzen. Zu Punkt 3: "Die Gerätezeile in der Datenbank soll nur das Gerät an sich mit den Daten zeigen und
+nicht einen eigenen Lauf darstellen." Entscheidung zum Haken der Gerätezeile: Er vergleicht das Gerät (mit den Werten,
+die seine Zeile zeigt). Dazu die Frage, warum Bauen.cmd inzwischen 20 bis 30 Minuten braucht. Ereignisarten,
+Datenbankformat, Änderungsprotokoll, Vorlagen und Messverfahren sind unverändert; Benchmark- und Lasttestwerte bleiben
+vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. DATENBANK: DIE ZEILE EINES GERÄTS ZEIGT DAS GERÄT
+  Bisher                      Die Kopfzeile eines Geräts war sein neuester Lauf: Datum, Punkte und Messwerte kamen aus
+                              ihm, aufgeklappt standen nur die älteren Läufe darunter. War der neueste Lauf ein Lasttest
+                              ohne Benchmark, blieben Punkte, CPU multi, RAM und Grafik leer (auf den Bildern 6666K).
+  Neu                         Die Zeile steht für das Gerät. Datum ist der letzte Lauf ("Zuletzt"), Punkte und Messwerte
+                              stammen aus dem neuesten Lauf mit Benchmark, Befunde aus dem neuesten Lauf mit Befunden
+                              (DbGeraetWert). Der Hinweis beim Überfahren nennt Hardware, Zahl der Läufe und aus welchem
+                              Lauf die Werte stammen. Jedes Gerät lässt sich aufklappen, auch mit nur einem Lauf; darunter
+                              stehen alle Läufe einschließlich des neuesten. Sortiert wird nach dem, was die Zeile zeigt.
+  Detailbereich               Ein markiertes Gerät zeigt Name, Zahl der Läufe, letzten Lauf, Punkte und den Vergleich mit
+                              der Referenz aus dem Benchmark mit Datum, Hardware und Befunde (mit Datum, wenn sie aus einem
+                              anderen Lauf stammen). Aktionen: Verlauf und Name ändern. Bericht, Ordner, Export, Referenz
+                              und Entfernen gelten nur einem Lauf; Entf und "Aus Datenbank entfernen" nehmen ein markiertes
+                              Gerät nicht mit, nur angehakte oder markierte Läufe.
+  Haken                       Der Haken am Gerät nimmt dessen Lauf mit den gezeigten Messwerten ins Dashboard (wie bisher
+                              über den Pfad dieses Laufs; aufgeklappt ist derselbe Lauf mit angehakt).
+
+2. STARTSEITE
+  Breite                      Die Startseite wächst mit dem Fenster bis 1240 Punkte (bisher fest 860; bei 1440 Punkten
+                              Fensterbreite blieb rechts ein Drittel leer). Hardwarezeile, Raster und Fuß folgen der
+                              Breite (OrdneStartseite, StartBreite).
+  Schnell behebbar            steht über die ganze Breite und ist so hoch wie ihr Inhalt: ohne Befund eine Textzeile
+                              ("Keine Auffälligkeiten erkannt."), sonst bis zu zwei Befunde (StartSchnellHoehe). Bisher
+                              eine feste Kachel von 217 Punkten neben den Werkzeugen. Der Verweis eines Befunds steht ohne
+                              weißes Feld auf der Befundfarbe.
+  Werkzeuge                   Sensoren live, Datenbank und Änderungen stehen nebeneinander in einer Zeile, die Angabe
+                              ("49 Systeme", "215 rücknehmbar") unter dem Namen.
+
+3. EINHEITLICHE BEDIENELEMENTE
+  Verweise                    "Alle an · Alle aus" auf Wartung und Optimierung (Detailkarte und Kategorieblock) ohne
+                              Unterstreichung wie auf den übrigen Seiten (KartenVerweis), ebenso "Auswahl leeren" bei den
+                              Softwarepaketen.
+  Wiederherstellungspunkt     auf Wartung und Optimierung als Schalterzeile mit Symbol statt Kontrollkästchen
+                              (SchalterZeile; das Kästchen bleibt der Wert für Vorlagen und Start).
+  Softwarepakete              als Schalter (SchalterKaestchen: ein CheckBox, der sich als kleiner Schalter zeichnet;
+                              Sperre installierter Pakete in Grün, Auswahl und Installation unverändert).
+
+4. WARTUNG UND OPTIMIERUNG: ANZAHL UND DAUER IM KOPF
+  Neu                         Rechts im Kopf wie bei Diagnose, Benchmark und Lasttest: Wartung "2 von 23 Aufgaben" und
+                              "ca. 32 Min. · Neustart möglich" (nötig, wenn eine gewählte Aufgabe immer einen Neustart
+                              braucht); Optimierung "5 von 153 Einstellungen" über alle Kategorien und "ca. 1 Min."
+                              mit "n bereits aktiv". Die Einleitung bricht links davon um (KopfZusammenfassung).
+
+5. ABGESCHNITTENE BESCHREIBUNGEN
+  Tools                       Windows-Schnellstarter: "Neustart direkt ins UEFI-Setup, nach Rückfrage.", "Partitionen und
+                              Laufwerksbuchstaben.", "Hardware, Treiber und Ressourcen.", "Abstürze und Fehler im
+                              Zeitverlauf." Den Befehl nennt weiter der Hinweis des Knopfs.
+  Sensoren live               Sensorwerkzeuge: "fehlt; nur Ersatzwerte aus Windows", "Version … installiert, bleibt
+                              unverändert". Der volle Text steht im Hinweis der Zeile.
+
+6. BEGRIFFE
+  Kopf                        Der Zustand oben rechts heißt "Sensoren vollständig", "Sensoren eingeschränkt", "Sensoren
+                              aus" oder "Sensorfehler" (bisher nur "Eingeschränkt"). Er beschreibt den Zugriff auf die
+                              Sensoren (LibreHardwareMonitor und PawnIO vorhanden oder nicht), nicht die Rechte des
+                              Programms; vorgeschlagen war "Ohne Adminrechte", das hätte nicht gestimmt. Der Hinweis nennt
+                              die Abhilfe (Sensorwerkzeuge holen). Auf der Seite Sensoren live bleibt das kurze Etikett.
+  Startseite                  Änderungen: "215 rücknehmbar" statt "215 offen", ohne Einträge "keine rücknehmbaren".
+
+7. BAUEN: WARUM ES SO LANGE DAUERT, WAS SCHNELLER WIRD
+  Messung                     Ganzer Testlauf wie in Bauen.cmd (mit -Gesamtlauf) auf ULB-PC10039: 708 s, davon 371 s die
+                              Gesamtläufe (Lauf.Tests.ps1), dann Sensoren 54 s, Bericht 37 s, Oberfläche 36 s, Ablage 32 s,
+                              alle übrigen Dateien unter 25 s. Bauen.cmd selbst zeigte zuletzt 13:43 für die Tests; dazu
+                              kommen Zusammenbau, csc, Datenpflege und Commit (zusammen unter einer Minute).
+  Ursache                     Die 20 Gesamtläufe liefen nacheinander, und jeder erzeugte das Testskript (rund 40 000 Zeilen
+                              mit Ersetzungen je Zeile) neu.
+  Neu                         Das Testskript entsteht einmal je Testlauf (Get-MinibenchLaufVorlage), jeder Lauf bekommt
+                              eine Kopie. Bis zu sechs Läufe laufen gleichzeitig, jeder in seinem eigenen Ordner mit
+                              eigenem TEMP und Datenordner (Start-MinibenchLauf, Complete-MinibenchLauf, Warteschlange in
+                              Lauf.Tests.ps1). Gemessen: 121 s statt 371 s für Lauf.Tests.ps1, alle 112 Tests bestanden.
+  Bewusst nicht               Die übrigen Testdateien laufen weiter nacheinander und nicht neben den Gesamtläufen: Einige
+                              prüfen Zeitgrenzen (Öffnen der Sensoren unter 2,5 s, Zeitlimit der Speicherabfragen) und
+                              würden unter Fremdlast unzuverlässig.
+
+
+GEFUNDEN UND BEHOBEN
+  Die Optimierung zeigte nach dem Aufbau ihren Kopf erst nach der ersten Änderung: UpdateOptCounts lief beim Aufbau nicht.
+  Jetzt am Ende von BuildOptPage.
+  Ein Fehlschlag in einem Gesamtlauf hätte die Warteschlange angehalten; Get-Lauf füllt sie jetzt auch nach einer
+  Ausnahme wieder auf (finally), und AfterAll beendet gestartete, nicht abgeholte Läufe.
+  Der erste Entwurf der Startseite schnitt den Befund in Schnell behebbar unten ab (Zeilenhöhe zu knapp gerechnet);
+  aufgefallen auf den Bildern, behoben vor der Übergabe.
+  Beim Eintragen von 4.17 in Versionshistorie und CHANGELOG ging jeweils die Kopfzeile von 4.16 verloren
+  (Release.Tests.ps1 schlug an); wiederhergestellt.
+  Das Fotoprogramm für die Bilder nahm den Bildschirm auf und erfasste dabei ein darüberliegendes Fenster eines anderen
+  Programms; es nimmt jetzt nur das Programmfenster auf (DrawToBitmap). Betrifft nur die Prüfung, nicht das Programm.
+
+
+GRENZEN
+  Die Bilder entstanden mit den Daten des Sticks bei 1440 x 920 Punkten und 100 % Skalierung. Startseite, Kopf von Wartung
+  und Optimierung und die Schalter der Softwarepakete sind bei 125 und 150 % und im dunklen Schema noch nicht angesehen.
+  In Wartung und Optimierung stehen Anzahl und Dauer rechts nicht ganz bündig (einige Punkte Versatz zwischen fetter und
+  normaler Schrift).
+  Der Detailbereich der Datenbank kürzt lange Laufwerkslisten nach drei Zeilen; bei drei Laufwerken ist die dritte Zeile
+  angeschnitten (wie vor 4.17).
+  Bauen.cmd brauchte mit 4.17 für alle Tests 424 s statt 708 s (gesamt 7:16 bis zum Testende). Die 20 bis
+  30 Minuten, die Leonardo nennt, liegen über den hier gemessenen 14 Minuten vor 4.17; vermutlich lief der Testlauf auch nach
+  einem eigenen Testen.cmd, oder der PC war anderweitig belastet. Nicht belegt.
+
+
+UMSTIEG
+  Nichts zu tun. Datenbank, Einstellungen und Vorlagen sind unverändert. Wer gewohnt ist, dass die Gerätezeile der
+  neueste Lauf ist: Bericht, Ordner und Entfernen gibt es jetzt an den Läufen unter dem aufgeklappten Gerät.
+
+
+QUELLEN
+  Bilder aller Seiten mit 4.16 und 4.17 (Scratchpad, Daten des Sticks), Profil des Testlaufs (Pester PassThru je Datei
+  und je Test), Lauf.Tests.ps1 und Lauf.Hilfen.ps1.

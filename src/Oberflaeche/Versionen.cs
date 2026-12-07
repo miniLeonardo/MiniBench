@@ -11,6 +11,13 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.17", "07.12.2026", "Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests",
+            "• Datenbank: Die Zeile eines Geräts zeigt das Gerät, nicht mehr seinen neuesten Lauf. Punkte und Messwerte stammen aus dem neuesten Lauf mit Benchmark (bisher leere Spalten, wenn zuletzt nur ein Lasttest lief), Befunde aus dem neuesten Lauf mit Befunden; der Hinweis nennt, aus welchem Lauf. Aufgeklappt stehen darunter alle Läufe, auch der neueste. Ist das Gerät markiert, zeigt der Detailbereich Hardware, Zahl der Läufe und Messwerte mit Datum; der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.\r\n" +
+            "• Startseite: nutzt die Breite des Fensters (bis 1240 Punkte statt fest 860). Schnell behebbar steht über die ganze Breite und ist ohne Befund eine Zeile hoch, die Werkzeuge stehen nebeneinander.\r\n" +
+            "• Wartung und Optimierung: rechts im Kopf Anzahl und Dauer wie bei Diagnose, Benchmark und Lasttest („2 von 23 Aufgaben“, „ca. 32 Min. · Neustart möglich“; Optimierung über alle Kategorien). „Alle an · Alle aus“ ohne Unterstreichung, der Wiederherstellungspunkt als Schalter; die Softwarepakete auf der Seite Tools ebenfalls als Schalter.\r\n" +
+            "• Abgeschnittene Beschreibungen gekürzt (Windows-Schnellstarter, Sensorwerkzeuge); der volle Text steht im Hinweis.\r\n" +
+            "• Klarere Begriffe: Der Zustand oben rechts heißt „Sensoren eingeschränkt“ (bisher nur „Eingeschränkt“), die Startseite nennt „215 rücknehmbar“ statt „215 offen“.\r\n" +
+            "• Tests: Die Gesamtläufe laufen zu sechst gleichzeitig und teilen sich ein einmal erzeugtes Testskript (121 s statt 371 s auf dem Entwicklungs-PC); Bauen.cmd wird damit rund vier Minuten schneller."),
         new Eintrag("4.16", "07.12.2026", "Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs",
             "• Neu, Sensoren live während des Laufs (Deck-Karte 243): Die Seitenleiste führt während Diagnose, Benchmark und Lasttest zur Seite Sensoren live. Sie zeigt alle Werte, die der Lauf ohnehin liest, mit Kennzahlen, Kurven über den ganzen Lauf und Abbruchschwelle; ein zweiter Sensorprozess entsteht nicht. Der Reiter Sensoren der Laufansicht entfällt.\r\n" +
             "• Schnellerer Start: Die übersetzte Oberfläche im Cache gilt jetzt auf jedem PC. Der Schlüssel hing bisher an der Schreibweise des Windows-Ordners (C:\\Windows oder C:\\WINDOWS), ein Stick zwischen zwei PCs übersetzte die Oberfläche deshalb jedes Mal neu (3 bis 11 s).\r\n" +

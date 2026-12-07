@@ -1,14 +1,20 @@
 ﻿// Vergleichsdatenbank und Systemvergleich (Teilklasse DiagGui)
 public partial class DiagGui
 {
-    // ab v4.10: Zeile der Datenbankliste. Gruppe = Zeile eines Geräts (steht für dessen neuesten Lauf), sonst ein
-    // älterer Lauf darunter. Bis v4.09 ein natives Listenfeld mit eigenen Gruppenköpfen (DbListView).
+    // ab v4.10: Zeile der Datenbankliste. Gruppe = Kopfzeile (Gerät oder Referenzen), sonst ein Lauf darunter. Bis v4.09
+    // ein natives Listenfeld mit eigenen Gruppenköpfen (DbListView).
+    // ab v4.17 (Wunsch Leonardo vom 07.12.2026): Die Zeile eines Geräts (Geraet) zeigt das Gerät, nicht mehr seinen
+    // neuesten Lauf: Datum des letzten Laufs (Neu), die neuesten gemessenen Benchmarkwerte (E, Bench) und die Befunde des
+    // neuesten Laufs mit Befunden (Befund). Aufgeklappt stehen darunter alle Läufe, auch der neueste. Der Haken der Zeile
+    // nimmt das Gerät mit seinem neuesten Benchmark ins Dashboard (E). Bis v4.16 stand die Zeile für den neuesten Lauf,
+    // und beim 6600K blieben Punkte und Messwerte leer, weil sein neuester Lauf nur ein Lasttest war.
     public class DbZeile : ListenZeile
     {
         public DbEntry E; public string Key = "", Name = ""; public bool Gruppe; public int Anzahl = 1;
         // Lauf, aus dem die Hardware der Gerätezeile stammt: der neueste mit Hardwareangaben (ab v4.15, Deck-Karte 239).
         // Der neueste Lauf selbst kann ohne sie sein (nur Optimierung oder Wartung).
         public DbEntry Hw;
+        public bool Geraet; public DbEntry Neu, Bench, Befund;
     }
 
     internal ListenSeite dbSeite;
@@ -21,14 +27,17 @@ public partial class DiagGui
 
     static string DbKey(DbEntry e) { return e.IsReference ? "REF" : (String.IsNullOrEmpty(e.GeraetKey) ? "PC:" + (e.Computer ?? "").ToUpperInvariant() : e.GeraetKey); }
 
-    // markierte Läufe (Zeilen der Liste), in der Reihenfolge der Liste
+    // markierte Läufe (Zeilen der Liste), in der Reihenfolge der Liste. Ab v4.17 ohne Zeilen von Geräten: Bericht, Ordner,
+    // Export, Referenz und Entfernen gelten nur für Läufe.
     internal List<DbEntry> DbMarkierte()
     {
         List<DbEntry> l = new List<DbEntry>();
-        if (lvDb != null) foreach (ListenZeile z in lvDb.Zeilen) if (lvDb.Markiert.Contains(z)) { DbZeile d = z as DbZeile; if (d != null && d.E != null) l.Add(d.E); }
+        if (lvDb != null) foreach (ListenZeile z in lvDb.Zeilen) if (lvDb.Markiert.Contains(z)) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !d.Geraet) l.Add(d.E); }
         return l;
     }
-    DbZeile DbMarkierteZeile() { if (lvDb == null) return null; List<ListenZeile> m = lvDb.Markiert; return m.Count == 1 ? m[0] as DbZeile : null; }
+    internal DbZeile DbMarkierteZeile() { if (lvDb == null) return null; List<ListenZeile> m = lvDb.Markiert; return m.Count == 1 ? m[0] as DbZeile : null; }
+    // genau eine Zeile markiert, und sie gehört zu einem Gerät
+    internal DbZeile DbMarkiertesGeraet() { DbZeile z = DbMarkierteZeile(); return z != null && z.Geraet ? z : null; }
 
     HashSet<string> expandedGroups = new HashSet<string>();
 
@@ -42,9 +51,10 @@ public partial class DiagGui
             if (!counts.ContainsKey(k)) counts[k] = 0;
             counts[k]++;
         }
+        // ab v4.17 lässt sich jedes Gerät aufklappen (darunter stehen alle seine Läufe), die Referenzen ab zwei Einträgen
         foreach (KeyValuePair<string, int> kv in counts)
         {
-            if (kv.Value > 1) keys.Add(kv.Key);
+            if (kv.Value > 1 || kv.Key != "REF") keys.Add(kv.Key);
         }
         return keys;
     }
@@ -166,8 +176,8 @@ public partial class DiagGui
         else if (CheckedEntries().Count == 1) { target = CheckedEntries()[0]; foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = z as DbZeile; if (d != null && d.E == target) { lvi = d; break; } } }
         if (target == null || target.IsReference) return;
 
-        // Zeile eines Geräts mit mehreren Läufen: Der Name gilt für alle Läufe des Geräts
-        bool isMasterGroup = lvi != null && lvi.Gruppe && lvi.Anzahl > 1;
+        // Zeile eines Geräts: Der Name gilt für alle Läufe des Geräts
+        bool isMasterGroup = lvi != null && lvi.Geraet;
         List<string> pathsToRename = new List<string>();
         string currentName = "";
 
@@ -213,7 +223,7 @@ public partial class DiagGui
 
     Control BuildDbPage()
     {
-        dbSeite = new ListenSeite("Datenbank", "Alle gespeicherten Läufe, nach Gerät gebündelt. Zum Vergleichen Läufe anhaken und \"Im Dashboard vergleichen\" wählen. Doppelklick öffnet den Bericht, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
+        dbSeite = new ListenSeite("Datenbank", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Zum Vergleichen Geräte oder Läufe anhaken und \"Im Dashboard vergleichen\" wählen. Doppelklick auf einen Lauf öffnet den Bericht, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
         listenSeiten.Add(dbSeite);
         btnDashboard = dbSeite.BandKnopf;
         btnDashboard.Click += delegate { OpenDashboard(); };
@@ -247,14 +257,15 @@ public partial class DiagGui
         lvDb.Spalten.Add(new ListenSpalte("Punkte", UI.S(70), true, 2)); lvDb.Spalten.Add(new ListenSpalte("CPU multi", UI.S(80), true, 6));
         lvDb.Spalten.Add(new ListenSpalte("RAM lesen", UI.S(88), true, 7)); lvDb.Spalten.Add(new ListenSpalte("Grafik", UI.S(82), true, 8));
         lvDb.Spalten.Add(new ListenSpalte("    Befunde", UI.S(86), false, 9));
-        lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise";
+        lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise. In der Zeile eines Geräts die des neuesten Laufs mit Befunden.";
         lvDb.Spalten[5].Hinweis = "Bilder je Sekunde im Rendertest, sonst der Speicherdurchsatz der Grafikeinheit";
         dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
         lvDb.Resize += delegate { OrdneDbSpalten(); };
         lvDb.SpalteGeklickt += OnDbColumnClick;
         lvDb.HakenGeklickt += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E == null || String.IsNullOrEmpty(d.E.Path)) return; if (!dbHaken.Remove(d.E.Path)) dbHaken.Add(d.E.Path); FillDbList(); };
         lvDb.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
-        lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E != null) OpenEntry(d.E); };
+        // Doppelklick: Lauf öffnet seinen Bericht, Gerät klappt auf oder zu (ab v4.17 steht die Gerätezeile für keinen Lauf)
+        lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) OpenEntry(d.E); };
         lvDb.MarkierungGeaendert += delegate { UpdateDbButtons(); };
         lvDb.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
         Tip(lvDb, "Datenbank aller gespeicherten Systeme. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
@@ -290,7 +301,7 @@ public partial class DiagGui
             DbEntry selTarget = null;
             if (selN == 1) selTarget = selL[0];
             else if (chkN == 1) selTarget = chkL[0];
-            miRename.Enabled = (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
+            miRename.Enabled = DbMarkiertesGeraet() != null || (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
             miOpen.Enabled = selN == 1; miFolder.Enabled = selN == 1;
             miExport.Enabled = selN == 1 || (selN == 0 && chkN == 1);
             miDelete.Enabled = chkN >= 1 || selN >= 1;
@@ -397,7 +408,7 @@ public partial class DiagGui
         if (z.Gruppe)
         {
             int halb = r.Height / 2;
-            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Läufe" : "");
+            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Läufe" : "1 Lauf");
             int ew = ZeilenListe.EtikettBreite(et);
             int nw = Math.Min(ZeilenListe.Breite(z.Name, ZeilenListe.FFett), Math.Max(UI.S(40), grenze - r.X - (ew > 0 ? ew + UI.S(8) : 0)));
             Rectangle oben = new Rectangle(r.X, r.Y + UI.S(4), nw, halb - UI.S(2));
@@ -407,13 +418,15 @@ public partial class DiagGui
         }
         else ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FText, new Rectangle(r.X, r.Y, grenze - r.X, r.Height), c, false);
         Color wc = z.Gruppe ? c : UI.Muted;
-        ZeilenListe.Schreibe(g, ShortDate(e.Datum), ZeilenListe.FKlein, lvDb.Zelle(1, voll), wc, false);
+        // Gerät: Datum des letzten Laufs, Messwerte aus dem neuesten Lauf mit Benchmark (E), Befunde aus dem neuesten mit Befunden
+        ZeilenListe.Schreibe(g, ShortDate(z.Geraet && z.Neu != null ? z.Neu.Datum : e.Datum), ZeilenListe.FKlein, lvDb.Zelle(1, voll), wc, false);
         ZeilenListe.Schreibe(g, e.OverallScore > 0 ? Num(e.OverallScore, "N0") : "", z.Gruppe ? ZeilenListe.FFett : ZeilenListe.FText, lvDb.Zelle(2, voll), c, true);
         ZeilenListe.Schreibe(g, Num(e.Get("CPU|MT"), "N0"), ZeilenListe.FKlein, lvDb.Zelle(3, voll), wc, true);
         ZeilenListe.Schreibe(g, Num(e.Get("RAM|Lesen"), "N1") + (e.Get("RAM|Lesen") > 0 ? " GB/s" : ""), ZeilenListe.FKlein, lvDb.Zelle(4, voll), wc, true);
         ZeilenListe.Schreibe(g, DbGrafikWert(e), ZeilenListe.FKlein, lvDb.Zelle(5, voll), wc, true);
         Rectangle cb = lvDb.Zelle(6, voll);
-        ZeichneBefunde(g, e.Befunde, new Rectangle(cb.X + UI.S(14), cb.Y, cb.Width - UI.S(14), cb.Height), z.Blass);
+        DbEntry eb = z.Geraet ? z.Befund : e;
+        if (eb != null) ZeichneBefunde(g, eb.Befunde, new Rectangle(cb.X + UI.S(14), cb.Y, cb.Width - UI.S(14), cb.Height), z.Blass);
     }
 
     // Sichtbarkeit der Aktionen als eigener Zustand: Control.Visible ist falsch, solange die Seite im Hintergrund steht
@@ -424,6 +437,36 @@ public partial class DiagGui
     void DbZeige(Control c, bool an) { dbSoll[c] = an; c.Visible = an; }
     internal bool DbSoll(Control c) { bool an; return dbSoll.TryGetValue(c, out an) && an; }
 
+    static bool DbHatBench(DbEntry e) { return e != null && (e.HasBench || e.OverallScore > 0); }
+
+    // Lauf eines Geräts, der die Spalte seiner Zeile füllt (Läufe neueste zuerst): Datum und Name aus dem neuesten Lauf,
+    // Befunde aus dem neuesten mit Befunden, alle Messwerte aus dem neuesten mit Benchmark. Fehlt einer, der neueste Lauf.
+    internal static DbEntry DbGeraetWert(List<DbEntry> laeufe, int spalte)
+    {
+        if (laeufe == null || laeufe.Count == 0) return null;
+        if (spalte == 0 || spalte == 1) return laeufe[0];
+        foreach (DbEntry e in laeufe)
+        {
+            if (spalte == 9 ? (e.Befunde ?? "").Length > 0 : DbHatBench(e)) return e;
+        }
+        return laeufe[0];
+    }
+
+    string DbGeraetHinweis(DbZeile z)
+    {
+        StringBuilder sb = new StringBuilder(z.Name);
+        string hw = DbHardware(z.Hw ?? z.E); if (hw.Length > 0) sb.Append("\r\n").Append(hw);
+        sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Lauf" : z.Anzahl + " Läufe").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
+        sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus dem Lauf vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
+        if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus dem Lauf vom ").Append(FormatRunDate(z.Befund.Datum));
+        sb.Append("\r\nDer Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.");
+        return WrapTip(sb.ToString());
+    }
+
+    // Schlüssel, unter dem eine Markierung den Neuaufbau übersteht: ein Gerät über seinen Schlüssel (sein Lauf mit Benchmark
+    // kann wechseln), sonst Art und Pfad
+    static string DbMarkSchluessel(DbZeile d) { return d.Geraet ? "D|" + d.Key : (d.Gruppe ? "G|" : "L|") + d.E.Path; }
+
     DbZeile NeueDbZeile(DbEntry e, string name, string key, bool gruppe, int anzahl)
     {
         DbZeile z = new DbZeile(); z.E = e; z.Tag = e; z.Name = name; z.Key = key; z.Gruppe = gruppe; z.Anzahl = anzahl; z.Art = gruppe ? "geraet" : "lauf";
@@ -431,7 +474,7 @@ public partial class DiagGui
         bool hasBench = e.HasBench || e.OverallScore > 0;
         z.Blass = !hasBench;
         z.Hinweis = WrapTip(e.DisplayName + (e.Disk.Length > 0 ? "\r\n" + e.Disk : "") + (hasBench ? "" : "\r\n(ohne Benchmark-Werte)"));
-        if (gruppe) { z.Hoehe = UI.S(44); z.Aufklappbar = anzahl > 1; z.Offen = expandedGroups.Contains(key); }
+        if (gruppe) { z.Hoehe = UI.S(44); z.Aufklappbar = anzahl > 1 || key != "REF"; z.Offen = z.Aufklappbar && expandedGroups.Contains(key); }
         else { z.Hoehe = UI.S(28); z.Ebene = 1; z.Grund = 2; }
         return z;
     }
@@ -442,7 +485,7 @@ public partial class DiagGui
 
         // Markierung über den Neuaufbau halten (Pfad und Art der Zeile)
         List<string> selKeys = new List<string>();
-        foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null) selKeys.Add((d.Gruppe ? "G|" : "L|") + d.E.Path); }
+        foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null) selKeys.Add(DbMarkSchluessel(d)); }
 
         Dictionary<string, List<DbEntry>> grpMap = new Dictionary<string, List<DbEntry>>();
         List<string> orderedKeys = new List<string>();
@@ -465,9 +508,12 @@ public partial class DiagGui
             });
         }
 
+        // ab v4.17 sortiert die Liste Geräte nach dem, was ihre Zeile zeigt: Datum des letzten Laufs, Messwerte des neuesten
+        // Laufs mit Benchmark, Befunde des neuesten Laufs mit Befunden
+        int sortSpalte = dbSortCol >= 0 ? dbSortCol : 1;
         orderedKeys.Sort(delegate(string k1, string k2) {
-            DbEntry e1 = grpMap[k1].Count > 0 ? grpMap[k1][0] : null;
-            DbEntry e2 = grpMap[k2].Count > 0 ? grpMap[k2][0] : null;
+            DbEntry e1 = DbGeraetWert(grpMap[k1], sortSpalte);
+            DbEntry e2 = DbGeraetWert(grpMap[k2], sortSpalte);
             if (e1 == null && e2 == null) return 0;
             if (e1 == null) return 1;
             if (e2 == null) return -1;
@@ -520,11 +566,14 @@ public partial class DiagGui
                     devName = !String.IsNullOrEmpty(newest.DisplayName) ? newest.DisplayName : (!String.IsNullOrEmpty(newest.Computer) ? newest.Computer : "System");
                 }
 
-                DbZeile kopf = NeueDbZeile(newest, devName, k, true, entries.Count);
+                // ab v4.17 steht die Zeile für das Gerät: Werte aus dem neuesten Lauf mit Benchmark, darunter alle Läufe
+                DbEntry bench = DbGeraetWert(entries, 2), befund = DbGeraetWert(entries, 9);
+                DbZeile kopf = NeueDbZeile(bench, devName, k, true, entries.Count);
+                kopf.Geraet = true; kopf.Neu = newest; kopf.Bench = DbHatBench(bench) ? bench : null; kopf.Befund = befund.Befunde.Length > 0 ? befund : null;
                 foreach (DbEntry e in entries) if (DbHardware(e).Length > 0) { kopf.Hw = e; break; }
+                kopf.Hinweis = DbGeraetHinweis(kopf);
                 lvDb.Zeilen.Add(kopf);
-                // wie bisher steht die Zeile des Geräts für den neuesten Lauf, darunter folgen die älteren
-                if (kopf.Offen) for (int i = 1; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
+                if (kopf.Offen) for (int i = 0; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
             }
         }
 
@@ -535,7 +584,7 @@ public partial class DiagGui
         lvDb.SortSpalte = dbSortCol < 0 ? 1 : dbSortCol; lvDb.SortAuf = dbSortCol < 0 ? false : dbSortAsc;
         lvDb.Aktualisiere();
         List<ListenZeile> wieder = new List<ListenZeile>();
-        foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains((d.Gruppe ? "G|" : "L|") + d.E.Path)) wieder.Add(z); }
+        foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains(DbMarkSchluessel(d))) wieder.Add(z); }
         lvDb.MarkiereMehrere(wieder);
 
         int laeufe = 0; foreach (DbEntry e in db) if (!e.IsReference) laeufe++;
@@ -571,10 +620,12 @@ public partial class DiagGui
         dbSeite.BandSichtbar = chkN >= 1;
 
         // Aktionen des Detailbereichs: für genau einen markierten Lauf; Entfernen auch für angehakte Läufe
+        // ab v4.17: Ist ein Gerät markiert, gibt es nur Verlauf und Name ändern; alles andere gilt einem Lauf
         DbEntry sel = SelectedDbEntry();
+        bool geraet = DbMarkiertesGeraet() != null;
         foreach (Control c in new Control[] { btnOpenReport, btnDbFolder, lnkDbRef, lnkDbBasis, lnkDbExport }) DbZeige(c, selN == 1);
-        DbZeige(btnVerlauf, selN == 1 && GetSelectedDeviceTarget() != null);
-        DbZeige(lnkDbName, selN == 1 && sel != null && !sel.IsReference);
+        DbZeige(btnVerlauf, (selN == 1 || geraet) && GetSelectedDeviceTarget() != null);
+        DbZeige(lnkDbName, geraet || (selN == 1 && sel != null && !sel.IsReference));
         DbZeige(lnkDbDelete, selN == 1 || chkN > 0);
         SetText(lnkDbDelete, chkN > 1 ? "Angehakte Läufe entfernen (" + chkN + ") …" : chkN == 1 ? "Angehakten Lauf entfernen …" : "Lauf entfernen …");
         OrdneDbDetail();
@@ -598,27 +649,32 @@ public partial class DiagGui
     {
         int x = UI.S(16), w = Math.Max(UI.S(120), dbDetail.ClientSize.Width - UI.S(32)), y = oben + UI.S(14);
         List<DbEntry> m = DbMarkierte();
+        // ab v4.17: Ein markiertes Gerät zeigt das Gerät selbst, Messwerte aus seinem neuesten Lauf mit Benchmark
+        DbZeile gz = DbMarkiertesGeraet();
         TextFormatFlags um = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-        if (m.Count != 1)
+        if (gz == null && m.Count != 1)
         {
             string t = m.Count == 0 ? "Einen Lauf markieren, um Einzelheiten und Aktionen zu sehen." : m.Count + " Läufe markiert. Zum Vergleichen anhaken oder das Kontextmenü nutzen.";
             int th = TextRenderer.MeasureText(t, ZeilenListe.FText, new Size(w, int.MaxValue), um).Height;
             if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FText, new Rectangle(x, y, w, th), UI.Muted, um);
             return y + th + UI.S(12);
         }
-        DbEntry e = m[0]; DbZeile z = DbMarkierteZeile();
+        DbZeile z = gz ?? DbMarkierteZeile();
+        DbEntry e = gz != null ? (gz.Bench ?? gz.Neu ?? gz.E) : m[0];
         using (Font fn = new Font("Segoe UI Semibold", 11.5f)) using (Font fp = new Font("Segoe UI", 18f, FontStyle.Bold))
         {
-            string name = z != null && z.Gruppe ? z.Name : e.DisplayName;
+            string name = z != null && (z.Gruppe || z.Geraet) ? z.Name : e.DisplayName;
             int nh = fn.Height + UI.S(2);
             if (g != null) ZeilenListe.Schreibe(g, name, fn, new Rectangle(x - UI.S(2), y, w - (DbSoll(lnkDbName) ? lnkDbName.PreferredSize.Width + UI.S(8) : 0), nh), UI.Text, false);
             y += nh + UI.S(2);
-            string zeile = FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Läufen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
+            string zeile = gz != null
+                ? Mehrzahl(gz.Anzahl, "Lauf", "Läufe") + "  ·  zuletzt " + FormatRunDate((gz.Neu ?? e).Datum) + (gz.Bench != null ? "\r\nMesswerte aus dem Benchmark vom " + FormatRunDate(gz.Bench.Datum) : "")
+                : FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Läufen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
             Size zs = TextRenderer.MeasureText(zeile, ZeilenListe.FKlein, new Size(w, int.MaxValue), um);
             int zh = Math.Min(zs.Height, ZeilenListe.FKlein.Height * 4 + UI.S(2));
             if (g != null) TextRenderer.DrawText(g, zeile, ZeilenListe.FKlein, new Rectangle(x, y, w, zh), UI.Muted, um);
             y += zh + UI.S(10);
-            if (e.OverallScore > 0)
+            if (e.OverallScore > 0 && (gz == null || gz.Bench != null))
             {
                 string p = Num(e.OverallScore, "N0"); int ph = fp.Height;
                 if (g != null)
@@ -635,7 +691,7 @@ public partial class DiagGui
                 y += UI.S(24);
             }
             // Vergleich mit der Referenz, wie ihn der Lauf gespeichert hat (ab v4.08)
-            if (e.HatVergleich && e.GruppenPct.Count > 0)
+            if (e.HatVergleich && e.GruppenPct.Count > 0 && (gz == null || gz.Bench != null))
             {
                 if (g != null) ZeilenListe.Schreibe(g, "gegen " + (e.RefName.Length > 0 ? e.RefName : "die Referenz des Laufs"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
                 y += UI.S(20);
@@ -657,7 +713,7 @@ public partial class DiagGui
                     y += UI.S(22);
                 }
             }
-            else if (e.OverallScore > 0 && !e.IsReference)
+            else if (e.OverallScore > 0 && !e.IsReference && (gz == null || gz.Bench != null))
             {
                 string t = "Vergleich mit der Referenz: nicht gespeichert (Lauf vor Version 4.08 oder Import). Der Bericht nennt ihn.";
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
@@ -668,8 +724,10 @@ public partial class DiagGui
             if (g != null) using (Pen pl = new Pen(UI.Line)) g.DrawLine(pl, x, y, x + w, y);
             y += UI.S(8);
             string[] kn = new string[] { "Prozessor", "Grafik", "Speicher", "Laufwerke", "Befunde" };
-            DbEntry hw = z != null && z.Gruppe && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
-            string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, e.IsReference ? "" : DbBefundText(e) };
+            DbEntry hw = z != null && (z.Gruppe || z.Geraet) && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
+            string befunde = e.IsReference ? "" : DbBefundText(e);
+            if (gz != null) befunde = gz.Befund == null ? "" : DbBefundText(gz.Befund) + (gz.Befund != gz.Bench ? " (Lauf vom " + FormatRunDate(gz.Befund.Datum) + ")" : "");
+            string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, befunde };
             int kl = UI.S(74);
             for (int i = 0; i < kn.Length; i++)
             {
@@ -682,6 +740,14 @@ public partial class DiagGui
                     TextRenderer.DrawText(g, kw[i], ZeilenListe.FKlein, new Rectangle(x + kl, y, w - kl, wh), UI.Text, um);
                 }
                 y += wh + UI.S(4);
+            }
+            if (gz != null)
+            {
+                string t = "Aufgeklappt stehen darunter alle Läufe des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.";
+                y += UI.S(6);
+                int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
+                if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
+                y += th + UI.S(2);
             }
         }
         return y + UI.S(8);
@@ -902,6 +968,8 @@ public partial class DiagGui
     DbEntry GetSelectedDeviceTarget()
     {
         List<DbEntry> targets = new List<DbEntry>();
+        DbZeile gz = DbMarkiertesGeraet();
+        if (gz != null) return gz.Neu ?? gz.E;
         if (lvDb != null)
         {
             List<DbEntry> quelle = DbMarkierte();
@@ -980,7 +1048,7 @@ public partial class DiagGui
     // ab v4.14: Tasten der Datenbankliste. F2 benennt um (wie bisher). Entf entfernt die angehakten Läufe, ohne Haken die
     // markierten (immer mit Rückfrage). Leertaste bei mehreren markierten Zeilen: Sind alle angehakt, entfallen die Haken,
     // sonst werden alle gesetzt; bei einer Zeile hakt die Liste selbst die Zeile mit dem Fokus an (Liste.cs). Die Zeile
-    // eines Geräts steht wie beim Klick auf ihr Kästchen für seinen neuesten Lauf.
+    // eines Geräts steht wie beim Klick auf ihr Kästchen für seinen neuesten Lauf mit Benchmark (ab v4.17).
     internal bool DbTaste(Keys k)
     {
         if (lvDb == null) return false;
@@ -989,7 +1057,7 @@ public partial class DiagGui
         if (k == Keys.Space && lvDb.Markiert.Count > 1)
         {
             List<string> pfade = new List<string>();
-            foreach (DbEntry e in DbMarkierte()) if (!String.IsNullOrEmpty(e.Path) && !pfade.Contains(e.Path)) pfade.Add(e.Path);
+            foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !String.IsNullOrEmpty(d.E.Path) && !pfade.Contains(d.E.Path)) pfade.Add(d.E.Path); }
             if (pfade.Count == 0) return true;
             bool alle = true;
             foreach (string p in pfade) if (!dbHaken.Contains(p)) { alle = false; break; }

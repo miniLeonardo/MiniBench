@@ -94,6 +94,8 @@ public static class GuiSelbsttest
         Fall("Aenderungen.Geraet", AenderungenGeraet);
         Fall("Update.WasIstNeu", UpdateWasIstNeu);
         Fall("Datenbank.Tasten", DatenbankTasten);
+        Fall("Datenbank.Geraet", DatenbankGeraet);
+        Fall("Seiten.Einheitlich", SeitenEinheitlich);
         Fall("Sensoren.Hervorhebung", SensorenHervorhebung);
         Fall("Sensoren.ImLauf", SensorenImLauf);
         Fall("Einstellungen.SicherSchreiben", EinstellungenSicherSchreiben);
@@ -1062,13 +1064,13 @@ public static class GuiSelbsttest
     static DiagGui NeueOberflaeche(string d, string[] disks) { return new DiagGui("", "", "", d, "4.10", disks ?? new string[0], new string[0], "G-test"); }
 
     // Datenbankeintrag dieses PCs; mitVergleich und mitBefunden steuern die Felder, die es erst ab 4.08 bzw. bei Läufen gibt
-    static void SchreibeLauf(string d, string datum, bool mitVergleich, bool mitBefunden)
+    static void SchreibeLauf(string d, string datum, bool mitVergleich, bool mitBefunden, bool mitWerten = true)
     {
         string pc = System.Environment.MachineName;
         System.Text.StringBuilder b = new System.Text.StringBuilder();
         b.Append("{\"Format\":\"PC-Diagnose-DB/2\",\"Name\":\"\",\"Computer\":\"").Append(pc).Append("\",\"Datum\":\"").Append(datum).Append("\",\"Quelle\":\"Lauf\",\"Module\":\"Diagnose + Benchmark\",");
         b.Append("\"Hardware\":{\"CPU\":\"AMD Ryzen 5 7600X\",\"Kerne\":6,\"Threads\":12,\"RAM\":\"32 GB DDR5-6000\",\"GPU\":\"Radeon RX 6800\",\"Datentraeger\":\"Samsung SSD 980 1TB (931,5 GB, NVMe, Healthy)\"},");
-        b.Append("\"Werte\":{\"CPU|MT\":32433,\"CPU|ST\":3086,\"RAM|Lesen\":61.2,\"GPU|REND\":131.2},\"Ordner\":\"Berichte\\\\X_").Append(datum.Replace(" ", "_").Replace(":", "")).Append("\"");
+        b.Append(mitWerten ? "\"Werte\":{\"CPU|MT\":32433,\"CPU|ST\":3086,\"RAM|Lesen\":61.2,\"GPU|REND\":131.2}," : "\"Werte\":{},").Append("\"Ordner\":\"Berichte\\\\X_").Append(datum.Replace(" ", "_").Replace(":", "")).Append("\"");
         if (mitBefunden) b.Append(",\"Befunde\":{\"Kritisch\":1,\"Warnungen\":1,\"Hinweise\":2,\"Liste\":[\"[HINWEIS] Start: Schnellstart ist aktiv.\",\"[WARNUNG] RAM: XMP inaktiv: 2133 statt 3200 MT/s.\",\"[KRITISCH] Laufwerk: SMART meldet Fehler.\",\"[HINWEIS] Treiber: alt.\"]}");
         if (mitVergleich) b.Append(",\"Vergleich\":{\"Referenz\":\"Median Desktop-PCs (7 Systeme)\",\"Stand\":\"2026-11-10\",\"Gruppen\":{\"CPU\":103,\"GPU\":237,\"RAM\":174}}");
         b.Append("}");
@@ -1684,8 +1686,11 @@ public static class GuiSelbsttest
     }
 
     static DiagGui.DbZeile DbErste(DiagGui g, bool gruppe) { foreach (ListenZeile z in g.lvDb.Zeilen) { DiagGui.DbZeile x = (DiagGui.DbZeile)z; if (x.Gruppe == gruppe) return x; } return null; }
+    // n-ter Lauf unter dem Gerät (0 = neuester)
+    static DiagGui.DbZeile DbLauf(DiagGui g, int n) { foreach (ListenZeile z in g.lvDb.Zeilen) { DiagGui.DbZeile x = (DiagGui.DbZeile)z; if (!x.Gruppe && n-- == 0) return x; } return null; }
 
-    // Seite Datenbank (ab v4.10): Gerät steht für den neuesten Lauf, ältere darunter; Haken und Band; Markierung und Detailbereich
+    // Seite Datenbank (ab v4.10, ab v4.17 ist die Zeile des Geräts kein Lauf mehr, aufgeklappt stehen alle Läufe darunter);
+    // Haken und Band; Markierung und Detailbereich
     static void DatenbankSeite()
     {
         string d = NeuerDatenordner();
@@ -1694,25 +1699,27 @@ public static class GuiSelbsttest
             SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-02 19:05", false, true); SchreibeLauf(d, "2026-10-21 17:36", false, false);
             using (DiagGui g = NeueOberflaeche(d, null))
             {
-                Ist(g.lvDb.Zeilen.Count == 1 && DbErste(g, true).Anzahl == 3 && DbErste(g, true).Aufklappbar && DbErste(g, true).E.Datum == "2026-11-10 14:20", "ein Gerät mit drei Läufen, Zeile zeigt den neuesten");
+                DiagGui.DbZeile kopf = DbErste(g, true);
+                Ist(g.lvDb.Zeilen.Count == 1 && kopf.Geraet && kopf.Anzahl == 3 && kopf.Aufklappbar && kopf.Neu.Datum == "2026-11-10 14:20" && kopf.Bench.Datum == "2026-11-10 14:20", "ein Gerät mit drei Läufen, Messwerte aus dem neuesten Lauf mit Benchmark");
                 Ist(g.dbSeite.Anzahl.Text.StartsWith("1 Gerät") && g.dbSeite.Anzahl.Text.EndsWith("3 Läufe"), "Kopf: " + g.dbSeite.Anzahl.Text);
                 Ist(!g.dbSeite.BandSichtbar && !g.btnDashboard.Enabled && g.SelectedDbEntry() == null && !g.DbSoll(g.btnOpenReport) && !g.DbSoll(g.lnkDbDelete), "ohne Haken und Markierung keine Aktionen");
                 // ab v4.16: Die Seite steht im Hintergrund; die Aktionen dürfen trotzdem nicht selbst sichtbar bleiben (lagen bis v4.15 beim ersten Öffnen übereinander)
                 Ist(!EigeneSichtbarkeit(g.btnOpenReport) && !EigeneSichtbarkeit(g.lnkDbName) && !EigeneSichtbarkeit(g.lnkDbDelete), "Aktionen ohne Markierung verborgen, auch solange die Seite im Hintergrund steht");
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
-                Ist(g.lvDb.Zeilen.Count == 3 && DbErste(g, false).E.Datum == "2026-11-02 19:05", "aufgeklappt folgen die älteren Läufe");
-                g.lvDb.LoeseHaken(DbErste(g, true)); g.lvDb.LoeseHaken(DbErste(g, false));
+                Ist(g.lvDb.Zeilen.Count == 4 && DbLauf(g, 0).E.Datum == "2026-11-10 14:20" && DbLauf(g, 1).E.Datum == "2026-11-02 19:05", "aufgeklappt folgen alle Läufe, auch der neueste");
+                g.lvDb.LoeseHaken(DbErste(g, true)); g.lvDb.LoeseHaken(DbLauf(g, 1));
                 Ist(g.dbHaken.Count == 2 && g.dbSeite.BandSichtbar && g.btnDashboard.Enabled && g.btnDashboard.Text == "Im Dashboard vergleichen (2)" && g.dbSeite.BandText.Text == "2 Läufe angehakt", "Band: " + g.dbSeite.BandText.Text + " / " + g.btnDashboard.Text);
-                g.lvDb.Markiere(DbErste(g, false), true);
+                g.lvDb.Markiere(DbLauf(g, 1), true);
                 Ist(g.SelectedDbEntry() != null && g.SelectedDbEntry().Datum == "2026-11-02 19:05" && g.DbMarkierte().Count == 1, "Markierung liefert den Lauf");
                 // die Seite steht im Hintergrund (Visible der Kinder ist falsch): Die Aktionen gelten trotzdem als sichtbar und werden geordnet
                 Ist(g.DbSoll(g.btnOpenReport) && g.DbSoll(g.btnVerlauf) && g.DbSoll(g.lnkDbName) && g.DbSoll(g.lnkDbDelete) && g.btnOpenReport.Top > 60, "Aktionen des markierten Laufs: " + g.btnOpenReport.Top);
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
                 Ist(g.lvDb.Zeilen.Count == 1 && g.dbHaken.Count == 1 && g.btnDashboard.Text == "Im Dashboard vergleichen (1)", "zugeklappt entfällt der Haken des älteren Laufs");
                 g.lvDb.Markiere(DbErste(g, true), true);
-                Ist(g.SelectedDbEntry().Datum == "2026-11-10 14:20", "Zeile des Geräts steht für den neuesten Lauf");
+                Ist(g.SelectedDbEntry() == null && g.DbMarkierte().Count == 0 && g.DbMarkiertesGeraet() != null, "Zeile des Geräts ist kein Lauf");
+                Ist(g.DbSoll(g.btnVerlauf) && g.DbSoll(g.lnkDbName) && !g.DbSoll(g.btnOpenReport) && !g.DbSoll(g.lnkDbExport) && !g.DbSoll(g.lnkDbRef), "Gerät markiert: Verlauf und Name ändern, keine Aktionen eines Laufs");
                 g.OnDbColumnClick(2);
-                Ist(g.lvDb.SortSpalte == 2 && g.DbMarkierte().Count == 1, "Sortieren hält die Markierung");
+                Ist(g.lvDb.SortSpalte == 2 && g.DbMarkiertesGeraet() != null, "Sortieren hält die Markierung");
                 g.OrdneDbDetail();
                 Ist(g.dbDetail.AutoScrollMinSize.Height > 100, "Detailbereich misst seinen Inhalt: " + g.dbDetail.AutoScrollMinSize.Height);
             }
@@ -1882,6 +1889,61 @@ public static class GuiSelbsttest
         }
     }
 
+    // ab v4.17: Startseite mit der Fensterbreite, Schnell behebbar ohne Befund eine Zeile, Wartung und Optimierung mit
+    // Anzahl und Dauer im Kopf, Softwarepakete als Schalter, Sensorzustand im Kopf mit dem Wort Sensoren
+    static void SeitenEinheitlich()
+    {
+        SchalterKaestchen s = new SchalterKaestchen("Adobe Acrobat Reader"); s.Size = new Size(UI.S(172), UI.S(26)); s.Checked = true;
+        DiagGui.MarkierePaket(s, true);
+        Ist(s.Gesperrt && s.Checked && s.ForeColor == UI.Ok && s.Pille.Right < s.Width / 3, "Paket als Schalter: installiert gesperrt und grün");
+        using (Bitmap bmp = new Bitmap(s.Width, s.Height)) s.DrawToBitmap(bmp, new Rectangle(0, 0, s.Width, s.Height));
+        Ist(DiagGui.StartBreite(UI.S(2400)) == UI.S(DiagGui.StartBreiteMax) && DiagGui.StartBreite(UI.S(500)) == UI.S(UI.StartGruppenbreite) && DiagGui.StartBreite(UI.S(1100)) == UI.S(1100) - UI.S(28), "Startseite wächst mit dem Fenster: " + DiagGui.StartBreite(UI.S(1100)));
+        Ist(DiagGui.StartSchnellHoehe(0) < UI.S(110) && DiagGui.StartSchnellHoehe(1) > DiagGui.StartSchnellHoehe(0) && DiagGui.StartSchnellHoehe(5) == DiagGui.StartSchnellHoehe(2), "Schnell behebbar ohne Befund niedrig: " + DiagGui.StartSchnellHoehe(0));
+        string d = NeuerDatenordner();
+        string[] altKatalog = DiagGui.OptKatalog;
+        // kleiner Katalog: zwei Einstellungen, eine davon in der Vorlage Minimal
+        DiagGui.OptKatalog = new string[] { "K|Dat|Datenschutz|Telemetrie und Werbung|Datenschutz|", "E|A|Dat|Aendern|nein|MSE|0||2|Eintrag A|Hinweis A", "E|B|Dat|Aendern|nein|E|0||1|Eintrag B|Hinweis B" };
+        try
+        {
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                Ist(g.lblRepAnzahl != null && g.lblRepAnzahl.Text.EndsWith(" Aufgaben") && g.lblRepDauer.Text.Length > 0, "Wartung: " + (g.lblRepAnzahl == null ? "kein Kopf" : g.lblRepAnzahl.Text + " / " + g.lblRepDauer.Text));
+                Ist(g.lblOptAnzahl != null && g.lblOptAnzahl.Text == "1 von 2 Einstellungen" && g.lblOptDauer.Text.StartsWith("ca. "), "Optimierung: " + (g.lblOptAnzahl == null ? "kein Kopf" : g.lblOptAnzahl.Text + " / " + g.lblOptDauer.Text));
+                Ist(g.badgeSensStatus.Text.Contains("Sensor"), "Kopf nennt die Sensoren: " + g.badgeSensStatus.Text);
+            }
+        }
+        finally { DiagGui.OptKatalog = altKatalog; Raeume(d); }
+    }
+
+    // ab v4.17: Die Zeile eines Geräts zeigt das Gerät. War sein neuester Lauf ohne Benchmark (nur Lasttest), kommen die
+    // Messwerte aus dem neuesten Lauf mit Benchmark statt leerer Spalten; der Haken nimmt diesen Lauf ins Dashboard.
+    static void DatenbankGeraet()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-12 09:00", false, false, false); SchreibeLauf(d, "2026-11-10 14:20", true, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                DiagGui.DbZeile kopf = DbErste(g, true);
+                Ist(kopf != null && kopf.Geraet && kopf.Anzahl == 2 && kopf.Neu.Datum == "2026-11-12 09:00", "Gerät mit zwei Läufen, zuletzt am 12.11.");
+                Ist(kopf.Bench != null && kopf.Bench.Datum == "2026-11-10 14:20" && kopf.E == kopf.Bench && !kopf.Blass, "Messwerte aus dem Lauf mit Benchmark, Zeile nicht blass");
+                Ist(kopf.Befund != null && kopf.Befund.Datum == "2026-11-10 14:20", "Befunde aus dem neuesten Lauf mit Befunden");
+                Ist(kopf.Hinweis.Contains("zuletzt") && kopf.Hinweis.Contains("Messwerte aus dem Lauf vom"), "Hinweis nennt, woher die Werte stammen: " + kopf.Hinweis);
+                Ist(DiagGui.DbGeraetWert(new List<DbEntry> { kopf.Neu, kopf.Bench }, 1) == kopf.Neu && DiagGui.DbGeraetWert(new List<DbEntry> { kopf.Neu, kopf.Bench }, 6) == kopf.Bench, "Datum vom neuesten Lauf, CPU-Wert vom Lauf mit Benchmark");
+                g.lvDb.LoeseHaken(kopf);
+                Ist(g.dbHaken.Count == 1 && g.btnDashboard.Enabled && g.btnDashboard.Text == "Im Dashboard vergleichen (1)", "Haken am Gerät: " + g.btnDashboard.Text);
+                Ist(g.dbHaken.Contains(kopf.Bench.Path), "der Haken gilt dem Lauf mit den Messwerten");
+                g.lvDb.Markiere(DbErste(g, true), true);
+                g.OrdneDbDetail();
+                Ist(g.DbMarkiertesGeraet() != null && g.dbDetail.AutoScrollMinSize.Height > 100, "Detailbereich zeigt das Gerät: " + g.dbDetail.AutoScrollMinSize.Height);
+                using (Bitmap bmp = new Bitmap(Math.Max(1, g.dbDetail.ClientSize.Width), 600)) using (Graphics gr = Graphics.FromImage(bmp))
+                    typeof(DiagGui).GetMethod("ZeichneDbDetail", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(g, new object[] { gr });
+            }
+        }
+        finally { Raeume(d); }
+    }
+
     // ab v4.14 (Idee 15): Leertaste hakt alle markierten Läufe an oder ab, Entf entfernt markierte Läufe mit Rückfrage
     static void DatenbankTasten()
     {
@@ -1894,7 +1956,7 @@ public static class GuiSelbsttest
             {
                 UI.Meldungsprotokoll = m; UI.MeldungsAntwort = false;
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
-                Ist(g.lvDb.Zeilen.Count == 3, "aufgeklappt drei Zeilen");
+                Ist(g.lvDb.Zeilen.Count == 4, "aufgeklappt das Gerät und drei Läufe");
                 g.lvDb.Markiere(g.lvDb.Zeilen[0], true);
                 Ist(!g.DbTaste(Keys.Space) && g.dbHaken.Count == 0, "eine markierte Zeile: Leertaste bleibt bei der Liste");
                 g.lvDb.MarkiereMehrere(new List<ListenZeile>(g.lvDb.Zeilen));
@@ -1904,7 +1966,7 @@ public static class GuiSelbsttest
                 g.lvDb.LoeseHaken(g.lvDb.Zeilen[1]);
                 Ist(g.dbHaken.Count == 1 && g.DbTaste(Keys.Space) && g.dbHaken.Count == 3, "teilweise angehakt: alle werden gesetzt");
                 g.dbHaken.Clear(); g.FillDbList();
-                g.lvDb.MarkiereMehrere(new List<ListenZeile> { g.lvDb.Zeilen[1], g.lvDb.Zeilen[2] });
+                g.lvDb.MarkiereMehrere(new List<ListenZeile> { g.lvDb.Zeilen[2], g.lvDb.Zeilen[3] });
                 Ist(g.DbTaste(Keys.Delete) && m.Count == 1 && m[0].StartsWith("Läufe entfernen|Diese 2 Läufe entfernen?") && m[0].Contains("2026-11-02 19:05") && m[0].Contains("2026-10-21 17:36"), "Entf fragt für beide markierten Läufe: " + (m.Count > 0 ? m[0] : "keine Meldung"));
                 Ist(g.db.Count == 3, "ohne Zustimmung wird nichts entfernt");
                 g.lvDb.LoeseHaken(g.lvDb.Zeilen[0]);

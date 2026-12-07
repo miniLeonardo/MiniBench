@@ -89,7 +89,7 @@ public partial class DiagGui
         // 2. Windows-Schnellstarter
         f.Controls.Add(Section("Windows-Schnellstarter"));
         FlowLayoutPanel rs = ToolRaster(); f.Controls.Add(rs);
-        ToolRow rUefi = new ToolRow("Ins BIOS/UEFI neu starten", "Sofortiger Neustart in das UEFI-Setup (shutdown /r /fw /t 0), nach Rückfrage.", UI.IcoAdmin);
+        ToolRow rUefi = new ToolRow("Ins BIOS/UEFI neu starten", "Neustart direkt ins UEFI-Setup, nach Rückfrage.", UI.IcoAdmin);
         Button bUefi = UI.Secondary("Neu starten"); bUefi.MinimumSize = new Size(UI.S(110), 0); bUefi.Margin = new Padding(0);
         Tip(bUefi, "Prüft auf UEFI-Unterstützung und führt nach Bestätigung 'shutdown.exe /r /fw /t 0' aus.");
         bUefi.Click += delegate {
@@ -104,9 +104,9 @@ public partial class DiagGui
         rUefi.MainButton = bUefi;
         Tip(rUefi, "Startet das System neu und leitet direkt in das UEFI-Setup weiter.");
         rs.Controls.Add(rUefi);
-        rs.Controls.Add(LauncherRow("Datenträgerverwaltung", "Partitionen anlegen, verkleinern, Laufwerksbuchstaben (diskmgmt.msc).", UI.IcoOrdner, "diskmgmt.msc", ""));
-        rs.Controls.Add(LauncherRow("Geräte-Manager", "Hardware, Treiber und Ressourcen prüfen (devmgmt.msc).", UI.IcoGeraete, "devmgmt.msc", ""));
-        rs.Controls.Add(LauncherRow("Zuverlässigkeitsverlauf", "Stabilitätsindex mit Abstürzen und Fehlern im Zeitverlauf (perfmon /rel).", UI.IcoDiag, "perfmon.exe", "/rel"));
+        rs.Controls.Add(LauncherRow("Datenträgerverwaltung", "Partitionen und Laufwerksbuchstaben.", UI.IcoOrdner, "diskmgmt.msc", ""));
+        rs.Controls.Add(LauncherRow("Geräte-Manager", "Hardware, Treiber und Ressourcen.", UI.IcoGeraete, "devmgmt.msc", ""));
+        rs.Controls.Add(LauncherRow("Zuverlässigkeitsverlauf", "Abstürze und Fehler im Zeitverlauf.", UI.IcoDiag, "perfmon.exe", "/rel"));
 
         // 3. Softwarepakete (winget), Liste aus Kern\Softwarepakete.psd1
         f.Controls.Add(Section("Softwarepakete installieren"));
@@ -170,8 +170,9 @@ public partial class DiagGui
             for (int i = 0; i < pakete.Count; i++)
             {
                 if (pakete[i][0] != g) continue;
-                CheckBox cb = Chk(pakete[i][2], false);
-                cb.AutoSize = false; cb.Size = new Size(UI.S(154), UI.S(24)); cb.Margin = new Padding(0, 0, UI.S(4), 0); cb.AutoEllipsis = true;
+                // ab v4.17 als Schalter wie auf den übrigen Seiten (SchalterKaestchen bleibt ein CheckBox)
+                CheckBox cb = new SchalterKaestchen(pakete[i][2]);
+                cb.Size = new Size(UI.S(172), UI.S(26)); cb.Margin = new Padding(0, 0, UI.S(4), 0);
                 Tip(cb, PaketTip(pakete[i][2], pakete[i][3], pakete[i][1], false));
                 allWgIds[i] = pakete[i][1]; allWgNames[i] = pakete[i][2]; allWgBoxes[i] = cb;
                 paketBoxen[pakete[i][1]] = cb; paketInfo[pakete[i][1]] = new string[] { pakete[i][2], pakete[i][3] };
@@ -189,7 +190,7 @@ public partial class DiagGui
         Button btnInstallWg = UI.Primary("Ausgewählte installieren");
         btnInstallWg.Margin = new Padding(0); btnInstallWg.Font = new Font("Segoe UI Semibold", UI.SchriftText); btnInstallWg.Padding = new Padding(UI.S(14), UI.S(3), UI.S(14), UI.S(3));
         LinkLabel lnkWgNone = new LinkLabel(); lnkWgNone.Text = "Auswahl leeren"; lnkWgNone.AutoSize = true;
-        lnkWgNone.Margin = new Padding(UI.S(16), UI.S(7), UI.S(8), 0); lnkWgNone.LinkColor = UI.Accent;
+        lnkWgNone.Margin = new Padding(UI.S(16), UI.S(7), UI.S(8), 0); lnkWgNone.LinkColor = UI.Accent; lnkWgNone.ActiveLinkColor = UI.AccentHover; lnkWgNone.LinkBehavior = LinkBehavior.HoverUnderline;
         Tip(lnkWgNone, "Alle gewählten Softwarepakete abwählen.");
         Label lblWgStatus = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblWgStatus.Margin = new Padding(UI.S(12), UI.S(7), 0, 0);
         lblPaketZustand = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblPaketZustand.Margin = new Padding(0, UI.S(6), 0, 0);

@@ -39,14 +39,39 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'Hilfen.ps1')
     . (Join-Path $PSScriptRoot 'Lauf.Hilfen.ps1')
     $script:Laeufe = @{}
+    # ab v4.17 laufen bis zu sechs Gesamtläufe gleichzeitig (jeder in eigenem Ordner mit eigenem TEMP und Datenordner).
+    # Bis v4.16 nacheinander: 20 Läufe brauchten in Bauen.cmd rund 6 Minuten, die Hälfte der ganzen Testzeit.
+    $script:Gestartet = @{}
+    $script:Warteschlange = New-Object System.Collections.Generic.List[object]
+    $script:Gleichzeitig = [Math]::Max(2, [Math]::Min(6, [int]([Environment]::ProcessorCount / 3)))
+    function Start-LaufPool {
+        $laufend = @($script:Gestartet.Keys | Where-Object { -not $script:Laeufe.ContainsKey($_) }).Count
+        while ($laufend -lt $script:Gleichzeitig -and $script:Warteschlange.Count -gt 0) {
+            $f = $script:Warteschlange[0]; $script:Warteschlange.RemoveAt(0)
+            if ($script:Gestartet.ContainsKey($f.Name)) { continue }
+            $script:Gestartet[$f.Name] = Start-MinibenchLauf -Argumente $f.Argumente -Name $f.Name -TimeoutSec 400 -Umgebung $(if ($f.Umgebung) { $f.Umgebung } else { @{} })
+            $laufend++
+        }
+    }
     function Get-Lauf([string]$Name, [string[]]$Argumente, [hashtable]$Umgebung = @{}) {
-        if (-not $script:Laeufe.ContainsKey($Name)) { $script:Laeufe[$Name] = Invoke-MinibenchLauf -Argumente $Argumente -Name $Name -TimeoutSec 400 -Umgebung $Umgebung }
+        if (-not $script:Laeufe.ContainsKey($Name)) {
+            if (-not $script:Gestartet.ContainsKey($Name)) { $script:Gestartet[$Name] = Start-MinibenchLauf -Argumente $Argumente -Name $Name -TimeoutSec 400 -Umgebung $Umgebung }
+            try { $script:Laeufe[$Name] = Complete-MinibenchLauf $script:Gestartet[$Name] }
+            finally { Start-LaufPool }
+        }
         return $script:Laeufe[$Name]
+    }
+    if (-not $global:LaufSkip) {
+        foreach ($f in @($global:LaufFaelle) + @($global:LaufFehlerFaelle)) { $script:Warteschlange.Add($f) }
+        Start-LaufPool
     }
 }
 
 AfterAll {
-    foreach ($l in @($script:Laeufe.Values)) { if ($l.Wurzel -and (Test-Path -LiteralPath $l.Wurzel)) { Remove-Item -LiteralPath $l.Wurzel -Recurse -Force -ErrorAction SilentlyContinue } }
+    # auch Läufe, die gestartet, aber nicht abgeholt wurden (abgebrochener Testlauf)
+    foreach ($l in @($script:Gestartet.Values)) { try { if (-not $l.Prozess.HasExited) { $l.Prozess.Kill() } } catch { } }
+    foreach ($l in @($script:Gestartet.Values) + @($script:Laeufe.Values)) { if ($l.Wurzel -and (Test-Path -LiteralPath $l.Wurzel)) { Remove-Item -LiteralPath $l.Wurzel -Recurse -Force -ErrorAction SilentlyContinue } }
+    Remove-MinibenchLaufVorlage
 }
 
 Describe 'Gesamtlauf <Name>' -ForEach $global:LaufFaelle -Skip:$global:LaufSkip {

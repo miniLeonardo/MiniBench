@@ -40,7 +40,7 @@ public partial class DiagGui
             t = m + 1;
         }
         else if (mod == 3) { for (int i = 0; i < repChk.Length; i++) if (repChk[i].Checked) t += repMinutes[i]; }
-        else if (mod == 4) { int n = 0; foreach (OptItem it in optItems) if (it.Box.Checked && !it.Gesperrt) { n++; t += it.Minuten; } t += 1 + n / 40; }
+        else if (mod == 4) { int n = 0; foreach (OptItem it in optItems) if (it.Box != null && it.Box.Checked && !it.Gesperrt) { n++; t += it.Minuten; } t += 1 + n / 40; }
         return t;
     }
 

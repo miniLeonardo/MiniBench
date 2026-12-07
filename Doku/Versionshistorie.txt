@@ -5,6 +5,15 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.17  (07.12.2026)  DATENBANK JE GERÄT, STARTSEITE IN VOLLER BREITE, EINHEITLICHE SEITEN, SCHNELLERE TESTS
+==================================================================================================================
+• Datenbank: Die Zeile eines Geräts zeigt das Gerät, nicht mehr seinen neuesten Lauf. Punkte und Messwerte stammen aus dem neuesten Lauf mit Benchmark (bisher leere Spalten, wenn zuletzt nur ein Lasttest lief), Befunde aus dem neuesten Lauf mit Befunden; der Hinweis nennt, aus welchem Lauf. Aufgeklappt stehen darunter alle Läufe, auch der neueste. Ist das Gerät markiert, zeigt der Detailbereich Hardware, Zahl der Läufe und Messwerte mit Datum; der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.
+• Startseite: nutzt die Breite des Fensters (bis 1240 Punkte statt fest 860). Schnell behebbar steht über die ganze Breite und ist ohne Befund eine Zeile hoch, die Werkzeuge stehen nebeneinander.
+• Wartung und Optimierung: rechts im Kopf Anzahl und Dauer wie bei Diagnose, Benchmark und Lasttest („2 von 23 Aufgaben“, „ca. 32 Min. · Neustart möglich“; Optimierung über alle Kategorien). „Alle an · Alle aus“ ohne Unterstreichung, der Wiederherstellungspunkt als Schalter; die Softwarepakete auf der Seite Tools ebenfalls als Schalter.
+• Abgeschnittene Beschreibungen gekürzt (Windows-Schnellstarter, Sensorwerkzeuge); der volle Text steht im Hinweis.
+• Klarere Begriffe: Der Zustand oben rechts heißt „Sensoren eingeschränkt“ (bisher nur „Eingeschränkt“), die Startseite nennt „215 rücknehmbar“ statt „215 offen“.
+• Tests: Die Gesamtläufe laufen zu sechst gleichzeitig und teilen sich ein einmal erzeugtes Testskript (121 s statt 371 s auf dem Entwicklungs-PC); Bauen.cmd wird damit rund vier Minuten schneller.
+
 VERSION 4.16  (07.12.2026)  PRAXISTEST 6600K: SCHNELLERER START, SENSOREN LIVE WÄHREND DES LAUFS
 ================================================================================================
 • Neu, Sensoren live während des Laufs (Deck-Karte 243): Die Seitenleiste führt während Diagnose, Benchmark und Lasttest zur Seite Sensoren live. Sie zeigt alle Werte, die der Lauf ohnehin liest, mit Kennzahlen, Kurven über den ganzen Lauf und Abbruchschwelle; ein zweiter Sensorprozess entsteht nicht. Der Reiter Sensoren der Laufansicht entfällt.

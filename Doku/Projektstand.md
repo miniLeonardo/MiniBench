@@ -5,9 +5,17 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.16 (07.12.2026)
-Release-Commit "Release v4.16: Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs", unter Windows
-(ULB-PC10039) mit Bauen.cmd gebaut.
+## Stand: Version 4.17 (07.12.2026)
+Release-Commit "Release v4.17: Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests",
+unter Windows (ULB-PC10039) mit Bauen.cmd gebaut.
+
+Inhalt von 4.17 (Doku\Änderungen_v4.17.txt): Punkte 3 bis 8 der Durchsicht aller Seiten. Datenbank: Gerätezeile ist das
+Gerät (DbZeile.Geraet, Neu, Bench, Befund; DbGeraetWert, DbGeraetHinweis, DbMarkiertesGeraet, Detailbereich je Gerät),
+aufgeklappt alle Läufe. Startseite mit Fensterbreite (OrdneStartseite, StartBreite, StartBreiteMax 1240), Schnell
+behebbar über die ganze Breite mit Höhe nach Inhalt (StartSchnellHoehe). Wartung und Optimierung mit Anzahl und Dauer im
+Kopf (KopfZusammenfassung, lblRepAnzahl, lblOptAnzahl), Verweise über KartenVerweis, Wiederherstellungspunkt als
+SchalterZeile, Softwarepakete als SchalterKaestchen. Sensorzustand im Fensterkopf "Sensoren …". Gesamtläufe der Tests
+parallel (Start-MinibenchLauf, Complete-MinibenchLauf, Get-MinibenchLaufVorlage).
 
 Inhalt von 4.16 (Doku\Änderungen_v4.16.txt): Läufe 4.15 auf DESKTOP-5F7D9V7 und Deck-Karte 243. Cache-Schlüssel der
 Oberfläche ohne Pfade (Get-CachedTypeKey), Sensorgruppen und Zuverlässigkeitszähler, die nicht antworten, je Gerät 14 Tage
@@ -83,6 +91,7 @@ Neue Seite: eigene Datei DiagGui_<Name>.cs ohne using-Zeilen, in Oberflaeche.ps1
 (Get-GuiText in tests\Hilfen.ps1), nicht in einer bestimmten Datei.
 
 ## Versionen bisher (je eine Zeile, neueste zuerst)
+4.17 Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests.
 4.16 Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs.
 4.15 Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt.
 4.14 Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven, Hintergrundsperre sichtbar.
@@ -160,7 +169,12 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
 21. Offen nach 4.16: Start von powershell.exe einzeln 12 s statt unter 2 s (Ursache nicht belegt, Virenschutz vermutet);
     Lücken von 30 bis 54 s nach der Momentaufnahme der Diagnose (prüfen, ob sie mit den ausgesetzten Speicherabfragen
     verschwinden); Lauf 6666K_20261205_1531 nennt im Protokoll ohne Bericht "abgebrochen", der Checkpoint "regulär
-    abgeschlossen".## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
+    abgeschlossen".
+22. 4.17 von Hand bestätigen: Startseite, Kopf von Wartung und Optimierung und Schalter der Softwarepakete bei 125 und
+    150 % und im dunklen Schema; Datenbank mit markiertem Gerät (Detailbereich, Verlauf, Name ändern, Haken ins
+    Dashboard); Dauer von Bauen.cmd mit den parallelen Gesamtläufen.
+
+## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
 Befehlspalette (Strg+K); Software aktualisieren über winget upgrade; Erweiterungen des Umzugs (Treiber exportieren,
 Produktschlüssel, WLAN-Profile, BitLocker-Hinweis); zusätzliche Diagnosepunkte (LAN-Geschwindigkeit, ausstehende
@@ -237,8 +251,16 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
     führt nur der Eintrag Sensoren live der Seitenleiste zu einer Seite (laufSensorenOffen), alle anderen zur Laufansicht.
 30. Dateien im Datenordner, die überschrieben werden (Einstellungen.json, Geraete.json, Voreinstellungen.json,
     Netzwerk.json), nur mit SchreibeDateiSicher (Oberfläche) bzw. Write-TextFileSafe (Arbeitsprozess) schreiben.
+31. Datenbank ab 4.17: Die Kopfzeile eines Geräts ist kein Lauf (DbZeile.Geraet). DbMarkierte und SelectedDbEntry
+    liefern nur Läufe; wer das markierte Gerät braucht, nimmt DbMarkiertesGeraet. Ihr E ist der Lauf mit den gezeigten
+    Messwerten (Haken, Dashboard), Neu der neueste Lauf (Datum, Verlauf). Markierung über den Neuaufbau mit
+    DbMarkSchluessel (Gerät über seinen Schlüssel).
+32. Gesamtläufe der Tests laufen ab 4.17 gleichzeitig (bis zu sechs). Ein neuer Fall braucht nur einen Eintrag in
+    $global:LaufFaelle; er darf nichts außerhalb seines eigenen Ordners (Wurzel, TEMP, Datenordner) schreiben.
+
 ## Letzter Commit
-Release-Commit v4.16 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+Release-Commit v4.17 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+30e0e13 Release v4.16: Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs,
 e954e22 Release v4.15: Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt,
 640c4f9 Doku: Deck-Zugang über deck.ps1, Ideen 20 bis 27,
 8a79ed4 Release v4.14: Was ist neu beim Update, Tasten in der Datenbank, hervorgehobene Kurven,
