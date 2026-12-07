@@ -172,7 +172,26 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
     abgeschlossen".
 22. 4.17 von Hand bestätigen: Startseite, Kopf von Wartung und Optimierung und Schalter der Softwarepakete bei 125 und
     150 % und im dunklen Schema; Datenbank mit markiertem Gerät (Detailbereich, Verlauf, Name ändern, Haken ins
-    Dashboard); Dauer von Bauen.cmd mit den parallelen Gesamtläufen.
+    Dashboard). Dauer von Bauen.cmd mit den parallelen Gesamtläufen: 7:07 (Tests 411 s, vorher rund 14 Min.).
+    Läufe vom 07.12.2026 auf DESKTOP-5F7D9V7 (4.17) bestätigen 20: zweiter Lauf "Datenträger übersprungen", Sensoren in
+    3,7 s statt 39,1 s geöffnet, Lasttest bis zur Last 13 s statt 51 s. Zu 21: Der Lauf vom 05.12.2026 15:31 hatte den
+    Bericht geschrieben und endete im letzten Schritt (Protokoll_ohne_Bericht.txt, "abgebrochen"); der Absturz um 15:28
+    lag davor, nicht in einem Lauf. Der Arbeitsordner wurde beim nächsten Start entfernt.
+23. Falscher kritischer Befund "Verschleiß 100 %" (ADATA SP920SS auf DESKTOP-5F7D9V7, alle vier Diagnoseläufe seit
+    04.12.2026): Get-StorageReliabilityCounter meldet Wear 100 (und Temperatur max 0), smartctl dagegen Restleben 99 bis
+    100 % (Attribute 177, 231), keine reallokierten oder unkorrigierbaren Sektoren. Module\Diagnose\Ablauf.ps1 wertet
+    Wear ohne Abgleich mit SMART aus. Dazu "Geschrieben 5 GB" bei 3600 Betriebsstunden (Attribut 241 in unbekannter
+    Einheit, Diagnose\SMART_Auswertungen.ps1). Deck-Karte in "▶ Für Claude".
+24. Falsche Warnung "Unter Einzelkernlast nur 23 % des Basistakts" (DESKTOP-5F7D9V7, 07.12.2026 11:14) bei normaler
+    Punktzahl (99 % der Referenz): Die Einzelkernmessung dauerte 88 s statt rund 10 s, weil die Zuverlässigkeitszähler
+    in dieser Zeit hingen (11:17:18 abgeschaltet); der Takt stammt aus der blockierten Sensorabfrage (805 MHz, im
+    nächsten Lauf 4.411 MHz). Damit ist der Einzelkern-Befund aus 19 nicht behoben. Deck-Karte in "▶ Für Claude".
+25. Gerätename geht verloren: Rename-DbLauf (Kern\Ablage.ps1) benennt nur vorhandene Läufe um, neue Läufe heißen
+    wieder nach dem Rechner. Seit 4.17 nimmt die Gerätezeile den Namen des neuesten Laufs, daher steht "6666K" nach den
+    Läufen vom 07.12.2026 als "DESKTOP-5F7D9V7 (…)" in der Datenbank. Deck-Karte in "▶ Für Claude".
+26. Diagnose "Datenträger und Volumes" 39 s auf DESKTOP-5F7D9V7: Get-StorageReliabilityCounter läuft dort ohne Frist
+    und ohne den Vermerk in Geraete.json (SensorAus "Zuverlaessigkeit"), den die Sensoren beachten. Deck-Karte in
+    "▶ Für Claude".
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
