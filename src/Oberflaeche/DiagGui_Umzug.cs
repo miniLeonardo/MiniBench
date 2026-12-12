@@ -1,7 +1,10 @@
 ﻿// Seite System-Umzug (Teilklasse DiagGui)
 public partial class DiagGui
 {
-    static long SafeDirectorySize(string path)
+    static long SafeDirectorySize(string path) { return SafeDirectorySize(path, null); }
+
+    // abbruch: ab v4.18 für den Schnell-Scan im Hintergrund, endet beim nächsten Ordner
+    static long SafeDirectorySize(string path, Func<bool> abbruch)
     {
         if (String.IsNullOrEmpty(path) || !Directory.Exists(path)) return 0;
         long total = 0;
@@ -11,6 +14,7 @@ public partial class DiagGui
             q.Enqueue(path);
             while (q.Count > 0)
             {
+                if (abbruch != null && abbruch()) break;
                 string cur = q.Dequeue();
                 try
                 {
@@ -34,6 +38,105 @@ public partial class DiagGui
         }
         catch { }
         return total;
+    }
+
+    // ab v4.18 (Idee 23): Ergebnis des Schnell-Scans. Ermittelt wird es im Hintergrund (UmzugScan), angewendet im
+    // Oberflächen-Thread; bis v4.17 maß der Scan im Oberflächen-Thread, und das Fenster reagierte so lange nicht.
+    internal class UmzugScanErgebnis
+    {
+        public string[] LibPfad = new string[0];
+        public long[] LibGroesse = new long[0];
+        public bool Hintergrundbild, Winget, Terminal;
+        public List<string> Browser = new List<string>(), Mail = new List<string>(), Dev = new List<string>(), Tools = new List<string>();
+        public List<string> ZusatzPfad = new List<string>();
+        public List<long> ZusatzGroesse = new List<long>();
+    }
+    // Für den Selbsttest: ersetzt den Scan dieses PCs (Argument: Abbruchabfrage)
+    internal static Func<Func<bool>, UmzugScanErgebnis> UmzugScanVorgabe = null;
+
+    static UmzugScanErgebnis UmzugScan(Func<bool> abbruch)
+    {
+        if (UmzugScanVorgabe != null) return UmzugScanVorgabe(abbruch);
+        UmzugScanErgebnis r = new UmzugScanErgebnis();
+        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string roamApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        r.LibPfad = new string[] {
+            GetUserShellFolder("Desktop", Environment.SpecialFolder.Desktop),
+            GetUserShellFolder("Personal", Environment.SpecialFolder.MyDocuments),
+            GetDownloadsPath(),
+            GetUserShellFolder("My Pictures", Environment.SpecialFolder.MyPictures),
+            GetUserShellFolder("My Music", Environment.SpecialFolder.MyMusic),
+            GetUserShellFolder("My Video", Environment.SpecialFolder.MyVideos) };
+        r.LibGroesse = new long[r.LibPfad.Length];
+        for (int i = 0; i < r.LibPfad.Length; i++)
+        {
+            if (abbruch()) return r;
+            r.LibGroesse[i] = SafeDirectorySize(r.LibPfad[i], abbruch);
+        }
+
+        try { r.Hintergrundbild = File.Exists(Path.Combine(roamApp, "Microsoft\\Windows\\Themes\\TranscodedWallpaper")); } catch { }
+        string wgPath;
+        r.Winget = IsWingetAvailable(out wgPath);
+
+        if (Directory.Exists(Path.Combine(localApp, "Microsoft\\Edge\\User Data"))) r.Browser.Add("Microsoft Edge");
+        if (Directory.Exists(Path.Combine(localApp, "Google\\Chrome\\User Data"))) r.Browser.Add("Google Chrome");
+        if (Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox"))) r.Browser.Add("Mozilla Firefox");
+        if (Directory.Exists(Path.Combine(localApp, "BraveSoftware\\Brave-Browser\\User Data"))) r.Browser.Add("Brave Browser");
+        if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera Stable"))) r.Browser.Add("Opera");
+        if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera GX Stable"))) r.Browser.Add("Opera GX");
+        if (Directory.Exists(Path.Combine(localApp, "Vivaldi\\User Data"))) r.Browser.Add("Vivaldi");
+
+        if (Directory.Exists(Path.Combine(roamApp, "Thunderbird\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Thunderbird"))) r.Mail.Add("Mozilla Thunderbird");
+
+        if (Directory.Exists(Path.Combine(roamApp, "Code\\User"))) r.Dev.Add("VS Code");
+        if (Directory.Exists(Path.Combine(roamApp, "Cursor\\User"))) r.Dev.Add("Cursor Editor");
+        if (Directory.Exists(Path.Combine(roamApp, "Notepad++"))) r.Dev.Add("Notepad++");
+        if (File.Exists(Path.Combine(userProf, ".gitconfig"))) r.Dev.Add("Git (.gitconfig)");
+        if (Directory.Exists(Path.Combine(docs, "WindowsPowerShell")) || Directory.Exists(Path.Combine(docs, "PowerShell"))) r.Dev.Add("PowerShell Profile");
+
+        if (Directory.Exists(Path.Combine(roamApp, "FileZilla"))) r.Tools.Add("FileZilla");
+        if (File.Exists(Path.Combine(roamApp, "WinSCP.ini"))) r.Tools.Add("WinSCP");
+        if (Directory.Exists(Path.Combine(roamApp, "GHISLER"))) r.Tools.Add("Total Commander");
+        try {
+            using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\SimonTatham\\PuTTY\\Sessions")) {
+                if (rk != null && rk.SubKeyCount > 0) r.Tools.Add("PuTTY (" + rk.SubKeyCount + " Sessions)");
+            }
+        } catch { }
+
+        try {
+            string pkgDir = Path.Combine(localApp, "Packages");
+            if (Directory.Exists(pkgDir)) {
+                foreach (string d in Directory.GetDirectories(pkgDir, "Microsoft.WindowsTerminal_*")) {
+                    if (File.Exists(Path.Combine(d, "LocalState\\settings.json"))) { r.Terminal = true; break; }
+                }
+            }
+        } catch { }
+
+        // Zusatzordner im Stamm von C:
+        try {
+            string[] sysBlack = new string[] {
+                "windows", "program files", "program files (x86)", "programdata",
+                "system volume information", "$recycle.bin", "$winreagent", "recovery",
+                "perflogs", "users", "msocache", "boot", "efi", "$sysreset", "$windows.~bt", "$windows.~ws", "documents and settings", "inetpub", "config.msi", "deliveryoptimization", "amd", "intel", "nvidia", "dell", "hp", "lenovo", "asus", "acer", "realtek", "drivers", "treiber", "swsetup", "drvdwn", "sources", "support", "temp", "tmp", "cache", "caches", "minidump", "crashdumps", "found.000", "found.001", "wsl", "vhds"
+            };
+            HashSet<string> blSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string b in sysBlack) blSet.Add(b);
+            DirectoryInfo cRoot = new DirectoryInfo("C:\\");
+            if (cRoot.Exists) {
+                foreach (DirectoryInfo di in cRoot.GetDirectories()) {
+                    if (abbruch()) return r;
+                    if (di.Name.StartsWith(".") || di.Name.StartsWith("$") || blSet.Contains(di.Name)) continue;
+                    if ((di.Attributes & FileAttributes.System) != 0) continue;
+                    if ((di.Attributes & FileAttributes.Hidden) != 0) continue;
+                    r.ZusatzPfad.Add(di.FullName);
+                    r.ZusatzGroesse.Add(SafeDirectorySize(di.FullName, abbruch));
+                }
+            }
+        } catch { }
+        return r;
     }
 
     static string FormatByteSize(long bytes)
@@ -102,6 +205,9 @@ public partial class DiagGui
     internal bool subUmzugProfileOffen, subUmzugWlanOffen = true;
     internal ZeilenKarte karteUmzugZusatz;
     internal Label lblUmzugGroesse, lblUmzugPlatz;
+    // ab v4.18: Knopf und Status des Schnell-Scans (für den Selbsttest)
+    internal Button btnUmzugScan;
+    internal Label lblUmzugScanInfo;
     // Größe und freien Platz neu rechnen und die Farben der Hinweise setzen (auch nach einem Wechsel des Farbschemas)
     internal Action umzugRechne;
 
@@ -447,78 +553,18 @@ public partial class DiagGui
             return z;
         };
 
-        Action runScan = delegate {
-            btnStartScan.Enabled = false;
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string roamApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-
-            string[] libPfad = new string[] {
-                GetUserShellFolder("Desktop", Environment.SpecialFolder.Desktop),
-                GetUserShellFolder("Personal", Environment.SpecialFolder.MyDocuments),
-                GetDownloadsPath(),
-                GetUserShellFolder("My Pictures", Environment.SpecialFolder.MyPictures),
-                GetUserShellFolder("My Music", Environment.SpecialFolder.MyMusic),
-                GetUserShellFolder("My Video", Environment.SpecialFolder.MyVideos) };
-
-            // Echte Größenmessung der Bibliotheken: Größe als Etikett, der Ordner als Beschreibung der Zeile
+        // Ergebnis des Schnell-Scans in die Seite übernehmen (Oberflächen-Thread)
+        Action<UmzugScanErgebnis> scanAnwenden = delegate(UmzugScanErgebnis r) {
             int libCount = 0;
-            for (int i = 0; i < libPfad.Length; i++)
+            for (int i = 0; i < r.LibPfad.Length && i < libSize.Length; i++)
             {
-                bool da = !String.IsNullOrEmpty(libPfad[i]) && Directory.Exists(libPfad[i]);
-                libSize[i] = SafeDirectorySize(libPfad[i]);
+                bool da = !String.IsNullOrEmpty(r.LibPfad[i]) && Directory.Exists(r.LibPfad[i]);
+                libSize[i] = r.LibGroesse[i];
                 SetText(libGroesse[i], da ? FormatByteSize(libSize[i]) : "");
-                umzugLibRows[i].Description = da ? libPfad[i] : "Ordner auf diesem PC nicht gefunden";
+                umzugLibRows[i].Description = da ? r.LibPfad[i] : "Ordner auf diesem PC nicht gefunden";
                 if (da) libCount++;
             }
-
-            bool hasWp = false;
-            try { hasWp = File.Exists(Path.Combine(roamApp, "Microsoft\\Windows\\Themes\\TranscodedWallpaper")); } catch { }
-
-            string wgPath;
-            bool hasWg = IsWingetAvailable(out wgPath);
-
-            List<string> foundBrowsers = new List<string>();
-            if (Directory.Exists(Path.Combine(localApp, "Microsoft\\Edge\\User Data"))) foundBrowsers.Add("Microsoft Edge");
-            if (Directory.Exists(Path.Combine(localApp, "Google\\Chrome\\User Data"))) foundBrowsers.Add("Google Chrome");
-            if (Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox"))) foundBrowsers.Add("Mozilla Firefox");
-            if (Directory.Exists(Path.Combine(localApp, "BraveSoftware\\Brave-Browser\\User Data"))) foundBrowsers.Add("Brave Browser");
-            if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera Stable"))) foundBrowsers.Add("Opera");
-            if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera GX Stable"))) foundBrowsers.Add("Opera GX");
-            if (Directory.Exists(Path.Combine(localApp, "Vivaldi\\User Data"))) foundBrowsers.Add("Vivaldi");
-
-            List<string> foundMail = new List<string>();
-            if (Directory.Exists(Path.Combine(roamApp, "Thunderbird\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Thunderbird"))) foundMail.Add("Mozilla Thunderbird");
-
-            List<string> foundDev = new List<string>();
-            if (Directory.Exists(Path.Combine(roamApp, "Code\\User"))) foundDev.Add("VS Code");
-            if (Directory.Exists(Path.Combine(roamApp, "Cursor\\User"))) foundDev.Add("Cursor Editor");
-            if (Directory.Exists(Path.Combine(roamApp, "Notepad++"))) foundDev.Add("Notepad++");
-            if (File.Exists(Path.Combine(userProf, ".gitconfig"))) foundDev.Add("Git (.gitconfig)");
-            if (Directory.Exists(Path.Combine(docs, "WindowsPowerShell")) || Directory.Exists(Path.Combine(docs, "PowerShell"))) foundDev.Add("PowerShell Profile");
-
-            List<string> foundTools = new List<string>();
-            if (Directory.Exists(Path.Combine(roamApp, "FileZilla"))) foundTools.Add("FileZilla");
-            if (File.Exists(Path.Combine(roamApp, "WinSCP.ini"))) foundTools.Add("WinSCP");
-            if (Directory.Exists(Path.Combine(roamApp, "GHISLER"))) foundTools.Add("Total Commander");
-            try {
-                using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\SimonTatham\\PuTTY\\Sessions")) {
-                    if (rk != null && rk.SubKeyCount > 0) foundTools.Add("PuTTY (" + rk.SubKeyCount + " Sessions)");
-                }
-            } catch { }
-
-            bool hasTerminal = false;
-            try {
-                string pkgDir = Path.Combine(localApp, "Packages");
-                if (Directory.Exists(pkgDir)) {
-                    foreach (string d in Directory.GetDirectories(pkgDir, "Microsoft.WindowsTerminal_*")) {
-                        if (File.Exists(Path.Combine(d, "LocalState\\settings.json"))) { hasTerminal = true; break; }
-                    }
-                }
-            } catch { }
-
-            int totalFound = libCount + (hasWp ? 1 : 0) + (hasWg ? 1 : 0) + foundBrowsers.Count + foundMail.Count + foundDev.Count + foundTools.Count + (hasTerminal ? 1 : 0);
+            int totalFound = libCount + (r.Hintergrundbild ? 1 : 0) + (r.Winget ? 1 : 0) + r.Browser.Count + r.Mail.Count + r.Dev.Count + r.Tools.Count + (r.Terminal ? 1 : 0);
 
             gescannt = true;
             lblScanInfo.Text = "\u2713 Scan abgeschlossen: " + totalFound + " Komponenten und Profile auf diesem PC erkannt.";
@@ -528,11 +574,11 @@ public partial class DiagGui
             subUmzugProfile.Inhalt.SuspendLayout();
             subUmzugProfile.Inhalt.Controls.Clear();
             chkProfBrowser = null; chkProfMail = null; chkProfDev = null; chkProfTools = null; chkProfTerm = null;
-            if (foundBrowsers.Count > 0) chkProfBrowser = profilZeile("Webbrowser", foundBrowsers, "Sichert Lesezeichen, Sitzungen und Einstellungen der erkannten Webbrowser.");
-            if (foundMail.Count > 0) chkProfMail = profilZeile("E-Mail-Programme", foundMail, "Sichert Kontoeinstellungen, Adressb\u00FCcher und E-Mail-Profile von Mozilla Thunderbird.");
-            if (foundDev.Count > 0) chkProfDev = profilZeile("Entwicklung und Editoren", foundDev, "Sichert Benutzereinstellungen, Tastenbelegungen und Konfigurationsdateien von Entwicklungswerkzeugen.");
-            if (foundTools.Count > 0) chkProfTools = profilZeile("Werkzeuge und Fernzugriff", foundTools, "Sichert Serverlisten, FTP-Verbindungen und Session-Profile g\u00E4ngiger Hilfswerkzeuge.");
-            if (hasTerminal) chkProfTerm = profilZeile("Windows Terminal", new List<string>(new string[] { "settings.json" }), "Sichert benutzerdefinierte Profile und Farbschemata des Windows Terminals.");
+            if (r.Browser.Count > 0) chkProfBrowser = profilZeile("Webbrowser", r.Browser, "Sichert Lesezeichen, Sitzungen und Einstellungen der erkannten Webbrowser.");
+            if (r.Mail.Count > 0) chkProfMail = profilZeile("E-Mail-Programme", r.Mail, "Sichert Kontoeinstellungen, Adressb\u00FCcher und E-Mail-Profile von Mozilla Thunderbird.");
+            if (r.Dev.Count > 0) chkProfDev = profilZeile("Entwicklung und Editoren", r.Dev, "Sichert Benutzereinstellungen, Tastenbelegungen und Konfigurationsdateien von Entwicklungswerkzeugen.");
+            if (r.Tools.Count > 0) chkProfTools = profilZeile("Werkzeuge und Fernzugriff", r.Tools, "Sichert Serverlisten, FTP-Verbindungen und Session-Profile g\u00E4ngiger Hilfswerkzeuge.");
+            if (r.Terminal) chkProfTerm = profilZeile("Windows Terminal", new List<string>(new string[] { "settings.json" }), "Sichert benutzerdefinierte Profile und Farbschemata des Windows Terminals.");
             if (subUmzugProfile.Inhalt.Controls.Count == 0) {
                 Label lblNoProfs = Lbl("Keine Anwendungsprofile auf diesem PC gefunden (Browser, E-Mail, Editoren, Werkzeuge).", 8.5f, false, UI.Muted);
                 lblNoProfs.Margin = new Padding(0, 0, 0, UI.S(2));
@@ -545,35 +591,19 @@ public partial class DiagGui
             customBoxes.Clear();
             customPaths.Clear();
             customSizes.Clear();
-
-            try {
-                string[] sysBlack = new string[] {
-                    "windows", "program files", "program files (x86)", "programdata",
-                    "system volume information", "$recycle.bin", "$winreagent", "recovery",
-                    "perflogs", "users", "msocache", "boot", "efi", "$sysreset", "$windows.~bt", "$windows.~ws", "documents and settings", "inetpub", "config.msi", "deliveryoptimization", "amd", "intel", "nvidia", "dell", "hp", "lenovo", "asus", "acer", "realtek", "drivers", "treiber", "swsetup", "drvdwn", "sources", "support", "temp", "tmp", "cache", "caches", "minidump", "crashdumps", "found.000", "found.001", "wsl", "vhds"
-                };
-                HashSet<string> blSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (string b in sysBlack) blSet.Add(b);
-
-                DirectoryInfo cRoot = new DirectoryInfo("C:\\");
-                if (cRoot.Exists) {
-                    foreach (DirectoryInfo di in cRoot.GetDirectories()) {
-                        if (di.Name.StartsWith(".") || di.Name.StartsWith("$") || blSet.Contains(di.Name)) continue;
-                        if ((di.Attributes & FileAttributes.System) != 0) continue;
-                        if ((di.Attributes & FileAttributes.Hidden) != 0) continue;
-
-                        long cSize = SafeDirectorySize(di.FullName);
-                        string cSizeStr = FormatByteSize(cSize);
-                        LaufwerkZeile cb = new LaufwerkZeile("C:\\" + di.Name, "", cSizeStr, false);
-                        cb.Tag = di.FullName;
-                        Tip(cb, "Sichert das Verzeichnis C:\\" + di.Name + " (" + cSizeStr + ") in den Unterordner C_Laufwerk_Zusatz.");
-                        cb.CheckedChanged += delegate { updateCalc(); };
-                        customBoxes.Add(cb);
-                        customPaths.Add(di.FullName);
-                        customSizes.Add(cSize);
-                    }
-                }
-            } catch { }
+            for (int i = 0; i < r.ZusatzPfad.Count; i++) {
+                string pfad = r.ZusatzPfad[i];
+                long cSize = i < r.ZusatzGroesse.Count ? r.ZusatzGroesse[i] : 0;
+                string name = Path.GetFileName(pfad.TrimEnd('\\'));
+                string cSizeStr = FormatByteSize(cSize);
+                LaufwerkZeile cb = new LaufwerkZeile("C:\\" + name, "", cSizeStr, false);
+                cb.Tag = pfad;
+                Tip(cb, "Sichert das Verzeichnis C:\\" + name + " (" + cSizeStr + ") in den Unterordner C_Laufwerk_Zusatz.");
+                cb.CheckedChanged += delegate { updateCalc(); };
+                customBoxes.Add(cb);
+                customPaths.Add(pfad);
+                customSizes.Add(cSize);
+            }
 
             karteUmzugZusatz.Leere();
             if (customBoxes.Count > 0) {
@@ -587,12 +617,60 @@ public partial class DiagGui
                 karteUmzugZusatz.Frei(lblNoC);
             }
             karteUmzugZusatz.Breite(karteUmzugZusatz.Karte.Width);
-
-            btnStartScan.Enabled = true;
             updateCalc();
         };
 
+        // ab v4.18 (Idee 23): Der Scan läuft als Hintergrundarbeit wie Sicherung und winget. Das Fenster bleibt bedienbar,
+        // Lauf, Live-Ansicht und Sicherung warten (Vorgabe 7: Messungen nie parallel zu anderer Last), der Knopf bricht ab.
+        HintergrundArbeit scanArbeit = null;
+        string scanKnopfText = btnStartScan.Text;
+        string scanKnopfTip = tip.GetToolTip(btnStartScan);
+        Action scanEnde = delegate {
+            btnStartScan.Text = scanKnopfText; Tip(btnStartScan, scanKnopfTip);
+            btnStartScan.Enabled = true; btnStartUmzug.Enabled = true;
+        };
+        Action runScan = delegate {
+            if (scanArbeit != null) {
+                // zweiter Klick: abbrechen
+                scanArbeit.Abgebrochen = true;
+                btnStartScan.Enabled = false;
+                lblScanInfo.Text = "Scan wird abgebrochen ...";
+                return;
+            }
+            if (running) { UI.Hinweis("W\u00E4hrend eines Laufs startet kein Schnell-Scan.", "System-Umzug", this); return; }
+            if (HintergrundBelegt("Der Schnell-Scan")) return;
+            HintergrundArbeit arbeit = HintergrundBeginnen("Der Schnell-Scan des System-Umzugs");
+            if (arbeit == null) return;
+            scanArbeit = arbeit;
+            btnStartScan.Text = "Scan abbrechen";
+            Tip(btnUmzugScan, "Bricht den laufenden Schnell-Scan ab. Bisher gemessene Werte werden nicht \u00FCbernommen.");
+            btnStartUmzug.Enabled = false;
+            lblScanInfo.Text = "Schnell-Scan l\u00E4uft: Bibliotheken, Profile und Stammordner von C: werden gemessen ...";
+            lblScanInfo.ForeColor = UI.Muted;
+            System.Threading.Thread t = new System.Threading.Thread(delegate() {
+                UmzugScanErgebnis r = null;
+                try { r = UmzugScan(delegate { return arbeit.Abgebrochen; }); } catch { r = null; }
+                try {
+                    BeginInvoke(new MethodInvoker(delegate {
+                        HintergrundEnde(arbeit);
+                        scanArbeit = null;
+                        if (hintergrundGeschlossen || IsDisposed) return;
+                        scanEnde();
+                        if (arbeit.Abgebrochen || r == null) {
+                            lblScanInfo.Text = arbeit.Abgebrochen ? "Schnell-Scan abgebrochen. Die bisherigen Angaben bleiben." : "Schnell-Scan fehlgeschlagen. Die bisherigen Angaben bleiben.";
+                            lblScanInfo.ForeColor = arbeit.Abgebrochen ? UI.Muted : UI.Warn;
+                            return;
+                        }
+                        scanAnwenden(r);
+                    }));
+                } catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        };
+
         btnStartScan.Click += delegate { runScan(); };
+        btnUmzugScan = btnStartScan; lblUmzugScanInfo = lblScanInfo;
 
         updateCalc();
 

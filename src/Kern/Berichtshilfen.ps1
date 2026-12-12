@@ -162,6 +162,73 @@ function Repair-Utf8AsOem([string]$Text) {
     return $Text
 }
 
+# Prozessgruppe (Windows Job Object, ab v4.18, Idee 2): Invoke-External legt jeden gestarteten Prozess in eine eigene Gruppe.
+# Bei Zeitüberschreitung oder Überspringen endet die ganze Gruppe, auch Unterprozesse (ein Installer, den winget startet;
+# ping hinter cmd /c), die sonst weiterliefen und die Ausgabe-Pipe offen hielten. Stürzt der Arbeitsprozess ab, schließt
+# Windows die Gruppe und beendet sie mit. Endet ein Programm regulär, wird die Gruppe ohne Beenden freigegeben: Was es
+# bewusst weiterlaufen lässt, läuft weiter wie bisher. Ohne C# (eingeschränkte Sprache) oder wenn Windows die Zuordnung
+# ablehnt, bleibt es beim Beenden des einen Prozesses.
+# Übersetzt den C#-Teil (einmal je Prozess). Invoke-External ruft das vor dem Start auf, damit zwischen Start und Zuordnung
+# nur Millisekunden liegen; ein Unterprozess, der in dieser Zeit schon entsteht, bleibt außerhalb der Gruppe.
+function Test-Prozessgruppe {
+    if ($script:ProzessgruppeFehlt) { return $false }
+    if (-not ('MinibenchProzessgruppe' -as [type])) {
+        $code = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MinibenchProzessgruppe
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct Grenzen { public long ProzessZeit; public long GruppenZeit; public uint Flags; public UIntPtr MinArbeitssatz; public UIntPtr MaxArbeitssatz; public uint MaxProzesse; public UIntPtr Affinitaet; public uint Prioritaet; public uint Planung; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct EaZaehler { public ulong a, b, c, d, e, f; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ErwGrenzen { public Grenzen Basis; public EaZaehler Ea; public UIntPtr ProzessSpeicher; public UIntPtr GruppenSpeicher; public UIntPtr SpitzeProzess; public UIntPtr SpitzeGruppe; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr attr, string name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int klasse, ref ErwGrenzen info, uint laenge);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr prozess);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateJobObject(IntPtr job, uint code);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr h);
+    const uint BeendenBeimSchliessen = 0x2000;
+    static bool Setze(IntPtr job, uint flags)
+    {
+        ErwGrenzen e = new ErwGrenzen(); e.Basis.Flags = flags;
+        return SetInformationJobObject(job, 9, ref e, (uint)Marshal.SizeOf(typeof(ErwGrenzen)));
+    }
+    public static IntPtr Neu(IntPtr prozess)
+    {
+        IntPtr j = CreateJobObject(IntPtr.Zero, null);
+        if (j == IntPtr.Zero) return IntPtr.Zero;
+        if (!Setze(j, BeendenBeimSchliessen) || !AssignProcessToJobObject(j, prozess)) { CloseHandle(j); return IntPtr.Zero; }
+        return j;
+    }
+    public static void Beenden(IntPtr j) { if (j != IntPtr.Zero) TerminateJobObject(j, 1); }
+    public static void Freigeben(IntPtr j) { if (j == IntPtr.Zero) return; Setze(j, 0); CloseHandle(j); }
+}
+'@
+        try {
+            if (Test-Path function:Add-CachedType) { Add-CachedType 'LeosMinibench-Prozessgruppe' $code } else { Add-Type -TypeDefinition $code -ErrorAction Stop }
+        } catch { }
+        if (-not ('MinibenchProzessgruppe' -as [type])) { $script:ProzessgruppeFehlt = $true; return $false }
+    }
+    return $true
+}
+
+function New-Prozessgruppe([Diagnostics.Process]$Prozess) {
+    if (-not (Test-Prozessgruppe)) { return [IntPtr]::Zero }
+    try { return ('MinibenchProzessgruppe' -as [type])::Neu($Prozess.Handle) } catch { return [IntPtr]::Zero }
+}
+
+# Prozess und, wenn vorhanden, seine ganze Gruppe beenden
+function Stop-Prozessgruppe([Diagnostics.Process]$Prozess, [IntPtr]$Gruppe) {
+    if ($Gruppe -ne [IntPtr]::Zero) { try { ('MinibenchProzessgruppe' -as [type])::Beenden($Gruppe) } catch { } }
+    try { if (-not $Prozess.HasExited) { $Prozess.Kill() } } catch { }
+}
+
+function Close-Prozessgruppe([IntPtr]$Gruppe) {
+    if ($Gruppe -ne [IntPtr]::Zero) { try { ('MinibenchProzessgruppe' -as [type])::Freigeben($Gruppe) } catch { } }
+}
+
 function Invoke-External {
     param([string]$File, [string]$Arguments = '', [int]$TimeoutSec = 600, [Text.Encoding]$Encoding = $script:OemEnc, [string]$Progress = '', [int]$ExpectedSec = 0, [switch]$OhneUeberspringen)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -173,31 +240,43 @@ function Invoke-External {
     $psi.StandardOutputEncoding = $Encoding; $psi.StandardErrorEncoding = $Encoding
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $mitGruppe = (Test-Path function:New-Prozessgruppe) -and (Test-Prozessgruppe)
     try { [void]$p.Start() } catch { return [pscustomobject]@{ ExitCode = -1; Output = ''; Error = $_.Exception.Message; TimedOut = $false } }
+    $gruppe = $(if ($mitGruppe) { New-Prozessgruppe $p } else { [IntPtr]::Zero })
     $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
     $sw = [Diagnostics.Stopwatch]::StartNew(); $timedOut = $false
-    while (-not $p.WaitForExit(500)) {
-        # -OhneUeberspringen: Hilfsmodi außerhalb eines Laufs (winget der Seite Tools) reagieren nicht auf skip.flag eines laufenden Laufs
-        if (-not $OhneUeberspringen -and (Get-Command Test-SkipRequested -ErrorAction SilentlyContinue) -and (Test-SkipRequested)) {
-            try { $p.Kill() } catch { }
-            throw (New-Object System.OperationCanceledException 'Vom Benutzer übersprungen')
+    try {
+        while (-not $p.WaitForExit(500)) {
+            # -OhneUeberspringen: Hilfsmodi außerhalb eines Laufs (winget der Seite Tools) reagieren nicht auf skip.flag eines laufenden Laufs
+            if (-not $OhneUeberspringen -and (Get-Command Test-SkipRequested -ErrorAction SilentlyContinue) -and (Test-SkipRequested)) {
+                if (Test-Path function:Stop-Prozessgruppe) { Stop-Prozessgruppe $p $gruppe } else { try { $p.Kill() } catch { } }
+                throw (New-Object System.OperationCanceledException 'Vom Benutzer übersprungen')
+            }
+            if ($Progress) {
+                $st = 'läuft seit {0:hh\:mm\:ss}' -f $sw.Elapsed
+                if ($ExpectedSec -gt 0) { Show-Sub $Progress ($st + ('   (üblich: ca. {0} Min.)' -f [math]::Ceiling($ExpectedSec / 60))) ([int]([math]::Min(99.0, $sw.Elapsed.TotalSeconds / $ExpectedSec * 100.0))) }
+                else { Show-Sub $Progress $st }
+                # ab v2.7: Sensoren des Benchmarks während WinSAT
+                if ($script:BenchSens -and $script:BenchSens.On) { Add-BenchSensorSample }
+            }
+            if ($sw.Elapsed.TotalSeconds -ge $TimeoutSec) { $timedOut = $true; break }
         }
-        if ($Progress) {
-            $st = 'läuft seit {0:hh\:mm\:ss}' -f $sw.Elapsed
-            if ($ExpectedSec -gt 0) { Show-Sub $Progress ($st + ('   (üblich: ca. {0} Min.)' -f [math]::Ceiling($ExpectedSec / 60))) ([int]([math]::Min(99.0, $sw.Elapsed.TotalSeconds / $ExpectedSec * 100.0))) }
-            else { Show-Sub $Progress $st }
-            # ab v2.7: Sensoren des Benchmarks während WinSAT
-            if ($script:BenchSens -and $script:BenchSens.On) { Add-BenchSensorSample }
+        if ($Progress) { Hide-Sub }
+        if ($timedOut) {
+            if (Test-Path function:Stop-Prozessgruppe) { Stop-Prozessgruppe $p $gruppe } else { try { $p.Kill() } catch { } }
+            [void]$p.WaitForExit(5000)
         }
-        if ($sw.Elapsed.TotalSeconds -ge $TimeoutSec) { $timedOut = $true; break }
-    }
-    if ($Progress) { Hide-Sub }
-    if ($timedOut) { try { $p.Kill() } catch { } ; [void]$p.WaitForExit(5000) }
-    $res = [pscustomobject]@{
-        ExitCode = $(if ($timedOut) { -2 } else { $p.ExitCode })
-        Output   = ($o.Result -replace "`0", '')
-        Error    = ($e.Result -replace "`0", '')
-        TimedOut = $timedOut
+        # ab v4.18: Hält ein verbliebener Unterprozess die Ausgabe offen (ohne Prozessgruppe), nicht endlos auf sie warten
+        $offen = $(if ($timedOut) { 5000 } else { 30000 })
+        [void]$o.Wait($offen); [void]$e.Wait(1000)
+        $res = [pscustomobject]@{
+            ExitCode = $(if ($timedOut) { -2 } else { $p.ExitCode })
+            Output   = $(if ($o.IsCompleted) { $o.Result -replace "`0", '' } else { '' })
+            Error    = $(if ($e.IsCompleted) { $e.Result -replace "`0", '' } else { '' })
+            TimedOut = $timedOut
+        }
+    } finally {
+        if (Test-Path function:Close-Prozessgruppe) { Close-Prozessgruppe $gruppe }
     }
     $p.Dispose()
     return $res

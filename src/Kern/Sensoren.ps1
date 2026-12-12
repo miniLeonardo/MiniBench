@@ -842,6 +842,54 @@ function ConvertFrom-StorageTempRaw($Raw) {
     return $res
 }
 
+# Zuverlässigkeitszähler für die Diagnose (ab v4.18, Befund 26): alle Felder je Datenträger, im eigenen Runspace.
+# Bis v4.17 rief der Abschnitt "Datenträger und Volumes" Get-StorageReliabilityCounter ohne Frist auf und beachtete den
+# Vermerk in Geraete.json nicht, den die Sensoren seit v4.16 setzen (DESKTOP-5F7D9V7: 39 s).
+function Get-StorageReliabilityRaw {
+    $res = @()
+    try {
+        foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop)) {
+            $c = $null; try { $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch { }
+            if ($c) {
+                $res += [pscustomobject]@{ Id = [string]$d.DeviceId; Temperature = $c.Temperature; TemperatureMax = $c.TemperatureMax; Wear = $c.Wear
+                    PowerOnHours = $c.PowerOnHours; ReadErrorsTotal = $c.ReadErrorsTotal; ReadErrorsUncorrected = $c.ReadErrorsUncorrected
+                    WriteErrorsTotal = $c.WriteErrorsTotal; WriteErrorsUncorrected = $c.WriteErrorsUncorrected; StartStopCycleCount = $c.StartStopCycleCount
+                    ReadLatencyMax = $c.ReadLatencyMax; WriteLatencyMax = $c.WriteLatencyMax }
+            }
+        }
+    } catch { }
+    return $res
+}
+
+# Ergebnis: Status ok (Daten je Datenträger), aus (Vermerk in Geraete.json oder in diesem Lauf schon ohne Antwort; Seit =
+# Datum des Vermerks) oder frist (keine Antwort innerhalb von $TimeoutSec, ab jetzt für dieses Gerät vermerkt).
+function Get-StorageReliabilityData([int]$TimeoutSec = 15) {
+    $res = [pscustomobject]@{ Status = 'ok'; Daten = @(); Seit = $null; Sekunden = 0.0 }
+    $s = $script:Sens
+    $aus = Get-SensorAus
+    if ($aus.ContainsKey('Zuverlaessigkeit')) { $res.Status = 'aus'; $res.Seit = $aus['Zuverlaessigkeit']; return $res }
+    if ($s -and $s.StorageTimeout) { $res.Status = 'aus'; return $res }
+    $ps = $null
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $ps = [powershell]::Create()
+        [void]$ps.AddScript(${function:Get-StorageReliabilityRaw}.ToString())
+        $h = $ps.BeginInvoke()
+        if ($h.AsyncWaitHandle.WaitOne([math]::Max(1, $TimeoutSec) * 1000)) { $res.Daten = @($ps.EndInvoke($h) | Where-Object { $_ }) }
+        else {
+            try { [void]$ps.BeginStop($null, $null) } catch { }
+            $ps = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
+            $res.Status = 'frist'
+            if ($s) { $s.StorageTimeout = $true }
+            Add-SensorAus 'Zuverlaessigkeit'
+            try { Write-Checkpoint 'INFO' ('Diagnose: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht innerhalb von {0} s, abgeschaltet' -f $TimeoutSec) } catch { }
+        }
+    } catch { $res.Daten = @() }
+    finally { if ($ps) { try { $ps.Dispose() } catch { } } }
+    $res.Sekunden = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+    return $res
+}
+
 # Zuverlässigkeitszähler im Hintergrund (ab v4.15): Benchmark und Lasttest warten nicht mehr auf sie. Bis v4.14 wartete
 # schon der erste Messpunkt vor dem CPU-Benchmark bis zu 15 s (Praxistest vom 04.12.2026: die Abfrage antwortete nie).
 # Jetzt startet ein Aufruf die Abfrage und kehrt sofort zurück; ein späterer Aufruf holt das Ergebnis ab. Nur die

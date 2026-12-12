@@ -4,8 +4,9 @@
 # Test-NasPfad wird dafür ersetzt, Test-NasErreichbar läuft echt.
 BeforeAll {
     . (Join-Path $PSScriptRoot 'Hilfen.ps1')
-    Import-MinibenchTestModule -Parts 'Kern\Ablage.ps1' -Functions 'Test-IsNetworkPath' -Setup @'
+    Import-MinibenchTestModule -Parts 'Kern\Ablage.ps1' -Functions 'Test-IsNetworkPath', 'Get-DeviceSettingsPath', 'Read-DeviceSettings', 'Save-DeviceSettings', 'Write-TextFileSafe', 'Get-DeviceSetting', 'Update-DeviceSetting', 'Get-LaufName' -Setup @'
 function Send-GuiEvent { param([string]$Kind, [Parameter(ValueFromRemainingArguments = $true)][object[]]$Parts) }
+$script:DeviceSettingsFormat = 'Minibench-Geraete/1'
 '@
     function New-TestDir([string]$Prefix = 'd') {
         $d = Join-Path $TestDrive ($Prefix + '_' + [guid]::NewGuid().ToString('N'))
@@ -504,6 +505,34 @@ Describe 'Läufe entfernen und umbenennen' {
         $r.Fehler | Should -Be 1
         $x.Json | Should -Exist
         $x.Ordner | Should -Exist
+    }
+    # ab v4.18 (Befund 25): "6666K" stand nach neuen Läufen wieder als DESKTOP-5F7D9V7 in der Datenbank
+    It 'Umbenennen gilt für das Gerät: Anzeigename in Geraete.json, übrige Einstellungen bleiben, neue Läufe heißen so' {
+        $x = New-Lauf
+        $e = Get-Content -LiteralPath $x.Json -Raw | ConvertFrom-Json
+        $e | Add-Member -NotePropertyName Geraet -NotePropertyValue ([pscustomobject]@{ Id = 'G-6600K'; Guete = 'hoch' })
+        [IO.File]::WriteAllText($x.Json, ($e | ConvertTo-Json -Depth 5))
+        $gj = Join-Path $x.Root 'Geraete.json'
+        [IO.File]::WriteAllText($gj, (@{ Format = 'Minibench-Geraete/1'; Geraete = @{ 'G-6600K' = @{ Name = 'DESKTOP-5F7D9V7'; Werkzeuge = 'behalten'; Treiber = 'verwenden'; PawnIoVersion = '2.2'; Behalten = @('PawnIO'); SensorAus = @('Zuverlaessigkeit|2026-12-07'); Geaendert = '' } } } | ConvertTo-Json -Depth 5))
+        $r = MinibenchTest\Rename-DbLauf $x.Json '6666K' $x.Root
+        $r.Ok | Should -BeTrue
+        $g = (Get-Content -LiteralPath $gj -Raw | ConvertFrom-Json).Geraete.'G-6600K'
+        $g.Anzeigename | Should -Be '6666K'
+        $g.Name | Should -Be 'DESKTOP-5F7D9V7'
+        $g.Werkzeuge | Should -Be 'behalten'
+        @($g.SensorAus) | Should -Be @('Zuverlaessigkeit|2026-12-07')
+        # ein neuer Lauf auf diesem Gerät übernimmt den Namen
+        $mod = Get-Module MinibenchTest
+        & $mod { param($d) $script:DataDir = $d; $script:LaufName = $null; function script:Get-DeviceIdentity { [pscustomobject]@{ Id = 'G-6600K' } } } $x.Root
+        try { MinibenchTest\Get-LaufName | Should -Be '6666K' }
+        finally { & $mod { $script:DataDir = ''; $script:LaufName = $null; Remove-Item function:Get-DeviceIdentity -ErrorAction SilentlyContinue } }
+    }
+    It 'ohne gewählten Namen heißen Läufe nach dem Rechner' {
+        $mod = Get-Module MinibenchTest
+        $leer = New-TestDir 'leer'
+        & $mod { param($d) $script:DataDir = $d; $script:LaufName = $null; function script:Get-DeviceIdentity { [pscustomobject]@{ Id = 'G-NEU' } } } $leer
+        try { MinibenchTest\Get-LaufName | Should -Be $env:COMPUTERNAME }
+        finally { & $mod { $script:DataDir = ''; $script:LaufName = $null; Remove-Item function:Get-DeviceIdentity -ErrorAction SilentlyContinue } }
     }
     It 'Umbenennen ändert Name, Dateiname, Berichtsordner und den Verweis im Änderungsprotokoll' {
         $x = New-Lauf

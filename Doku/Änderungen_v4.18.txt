@@ -1,0 +1,148 @@
+﻿LEOS MINIBENCH 4.18: ÄNDERUNGEN
+===============================
+
+Auftrag vom 12.12.2026: das Nextcloud-Deck durchsehen, die Reihenfolge planen und so viel wie möglich umsetzen. Umgesetzt
+sind die Befunde 23 bis 26 aus den Läufen vom 07.12.2026 auf DESKTOP-5F7D9V7 (Core i5-6600K) und die Karten der Ideen 2,
+23, 28, 33, 34 und 35. Idee 36 (Aufnahmen aller Seiten per Skript) bleibt in "Für Claude", Idee 32 (Start ohne das ganze
+Skript) ist für 4.19 vorgesehen. Ereignisarten, Datenbankformat, Änderungsprotokoll, Vorlagen und Messverfahren sind
+unverändert; Benchmark- und Lasttestwerte bleiben vergleichbar ($script:MessreiheAb unverändert). Geraete.json bekommt
+das optionale Feld Anzeigename.
+
+
+1. DATENTRÄGER: VERSCHLEISS NACH SMART (BEFUND 23)
+  Bisher                      Die Diagnose meldete für die ADATA SP920SS in allen vier Läufen seit 04.12.2026 kritisch
+                              "Verschleiß 100 %". Der Wert kam aus Get-StorageReliabilityCounter (Wear) und wurde ohne
+                              Abgleich gewertet; smartctl meldete für dasselbe Laufwerk 99 bis 100 % Restlebensdauer und
+                              keine reallokierten oder unkorrigierbaren Sektoren.
+  Neu                         Die Windows-Werte ab 70 % werden erst nach den SMART-Daten bewertet
+                              (Resolve-DatentraegerVerschleiss). Gehört ein SMART-Datensatz zum Laufwerk (gleiche
+                              Seriennummer, sonst ein eindeutiger Modellname; Find-SmartLaufwerk), gilt SMART: Weichen
+                              beide um mehr als 20 Prozentpunkte ab, steht ein Hinweis da ("Es gilt der SMART-Wert, die
+                              Windows-Zähler dieses Laufwerks sind hier unzuverlässig"), sonst meldet SMART allein. Ohne
+                              SMART-Daten bleibt es bei Warnung ab 70 % und kritisch ab 90 %.
+  Geschrieben                 Der Bericht zeigte "Geschrieben 5 GB" nach 3.600 Betriebsstunden (Attribut 241 in einer
+                              Einheit, die smartctl nicht kennt). Weniger als 50 MB je Betriebsstunde nach mehr als 100
+                              Stunden gilt als unplausibel und steht als "Einheit unklar" da
+                              (Test-SmartGeschriebenPlausibel).
+
+2. DIAGNOSE: ZUVERLÄSSIGKEITSZÄHLER MIT FRIST (BEFUND 26)
+  Bisher                      "Datenträger und Volumes" stand auf DESKTOP-5F7D9V7 39 s still: Die Diagnose fragte
+                              Get-StorageReliabilityCounter ohne Frist ab und ohne den Vermerk in Geraete.json, den die
+                              Sensoren seit 4.16 beachten (SensorAus "Zuverlaessigkeit").
+  Neu                         Get-StorageReliabilityData fragt in einem eigenen Runspace mit 15 s Frist. Läuft die Frist
+                              ab, bleiben die Zähler auf diesem Gerät 14 Tage aus (Add-SensorAus, wie bei den Sensoren),
+                              und der Bericht nennt das. Steht der Vermerk schon, entfällt die Abfrage. Temperaturen von
+                              0 Grad stehen als "n/v" da.
+
+3. BENCHMARK: EINZELKERNTAKT (BEFUND 24)
+  Bisher                      Warnung "Unter Einzelkernlast nur 23 % des Basistakts" bei 99 % der Referenzpunktzahl. Die
+                              Einzelkernmessung dauerte 88 s statt rund 10 s, weil die Sensorabfrage hing; der letzte
+                              Taktwert kam erst nach dem Ende der Last an (805 MHz im Leerlauf).
+  Neu                         Ein Messpunkt zählt nur, wenn die Last bei seinem Ende noch lief (Wait-TaskProgress). Liegt
+                              die Einzelkernpunktzahl bei mindestens 90 % der Referenz, wird aus der Warnung ein Hinweis
+                              "Punktzahl normal: Taktmessung vermutlich gestört" (Get-EinzelkernTaktStatus).
+
+4. DATENBANK: GERÄTENAME FÜR KÜNFTIGE LÄUFE (BEFUND 25)
+  Bisher                      "Name ändern" benannte nur die vorhandenen Läufe um. Neue Läufe hießen wieder nach dem
+                              Rechner, und seit 4.17 zeigt die Gerätezeile den Namen des neuesten Laufs: Aus "6666K"
+                              wurde nach den Läufen vom 07.12.2026 wieder "DESKTOP-5F7D9V7 (…)".
+  Neu                         Umbenennen schreibt den Namen als Anzeigename des Geräts in Geraete.json (über die
+                              Gerätekennung der Läufe, auch für ein anderes Gerät als dieses). Ein neuer Lauf nimmt ihn
+                              für Datenbankeintrag, Dateiname und Berichtsordner (Get-LaufName); ohne Anzeigename bleibt
+                              es beim Computernamen. Kern\Werkzeuge.ps1 steht dafür im Bauplan vor Kern\Ablage.ps1.
+
+5. WARTUNG: SCHNELLSTART "BEREITS AKTIV" (IDEE 33)
+  Neu                         Ist der Schnellstart schon aus (HiberbootEnabled = 0), steht "Schnellstart deaktivieren"
+                              mit dem Etikett "bereits aktiv" da, der Schalter ist an und gesperrt wie ein bereits
+                              aktiver Eintrag der Optimierung. Weder "Alle an", Empfohlene Auswahl noch eine Vorlage
+                              wählen die Aufgabe; der Hinweis nennt den Grund.
+
+6. ERGEBNISSEITE: LANGE BEFUNDE (IDEE 28)
+  Bisher                      Lange Befunde unter "Was zu tun ist" endeten am rechten Rand mitten im Wort ("(ausgefa").
+  Neu                         Der Befundtext hält rechts Abstand, endet nach höchstens drei Zeilen mit "…" und zeigt den
+                              vollen Text beim Überfahren (BefundzeileOrdnen, auch nach jeder Größenänderung). Der Text
+                              in den Daten war nicht gekürzt; woher die Abweichung beim Zeichnen kam, ist nicht belegt.
+
+7. SYSTEM-UMZUG: SCHNELL-SCAN IM HINTERGRUND (IDEE 23, OFFENER BEFUND 6)
+  Bisher                      Der Schnell-Scan maß Bibliotheken und Stammordner von C: im Oberflächen-Thread; das Fenster
+                              reagierte so lange nicht.
+  Neu                         Der Scan läuft als Hintergrundarbeit wie Sicherung und winget (UmzugScan liefert ein
+                              UmzugScanErgebnis, die Seite übernimmt es danach). Der Knopf heißt währenddessen "Scan
+                              abbrechen"; ein Abbruch übernimmt nichts. Lauf, Live-Ansicht und Sicherung warten, bis der
+                              Scan endet (Vorgabe 7), Schließen fragt nach.
+
+8. EXTERNE PROGRAMME: UNTERPROZESSE ENDEN MIT DER FRIST (IDEE 2, BEFUND G1)
+  Bisher                      Invoke-External beendete bei Frist oder Überspringen nur den gestarteten Prozess. Ein
+                              Unterprozess (Installer hinter winget, ping hinter cmd /c) lief weiter und hielt die
+                              Ausgabe offen; das Lesen der Ausgabe wartete dann ohne Ende.
+  Neu                         Jeder Prozess kommt in eine eigene Windows-Prozessgruppe (Job Object, New-Prozessgruppe).
+                              Frist und Überspringen beenden die ganze Gruppe; stürzt der Arbeitsprozess ab, beendet
+                              Windows sie mit. Endet ein Programm regulär, wird die Gruppe ohne Beenden freigegeben: Was
+                              es bewusst weiterlaufen lässt, läuft weiter. Auf die Ausgabe wartet Invoke-External nach
+                              dem Ende höchstens 30 s (nach einer Frist 5 s). Ohne C# (eingeschränkte Sprache) bleibt es
+                              beim Beenden des einen Prozesses.
+
+9. TESTS UND BAUEN (IDEEN 34 UND 35)
+  Ursache                     Das Profil je Testdatei zeigte kaum Wartezeiten, aber teures Laden der Testmodule:
+                              Import-MinibenchTestModule baute das Skript bei jedem der rund 150 Aufrufe neu und zerlegte
+                              es in Funktionen (gemessen rund 2 s für einen kleinen Aufruf in einer einzeln gestarteten
+                              Testdatei).
+  Neu                         tests\Hilfen.ps1 merkt sich Teile, Funktionen und Modulblöcke je Testlauf: ein Aufruf
+                              dauert jetzt 20 bis 80 ms. Der Selbsttest der Oberfläche (rund 35 s) läuft unter
+                              Testen.ps1 vorab in einem eigenen Prozess, während die übrigen Dateien laufen
+                              (tests\GuiVorab.ps1); er meldet die Dauer je Fall.
+  Messung                     Ganzer Testlauf mit Gesamtläufen auf ULB-PC10039: 6:47 (Pester 395 s, 1.255 Tests, davon
+                              Gesamtläufe 129 s), mit 4.17 in Bauen.cmd 411 s. Der Lauf ist damit kaum kürzer: Die neuen
+                              Tests dieser Version (Prozessgruppe, Frist der Zuverlässigkeitszähler, drei Fälle des
+                              Selbsttests, grüner Lauf) kosten rund 40 s, und während der Messung lief auf dem PC weitere
+                              Arbeit. Spürbar ist der Gewinn beim Bauen, weil der zweite Testlauf entfällt.
+  Grüner Lauf                 Testen.cmd -Gesamtlauf hält einen vollständigen Lauf ohne Fehlschlag in .testlauf.json fest
+                              (nicht im Repository), mit einer Prüfsumme über src, tests, Doku und die Skripte im
+                              Projektordner (ohne README.md). Bauen.cmd übernimmt ihn, wenn die Prüfsumme noch stimmt
+                              und er höchstens 24 Stunden alt ist, und nennt ihn in Stand.txt ("übernommen aus
+                              Testen.cmd -Gesamtlauf vom …"). Sonst laufen die Tests wie bisher; Bauen.cmd mittests
+                              erzwingt sie (tests\Testlauf.ps1).
+
+
+GEFUNDEN UND BEHOBEN
+  Update-DeviceSetting setzte beim Anlegen eines Eintrags immer den Computernamen dieses PCs als Name. Für das Umbenennen
+  eines anderen Geräts (Befund 25) hätte das den Eintrag falsch benannt; mit -Fremd bleibt der Name leer bzw. unverändert.
+  Der Hilfsmodus -Umbenennen endet mit Kern\Ablage.ps1, Kern\Werkzeuge.ps1 kam bisher erst danach: Der Anzeigename wäre
+  im echten Programm nie geschrieben worden, obwohl die Tests (mit einzeln geladenen Funktionen) bestanden. Bauplan
+  geändert.
+  Der erste Entwurf der Prozessgruppe übersetzte den C#-Teil erst nach dem Start des Programms; in dieser Zeit hatte cmd
+  ping schon gestartet, und ping blieb außerhalb der Gruppe. Gefunden durch den Test, jetzt wird vor dem Start
+  übersetzt.
+  Invoke-External las die Ausgabe nach Frist oder Ende mit .Result ohne Grenze (siehe 8).
+  Der neue Selbsttest der Ergebnisseite zählte die Überschrift der Karte als Befund; er prüft jetzt nur Befundzeilen.
+  Beim Arbeiten gingen in mehreren Dateien die Zeilenenden verloren (sed -i aus Git Bash schreibt LF); vor der Übergabe
+  wieder UTF-8 mit BOM und CRLF, als Fallstrick 33 in Doku\Projektstand.md.
+
+
+GRENZEN
+  Prozessgruppe: Ein Unterprozess, den ein Programm in den ersten Millisekunden nach dem Start anlegt, bleibt außerhalb.
+  Arbeit, die ein Programm an einen Windows-Dienst übergibt (Windows Installer, Update-Dienst), gehört nicht zur Gruppe
+  und endet nicht mit der Frist.
+  Verschleiß: Ohne SMART-Daten für das Laufwerk (smartctl fehlt, USB-Gehäuse ohne Durchreichung) gilt weiter der
+  Windows-Wert. Zwei Laufwerke desselben Modells ohne lesbare Seriennummer werden nicht zugeordnet.
+  Einzelkerntakt: Die gestörte Messung selbst ist nicht beseitigt, nur ihre Wirkung; die Zuverlässigkeitszähler bleiben
+  auf DESKTOP-5F7D9V7 ab dem ersten Hänger aus.
+  Ergebnisseite: Die Ursache des Abschneidens ist nicht gefunden; geprüft mit dem Selbsttest bei 100 %, nicht auf dem
+  Bildschirm des 6600K.
+  Wartung: Nur der Schnellstart wird auf "bereits aktiv" geprüft, die übrigen Aufgaben nicht.
+  Bauen.cmd übernimmt nur einen vollständigen Lauf von Testen.cmd -Gesamtlauf; ein Lauf einzelner Dateien zählt nicht.
+  Änderungen außerhalb von src, tests, Doku und den Skripten im Projektordner (README.md) ändern die Prüfsumme nicht.
+  Der ganze Testlauf ist trotz schnellerer Testmodule kaum kürzer (siehe 9); welche Testdateien den Rest tragen,
+  zeigt das Profil (Sensoren 48 s, Ablage 42 s, Bericht 35 s, Messung 33 s).
+  Idee 36 (Aufnahmen aller Seiten per Skript) ist nicht umgesetzt.
+
+
+UMSTIEG
+  Den Namen "6666K" in der Datenbank einmal neu vergeben (Name ändern): Erst dann steht er als Anzeigename in Geraete.json
+  und gilt für künftige Läufe. Zum Bauen zuerst Testen.cmd -Gesamtlauf, danach Bauen.cmd; der zweite Testlauf entfällt.
+
+
+QUELLEN
+  Läufe vom 07.12.2026 auf DESKTOP-5F7D9V7 (Befunde 23 bis 26 in Doku\Projektstand.md), Deck-Karten 106, 207, 245, 250,
+  251, 252, 255 bis 258, Profil der Testläufe vor und nach der Änderung (Pester PassThru je Datei und je Test, Dauer je
+  Fall des Selbsttests).

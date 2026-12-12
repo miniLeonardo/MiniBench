@@ -584,6 +584,12 @@ function Rename-DbLauf([string]$Pfad, [string]$NeuerName, [string]$DataDir = $sc
             } catch { }
         }
     }
+    # ab v4.18 (Befund 25): Der Name gilt für das Gerät, auch für künftige Läufe (Geraete.json, Anzeigename; Get-LaufName)
+    $gid = [string]$e.Geraet.Id
+    if ($gid -and (Test-Path function:Update-DeviceSetting)) {
+        $n = $NeuerName
+        [void](Update-DeviceSetting $gid ({ param($x) $x.Anzeigename = $n }.GetNewClosure()) -Fremd -Path (Join-Path $DataDir 'Geraete.json'))
+    }
     $res.Ok = $true; $res.Pfad = $neuPfad; $res.Ordner = $neuOrdner
     $res.Text = ('Name geändert in {0}; Datei {1}{2}' -f $NeuerName, $neuDatei, $(if ($neuOrdner) { ', Berichtsordner ' + (Split-Path $neuOrdner -Leaf) } else { '' }))
     return $res

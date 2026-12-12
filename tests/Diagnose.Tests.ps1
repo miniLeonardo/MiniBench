@@ -337,3 +337,69 @@ Describe 'Freier Arbeitsspeicher für RAM-Tests (ab v4.11)' {
         }
     }
 }
+
+# ab v4.18 (Befund 23, DESKTOP-5F7D9V7 mit ADATA SP920SS): Windows meldete "Verschleiß 100 %" als kritisch, smartctl
+# dagegen 99 % Restlebensdauer; Attribut 241 ergab "5 GB" bei 3.600 Betriebsstunden.
+Describe 'Verschleiß der Datenträger: SMART vor den Windows-Zählern (ab v4.18)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Test-SmartJson', 'Test-SmartGeschriebenPlausibel', 'Resolve-DatentraegerVerschleiss', 'Find-SmartLaufwerk', 'Add-Finding', 'Format-Size', 'Format-SizeDec' `
+            -Setup '$script:Findings = New-Object System.Collections.Generic.List[object]; $script:FindKeys = $null'
+        function New-AdataJson([double]$Raw241) {
+            return [pscustomobject]@{
+                device = [pscustomobject]@{ protocol = 'ATA' }; serial_number = '2G1520031234'; firmware_version = 'MU01'
+                user_capacity = [pscustomobject]@{ bytes = 256060514304 }; smart_status = [pscustomobject]@{ passed = $true }
+                temperature = [pscustomobject]@{ current = 30 }; power_on_time = [pscustomobject]@{ hours = 3600 }; power_cycle_count = 900
+                ata_smart_attributes = [pscustomobject]@{ table = @(
+                        [pscustomobject]@{ id = 5; name = 'Reallocated_Sector_Ct'; value = 100; raw = [pscustomobject]@{ value = 0 } }
+                        [pscustomobject]@{ id = 177; name = 'Wear_Leveling_Count'; value = 99; raw = [pscustomobject]@{ value = 12 } }
+                        [pscustomobject]@{ id = 241; name = 'Total_LBAs_Written'; value = 100; raw = [pscustomobject]@{ value = $Raw241 } }) }
+                ata_smart_error_log = [pscustomobject]@{ summary = [pscustomobject]@{ count = 0 } }
+            }
+        }
+    }
+    BeforeEach { Set-ModuleVar 'Findings' (New-Object System.Collections.Generic.List[object]); Set-ModuleVar 'FindKeys' $null }
+
+    It 'Widerspruch zu SMART wird ein Hinweis statt eines kritischen Befunds' {
+        $smart = @([pscustomobject]@{ Modell = 'ADATA SP920SS'; Seriennummer = '2G1520031234'; Leben = 99 })
+        MinibenchTest\Resolve-DatentraegerVerschleiss @([pscustomobject]@{ Name = 'ADATA SP920SS'; Seriennummer = '2G1520031234'; Wear = 100 }) $smart
+        $f = @(Get-ModuleVar 'Findings')
+        $f.Count | Should -Be 1
+        $f[0].Stufe | Should -Be 'INFO'
+        $f[0].Befund | Should -Match 'Windows meldet Verschleiß 100 %, SMART Restlebensdauer 99 %'
+    }
+    It 'stimmen Windows und SMART überein, meldet nur die SMART-Auswertung' {
+        MinibenchTest\Resolve-DatentraegerVerschleiss @([pscustomobject]@{ Name = 'Samsung SSD 850'; Seriennummer = 'S2R5NX0H123456'; Wear = 92 }) @([pscustomobject]@{ Modell = 'Samsung SSD 850 EVO 250GB'; Seriennummer = 'S2R5NX0H123456'; Leben = 9 })
+        @(Get-ModuleVar 'Findings').Count | Should -Be 0
+    }
+    It 'ohne SMART-Daten gelten die Windows-Werte wie bisher' {
+        MinibenchTest\Resolve-DatentraegerVerschleiss @([pscustomobject]@{ Name = 'Disk A'; Seriennummer = 'AAAA1111'; Wear = 95 }, [pscustomobject]@{ Name = 'Disk B'; Seriennummer = 'BBBB2222'; Wear = 75 }) @()
+        $f = @(Get-ModuleVar 'Findings')
+        @($f | ForEach-Object { $_.Stufe }) | Should -Be @('KRITISCH', 'WARNUNG')
+        $f[0].Befund | Should -Be 'Disk A: Verschleiß 95 %.'
+    }
+    It 'findet das Laufwerk über die Seriennummer, sonst nur über einen eindeutigen Modellnamen' {
+        $smart = @([pscustomobject]@{ Modell = 'ADATA SP920SS'; Seriennummer = '2G15 2003 1234'; Leben = 99 }, [pscustomobject]@{ Modell = 'WDC WD10EZEX-08WN4A0'; Seriennummer = 'WD-WCC6Y1234567'; Leben = $null })
+        (MinibenchTest\Find-SmartLaufwerk ([pscustomobject]@{ Name = 'x'; Seriennummer = '2G1520031234' }) $smart).Leben | Should -Be 99
+        (MinibenchTest\Find-SmartLaufwerk ([pscustomobject]@{ Name = 'WDC WD10EZEX-08WN4A0'; Seriennummer = '' }) $smart).Seriennummer | Should -Be 'WD-WCC6Y1234567'
+        MinibenchTest\Find-SmartLaufwerk ([pscustomobject]@{ Name = 'Unbekannt'; Seriennummer = 'ZZZZ9999' }) $smart | Should -BeNullOrEmpty
+        $zwei = @([pscustomobject]@{ Modell = 'Samsung SSD 870'; Seriennummer = ''; Leben = 98 }, [pscustomobject]@{ Modell = 'Samsung SSD 870'; Seriennummer = ''; Leben = 50 })
+        MinibenchTest\Find-SmartLaufwerk ([pscustomobject]@{ Name = 'Samsung SSD 870'; Seriennummer = '' }) $zwei | Should -BeNullOrEmpty
+    }
+    It 'eine geschriebene Menge unter 50 MB je Betriebsstunde wird nicht angezeigt' {
+        MinibenchTest\Test-SmartGeschriebenPlausibel (5GB) 3600 | Should -BeFalse
+        MinibenchTest\Test-SmartGeschriebenPlausibel (12TB) 3600 | Should -BeTrue
+        MinibenchTest\Test-SmartGeschriebenPlausibel (2GB) 40 | Should -BeTrue
+        MinibenchTest\Test-SmartGeschriebenPlausibel $null 3600 | Should -BeTrue
+        $o = MinibenchTest\Test-SmartJson -Json (New-AdataJson 5) -Label 'ADATA SP920SS [/dev/sda]'
+        $o.Geschrieben | Should -Be 'Einheit unklar'
+        $o.'Restleben %' | Should -Be 99
+        @(Get-ModuleVar 'Findings').Count | Should -Be 0
+        (MinibenchTest\Test-SmartJson -Json (New-AdataJson 23437500000) -Label 'ADATA SP920SS [/dev/sda]').Geschrieben | Should -Match '^12'
+    }
+    It 'der Abschnitt Datenträger meldet Verschleiß erst nach den SMART-Daten' {
+        $t = Get-PartText 'Module\Diagnose\Ablauf.ps1'
+        $t | Should -Not -Match 'Get-StorageReliabilityCounter'
+        $t | Should -Match 'Get-StorageReliabilityData -TimeoutSec'
+        $t.IndexOf('Resolve-DatentraegerVerschleiss') | Should -BeGreaterThan $t.IndexOf("Invoke-Section 'SMART-Daten")
+    }
+}

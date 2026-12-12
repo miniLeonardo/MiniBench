@@ -295,6 +295,20 @@ public partial class DiagGui
     }
 
     // Kritische Befunde zuerst, dann Warnungen, jeweils in der Reihenfolge des Laufs (Hinweise stehen nur im Bericht)
+    // Zeile eines Befunds (Ergebnisseite, "Was zu tun ist"): Text rechts vom Etikett, mit Abstand zum rechten Rand, höchstens
+    // BefundMaxZeilen Zeilen hoch. Was nicht passt, kürzt der Label selbst mit "…" (AutoEllipsis).
+    public const int BefundMaxZeilen = 3;
+    internal static void BefundzeileOrdnen(Panel r, Control bd, Label lt)
+    {
+        int tw = Math.Max(UI.S(120), r.ClientSize.Width - lt.Left - UI.S(4));
+        TextFormatFlags ff = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        int zeile = TextRenderer.MeasureText("Ag", lt.Font, new Size(tw, int.MaxValue), ff).Height;
+        int voll = TextRenderer.MeasureText(lt.Text, lt.Font, new Size(tw, int.MaxValue), ff).Height;
+        int th = Math.Max(bd.Height, Math.Min(voll, zeile * BefundMaxZeilen) + UI.S(2));
+        lt.Size = new Size(tw, th);
+        if (r.Height != th + UI.S(2)) r.Height = th + UI.S(2);
+    }
+
     public static List<string[]> WichtigeBefunde(List<string[]> alle)
     {
         List<string[]> r = new List<string[]>();
@@ -536,15 +550,14 @@ public partial class DiagGui
             Panel r = new Panel(); r.BackColor = UI.Panel; r.Margin = new Padding(0, 0, 0, UI.S(6));
             Badge bd = new Badge(b[0] == "KRITISCH" ? "Kritisch" : "Warnung", b[0] == "KRITISCH" ? "crit" : "warn"); bd.Width = Math.Max(bd.Width, UI.S(72)); bd.Location = new Point(0, UI.S(1));
             Label lt = Lbl(b[2], UI.SchriftHinweis, false, UI.Text); lt.AutoSize = false; lt.Location = new Point(bd.Width + UI.S(10), UI.S(1));
+            // ab v4.18 (Idee 28): höchstens drei Zeilen, ein längerer Befund endet mit "…"; der volle Text steht im Hinweis.
+            // Bis v4.17 endete ein langer Befund mitten im Wort ("(ausgefa").
+            lt.AutoEllipsis = true;
             Tip(lt, (b[1].Length > 0 ? b[1] + ": " : "") + b[2]);
+            Tip(bd, (b[1].Length > 0 ? b[1] + ": " : "") + b[2]);
             r.Controls.Add(bd); r.Controls.Add(lt);
-            // Text bricht an der Breite der Karte um, die Zeile wird so hoch wie der Text
-            r.Resize += delegate {
-                int tw = Math.Max(UI.S(120), r.Width - lt.Left);
-                int th = Math.Max(bd.Height, TextRenderer.MeasureText(lt.Text, lt.Font, new Size(tw, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + UI.S(2));
-                lt.Size = new Size(tw, th);
-                if (r.Height != th + UI.S(2)) r.Height = th + UI.S(2);
-            };
+            // Text bricht an der Breite der Karte um, die Zeile wird so hoch wie der Text (höchstens drei Zeilen)
+            r.Resize += delegate { BefundzeileOrdnen(r, bd, lt); };
             r.Height = bd.Height + UI.S(2);
             kResFind.Zeile(r);
             shown++;

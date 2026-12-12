@@ -1,2 +1,2 @@
-﻿$ScriptVersion = '4.17'
+﻿$ScriptVersion = '4.18'
 $AppName       = 'Leos Minibench'

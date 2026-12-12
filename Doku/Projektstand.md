@@ -5,9 +5,20 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.17 (07.12.2026)
-Release-Commit "Release v4.17: Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests",
-unter Windows (ULB-PC10039) mit Bauen.cmd gebaut.
+## Stand: Version 4.18 (12.12.2026)
+Release-Commit "Release v4.18: Befunde vom 07.12.2026, Schnell-Scan im Hintergrund, schnellere Tests", unter Windows
+(ULB-PC10039) mit Bauen.cmd gebaut.
+
+Inhalt von 4.18 (Doku\Änderungen_v4.18.txt): Befunde 23 bis 26 und die Deck-Karten der Ideen 2, 23, 28, 33, 34, 35.
+Verschleiß der Datenträger mit SMART abgeglichen (Resolve-DatentraegerVerschleiss, Find-SmartLaufwerk,
+Test-SmartGeschriebenPlausibel), Zuverlässigkeitszähler der Diagnose mit Frist und SensorAus
+(Get-StorageReliabilityData), Einzelkerntakt nur aus Messpunkten unter Last (Wait-TaskProgress) und Warnung nur bei
+niedriger Punktzahl (Get-EinzelkernTaktStatus), Gerätename für künftige Läufe (Geraete.json Anzeigename, Get-LaufName;
+Kern\Werkzeuge.ps1 steht im Bauplan vor Kern\Ablage.ps1). Wartung sperrt Schnellstart (SperreWartungsaufgabe,
+repGesperrt), lange Befunde der Ergebnisseite (BefundzeileOrdnen), Schnell-Scan im Hintergrund (UmzugScan,
+UmzugScanErgebnis), Prozessgruppe für Invoke-External (New-Prozessgruppe, Stop-Prozessgruppe, Close-Prozessgruppe).
+Tests: Zwischenspeicher in tests\Hilfen.ps1, Selbsttest vorab (tests\GuiVorab.ps1), grüner Lauf für Bauen.cmd
+(tests\Testlauf.ps1, .testlauf.json).
 
 Inhalt von 4.17 (Doku\Änderungen_v4.17.txt): Punkte 3 bis 8 der Durchsicht aller Seiten. Datenbank: Gerätezeile ist das
 Gerät (DbZeile.Geraet, Neu, Bench, Befund; DbGeraetWert, DbGeraetHinweis, DbMarkiertesGeraet, Detailbereich je Gerät),
@@ -91,6 +102,7 @@ Neue Seite: eigene Datei DiagGui_<Name>.cs ohne using-Zeilen, in Oberflaeche.ps1
 (Get-GuiText in tests\Hilfen.ps1), nicht in einer bestimmten Datei.
 
 ## Versionen bisher (je eine Zeile, neueste zuerst)
+4.18 Befunde vom 07.12.2026, Schnell-Scan im Hintergrund, schnellere Tests.
 4.17 Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests.
 4.16 Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs.
 4.15 Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt.
@@ -130,8 +142,8 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
 5. Größter verbleibender Anteil am Start: powershell.exe und das Einlesen des Gesamtskripts (2,6 MB; Stick 1,0 s,
    ULB-PC10039 2,7 s). Abhilfe wäre ein getrennter kleiner Startteil für die Oberfläche (Umbau von Zusammenbau,
    Launcher und $PSCommandPath der Arbeitsprozesse), nicht umgesetzt.
-6. System-Umzug: Der Schnell-Scan misst im Vordergrund (Fenster reagiert so lange nicht); Layout, Software-Inventar und
-   Profile gehen mit festen Schätzwerten in die Gesamtgröße ein.
+6. System-Umzug: Layout, Software-Inventar und Profile gehen mit festen Schätzwerten in die Gesamtgröße ein (der
+   Schnell-Scan läuft seit 4.18 im Hintergrund).
 7. Ergebnisseite, zweite Stufe: Auswahlfeld oben rechts für frühere Läufe dieses Geräts (ErgebnisAusEintrag kann jeden
    Eintrag zeigen). Nach einem Lauf ist die Laufansicht (Tests, Leistung, Protokoll) nicht mehr erreichbar.
 8. Kategorie Apps der Optimierung nutzt dasselbe Symbol wie Tools (UI.IcoApp = UI.IcoTools).
@@ -141,8 +153,7 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
    aktualisieren" mit Meldung (4.06), Akzentfarbe "wie Windows", Dialog Einstellungen bei 125 und 150 % (4.07).
 11. Archivierte Änderungsprotokolle (Archiv\Änderungen) lassen sich nur von Hand zurücklegen.
 12. README zeigt noch Aufnahmen älterer Versionen (Doku\Screenshots); echte Windows-Aufnahmen von 4.0x fehlen.
-13. Akzentfarbe gilt nicht im HTML-Bericht und im Dashboard; Wartung sperrt "Schnellstart deaktivieren" nicht als
-    "bereits aktiv" wie die Optimierung.
+13. Akzentfarbe gilt nicht im HTML-Bericht und im Dashboard (Schnellstart in der Wartung seit 4.18 gesperrt).
 14. Am 15.11.2026 vorgeschlagen und von Leonardo nicht gewählt (nicht abgelehnt, nicht ungefragt bauen): "Ergebnis
     ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste, Datenbank
     und Änderungen, wählbares Zeitfenster der Kurven.
@@ -177,21 +188,14 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
     3,7 s statt 39,1 s geöffnet, Lasttest bis zur Last 13 s statt 51 s. Zu 21: Der Lauf vom 05.12.2026 15:31 hatte den
     Bericht geschrieben und endete im letzten Schritt (Protokoll_ohne_Bericht.txt, "abgebrochen"); der Absturz um 15:28
     lag davor, nicht in einem Lauf. Der Arbeitsordner wurde beim nächsten Start entfernt.
-23. Falscher kritischer Befund "Verschleiß 100 %" (ADATA SP920SS auf DESKTOP-5F7D9V7, alle vier Diagnoseläufe seit
-    04.12.2026): Get-StorageReliabilityCounter meldet Wear 100 (und Temperatur max 0), smartctl dagegen Restleben 99 bis
-    100 % (Attribute 177, 231), keine reallokierten oder unkorrigierbaren Sektoren. Module\Diagnose\Ablauf.ps1 wertet
-    Wear ohne Abgleich mit SMART aus. Dazu "Geschrieben 5 GB" bei 3600 Betriebsstunden (Attribut 241 in unbekannter
-    Einheit, Diagnose\SMART_Auswertungen.ps1). Deck-Karte in "▶ Für Claude".
-24. Falsche Warnung "Unter Einzelkernlast nur 23 % des Basistakts" (DESKTOP-5F7D9V7, 07.12.2026 11:14) bei normaler
-    Punktzahl (99 % der Referenz): Die Einzelkernmessung dauerte 88 s statt rund 10 s, weil die Zuverlässigkeitszähler
-    in dieser Zeit hingen (11:17:18 abgeschaltet); der Takt stammt aus der blockierten Sensorabfrage (805 MHz, im
-    nächsten Lauf 4.411 MHz). Damit ist der Einzelkern-Befund aus 19 nicht behoben. Deck-Karte in "▶ Für Claude".
-25. Gerätename geht verloren: Rename-DbLauf (Kern\Ablage.ps1) benennt nur vorhandene Läufe um, neue Läufe heißen
-    wieder nach dem Rechner. Seit 4.17 nimmt die Gerätezeile den Namen des neuesten Laufs, daher steht "6666K" nach den
-    Läufen vom 07.12.2026 als "DESKTOP-5F7D9V7 (…)" in der Datenbank. Deck-Karte in "▶ Für Claude".
-26. Diagnose "Datenträger und Volumes" 39 s auf DESKTOP-5F7D9V7: Get-StorageReliabilityCounter läuft dort ohne Frist
-    und ohne den Vermerk in Geraete.json (SensorAus "Zuverlaessigkeit"), den die Sensoren beachten. Deck-Karte in
-    "▶ Für Claude".
+23. bis 26. (Läufe vom 07.12.2026 auf DESKTOP-5F7D9V7) in 4.18 behoben, auf diesem PC von Hand bestätigen: kein
+    kritischer Verschleiß-Befund für die ADATA SP920SS (stattdessen der Hinweis "Es gilt der SMART-Wert"), "Geschrieben"
+    als "Einheit unklar", keine Einzelkern-Warnung bei normaler Punktzahl, "Datenträger und Volumes" ohne 39 s Pause
+    (zweiter Lauf: "Übersprungen: Die Zähler antworteten auf diesem Gerät am … nicht"), 6666K behält nach einmaligem Umbenennen den Namen
+    für neue Läufe.
+27. 4.18 von Hand bestätigen: Wartung auf einem PC mit ausgeschaltetem Schnellstart ("bereits aktiv"), Schnell-Scan
+    abbrechen und vollständig, lange Befunde der Ergebnisseite bei 125 und 150 %, Bauen.cmd nach Testen.cmd -Gesamtlauf
+    ("übernommen aus Testen.cmd" in Stand.txt). Ursache des abgeschnittenen "(ausgefa" nicht gefunden (siehe Grenzen).
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
@@ -276,9 +280,24 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
     DbMarkSchluessel (Gerät über seinen Schlüssel).
 32. Gesamtläufe der Tests laufen ab 4.17 gleichzeitig (bis zu sechs). Ein neuer Fall braucht nur einen Eintrag in
     $global:LaufFaelle; er darf nichts außerhalb seines eigenen Ordners (Wurzel, TEMP, Datenordner) schreiben.
+33. Projektdateien nie mit sed -i, head/tail oder cat aus Git Bash umschreiben: Sie werden dabei zu LF ohne CR (Vorgabe
+    10). Mit dem Edit-Werkzeug oder in PowerShell mit [IO.File] und UTF-8 mit BOM schreiben, absolute Pfade (die
+    aktuelle .NET-Ablage ist nicht der Ordner der PowerShell). In PowerShell keine Hilfsfunktion R nennen (Alias von
+    Invoke-History).
+34. Ab 4.18 merken sich tests\Hilfen.ps1 Teile, Funktionen und Modulblöcke je Testlauf ($global:MinibenchTest*). Wer in
+    einer Testdatei src-Dateien ändert und danach neu lädt, muss diese Zwischenspeicher leeren.
+35. Der Selbsttest der Oberfläche läuft unter Testen.ps1 vorab in einem eigenen Prozess (tests\GuiVorab.ps1,
+    MINIBENCH_GUI_VORAB). Eine Änderung an GuiSelbsttest.cs während eines Testlaufs wirkt erst im nächsten Lauf.
+    Knöpfe einer nicht sichtbaren Seite im Selbsttest über Klick() auslösen, PerformClick wirkt dort nicht.
+36. Invoke-External legt Prozesse in eine Prozessgruppe, die nur bei Frist oder Überspringen beendet wird. Ein
+    Unterprozess, der die Ausgabe-Pipe offen hält, verlängert ein reguläres Ende um höchstens 30 s und kostet dann die
+    Ausgabe.
 
 ## Letzter Commit
-Release-Commit v4.17 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+Release-Commit v4.18 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
+2e81a04 Doku: Befunde 23 bis 26 aus den Läufen vom 07.12.2026 (6600K),
+73ce80a Doku: Ideen 28 bis 37 nach der Durchsicht von 4.17,
+a25b2d7 Release v4.17: Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests,
 30e0e13 Release v4.16: Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs,
 e954e22 Release v4.15: Praxistest vom 04.12.2026: Sensoren stufenweise, kein Stillstand vor dem Benchmark, Datenbank aufgeräumt,
 640c4f9 Doku: Deck-Zugang über deck.ps1, Ideen 20 bis 27,

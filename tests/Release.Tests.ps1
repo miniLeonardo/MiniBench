@@ -222,3 +222,70 @@ Describe '.gitattributes (ab v4.11)' {
         $ga | Should -Match '(?m)^tests/Daten/WinSAT/\*\.xml\s+binary\s*$'
     }
 }
+
+Describe 'Bauen.cmd übernimmt einen grünen Testlauf (ab v4.18)' {
+    BeforeAll {
+        . (Join-Path $global:MinibenchRepoRoot 'tests\Testlauf.ps1')
+        $script:proj = Join-Path ([IO.Path]::GetTempPath()) ('MinibenchTestlauf_' + $PID)
+        foreach ($o in 'src', 'tests', 'Doku') { New-Item -ItemType Directory -Path (Join-Path $script:proj $o) -Force | Out-Null }
+        [IO.File]::WriteAllText((Join-Path $script:proj 'src\Teil.ps1'), 'eins')
+        [IO.File]::WriteAllText((Join-Path $script:proj 'tests\A.Tests.ps1'), 'zwei')
+        [IO.File]::WriteAllText((Join-Path $script:proj 'Doku\Notiz.txt'), 'drei')
+        [IO.File]::WriteAllText((Join-Path $script:proj 'README.md'), 'Version 1')
+    }
+    AfterAll { Remove-Item -LiteralPath $script:proj -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'die Prüfsumme ändert sich mit src, tests und Doku, nicht mit README.md, Protokollen und dem festgehaltenen Lauf' {
+        $a = Get-MinibenchStandPruefsumme $script:proj
+        $a | Should -Match '^[0-9a-f]{64}$'
+        [IO.File]::WriteAllText((Join-Path $script:proj 'README.md'), 'Version 2')
+        [IO.File]::WriteAllText((Join-Path $script:proj 'tests\lauf.log'), 'x')
+        Save-GruenerTestlauf $script:proj $a 'x' '00:01'
+        Get-MinibenchStandPruefsumme $script:proj | Should -Be $a
+        [IO.File]::WriteAllText((Join-Path $script:proj 'src\Teil.ps1'), 'eins!')
+        $b = Get-MinibenchStandPruefsumme $script:proj
+        $b | Should -Not -Be $a
+        [IO.File]::WriteAllText((Join-Path $script:proj 'src\Teil.ps1'), 'eins')
+        Get-MinibenchStandPruefsumme $script:proj | Should -Be $a
+        [IO.File]::WriteAllText((Join-Path $script:proj 'Doku\Neu.md'), 'vier')
+        Get-MinibenchStandPruefsumme $script:proj | Should -Not -Be $a
+        Remove-Item -LiteralPath (Join-Path $script:proj 'Doku\Neu.md')
+    }
+    It 'übernimmt nur einen Lauf auf demselben Stand, mit Gesamtläufen und nicht älter als 24 Stunden' {
+        $s = Get-MinibenchStandPruefsumme $script:proj
+        $g = ''
+        Remove-Item -LiteralPath (Get-GruenerTestlaufPfad $script:proj) -Force -ErrorAction SilentlyContinue
+        Get-GruenerTestlauf $script:proj $s 24 ([ref]$g) | Should -BeNullOrEmpty
+        $g | Should -Be 'kein grüner Testlauf festgehalten'
+        Save-GruenerTestlauf $script:proj $s '1200 bestanden, 0 fehlgeschlagen, 3 übersprungen (Pester 6.2.0, PowerShell 5.1)' '05:10'
+        $j = Get-GruenerTestlauf $script:proj $s 24 ([ref]$g)
+        $j.Zusammenfassung | Should -Match '^1200 bestanden'
+        $j.Dauer | Should -Be '05:10'
+        $g | Should -Be ''
+        Get-GruenerTestlauf $script:proj ('0' * 64) 24 ([ref]$g) | Should -BeNullOrEmpty
+        $g | Should -Be 'Stand seit dem letzten grünen Testlauf geändert'
+        $p = Get-GruenerTestlaufPfad $script:proj
+        $alt = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $alt.Zeit = (Get-Date).AddHours(-25).ToString('yyyy-MM-ddTHH:mm:ss')
+        [IO.File]::WriteAllText($p, ($alt | ConvertTo-Json))
+        Get-GruenerTestlauf $script:proj $s 24 ([ref]$g) | Should -BeNullOrEmpty
+        $g | Should -Match 'älter als 24 Stunden'
+        $alt.Zeit = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ss'); $alt.Gesamtlauf = $false
+        [IO.File]::WriteAllText($p, ($alt | ConvertTo-Json))
+        Get-GruenerTestlauf $script:proj $s 24 ([ref]$g) | Should -BeNullOrEmpty
+        $g | Should -Be 'festgehaltener Lauf ohne Gesamtläufe'
+        [IO.File]::WriteAllText($p, '{ kaputt')
+        Get-GruenerTestlauf $script:proj $s 24 ([ref]$g) | Should -BeNullOrEmpty
+        $g | Should -Be 'festgehaltener Testlauf nicht lesbar'
+    }
+    It 'Testen.ps1 hält nur vollständige Läufe mit Gesamtläufen fest, Bauen.cmd übernimmt sie und nennt sie in Stand.txt' {
+        $testen = Get-RepoText 'tests/Testen.ps1'
+        $testen | Should -Match 'if \(\$Gesamtlauf -and -not \$Datei\)'
+        $testen | Should -Match '(?s)if \(\$standVorher -and -not \$abbruch -and \$fehler -eq 0\).*\(Get-MinibenchStandPruefsumme \$projekt\) -eq \$standVorher'
+        $bauen = Get-RepoText 'Bauen.cmd'
+        $bauen | Should -Match "\(Join-Path \`$Here 'tests\\Testlauf\.ps1'\)"
+        $bauen | Should -Match 'Get-GruenerTestlauf \$Here \(Get-MinibenchStandPruefsumme \$Here\) 24'
+        $bauen | Should -Match 'übernommen aus Testen\.cmd -Gesamtlauf vom'
+        $bauen | Should -Match "-eq 'mittests'"
+        (Get-RepoText '.gitignore') | Should -Match '(?m)^\.testlauf\.json'
+    }
+}

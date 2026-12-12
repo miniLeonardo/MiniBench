@@ -339,3 +339,54 @@ Describe 'Rückstandskontrolle' {
         $t[0].Detail | Should -Match '2 Reste entfernt'
     }
 }
+
+Describe 'Externe Programme: Unterprozesse enden mit dem Zeitlimit (ab v4.18)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Invoke-External', 'Test-Prozessgruppe', 'New-Prozessgruppe', 'Stop-Prozessgruppe', 'Close-Prozessgruppe', 'Show-Sub', 'Hide-Sub', 'Test-SkipRequested' `
+            -Setup '$script:OemEnc = [Text.Encoding]::GetEncoding(850)'
+        # Prozesse mit einer Kennung in der Befehlszeile (ping auf eine zufällige Adresse im Bereich 127.x.y.z)
+        function script:Get-MarkerProzess([string]$Marke) {
+            @(Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" -ErrorAction SilentlyContinue | Where-Object { [string]$_.CommandLine -like ('*' + $Marke + '*') })
+        }
+        function script:New-Marke { '127.{0}.{1}.{2}' -f (Get-Random -Minimum 1 -Maximum 250), (Get-Random -Minimum 1 -Maximum 250), (Get-Random -Minimum 1 -Maximum 250) }
+    }
+    It 'beendet bei Zeitüberschreitung auch die Unterprozesse und wartet nicht auf deren Ausgabe' {
+        if (-not (Test-IstWindows)) { Set-ItResult -Skipped -Because 'braucht cmd.exe und ping.exe'; return }
+        $m = New-Marke
+        try {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $r = InModuleScope MinibenchTest -Parameters @{ M = $m } { param($M) Invoke-External 'cmd.exe' ('/c ping -n 30 {0}' -f $M) -TimeoutSec 2 -OhneUeberspringen }
+            $sw.Elapsed.TotalSeconds | Should -BeLessThan 12 -Because 'ohne Prozessgruppe hielt ping die Ausgabe 30 s offen'
+            $r.TimedOut | Should -BeTrue
+            $r.ExitCode | Should -Be -2
+            $rest = @(); for ($i = 0; $i -lt 15; $i++) { $rest = @(Get-MarkerProzess $m); if (-not $rest.Count) { break }; Start-Sleep -Milliseconds 200 }
+            $rest.Count | Should -Be 0 -Because 'ping hinter cmd /c endet mit der Gruppe'
+        } finally { Get-MarkerProzess $m | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+    }
+    It 'lässt nach regulärem Ende weiterlaufen, was das Programm bewusst startet' {
+        if (-not (Test-IstWindows)) { Set-ItResult -Skipped -Because 'braucht cmd.exe und ping.exe'; return }
+        # ohne umgeleitete Ausgabe: Ein Unterprozess erbt sonst die Pipe, und Invoke-External wartet, bis er endet
+        $m = New-Marke
+        try {
+            $n = InModuleScope MinibenchTest -Parameters @{ M = $m } {
+                param($M)
+                $psi = New-Object Diagnostics.ProcessStartInfo 'cmd.exe', ('/c start "" /min ping -n 20 {0}' -f $M)
+                $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+                Test-Prozessgruppe | Should -BeTrue
+                $p = [Diagnostics.Process]::Start($psi)
+                $g = New-Prozessgruppe $p
+                $g | Should -Not -Be ([IntPtr]::Zero)
+                [void]$p.WaitForExit(10000)
+                Close-Prozessgruppe $g
+            }
+            Start-Sleep -Milliseconds 300
+            @(Get-MarkerProzess $m).Count | Should -Be 1 -Because 'die Gruppe wird nach regulärem Ende ohne Beenden freigegeben'
+        } finally { Get-MarkerProzess $m | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
+    }
+    It 'nutzt die Prozessgruppe in Invoke-External und gibt sie in jedem Fall frei' {
+        $f = (Get-Command Invoke-External).Definition
+        $f | Should -Match 'New-Prozessgruppe \$p'
+        $f | Should -Match '(?s)finally \{.*Close-Prozessgruppe \$gruppe'
+        ([regex]::Matches($f, 'Stop-Prozessgruppe \$p \$gruppe')).Count | Should -Be 2 -Because 'Überspringen und Zeitüberschreitung'
+    }
+}

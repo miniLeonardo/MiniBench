@@ -13,7 +13,7 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
    Tools.json, Netzwerk.json, Stand.json und Änderungsprotokolle. Heute gemischt: WriteAllText direkt oder Copy über
    das Ziel.
 2. Invoke-External mit Job Object, damit alle Kindprozesse (winget, PawnIO-Setup, DISM, SFC) mit der Frist enden
-   (behebt zugleich Befund G1 in Doku\Pruefung_4.10.md).
+   (behebt zugleich Befund G1 in Doku\Pruefung_4.10.md). **Umgesetzt in 4.18.**
 3. Rücknahme-Vertragstest: Jede -Art aus Add-ChangeRecord, die kein Hinweis ist, braucht einen Zweig in
    Undo-ChangeRecord oder Undo-OptChange.
 4. Aufbau-Test gegen die Einzelobjekt-Falle von PS 5.1: `$x = ... | Where-Object` ohne @() gefolgt von `$x[0]` oder
@@ -59,7 +59,7 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 22. "Was ist neu" über mehrere Versionen: Wer Versionen überspringt, sieht die Texte aller neueren Releases
     (GitHub-API /releases), nicht nur den des neuesten. Klein.
 23. Schnell-Scan der Seite System-Umzug im Hintergrund statt im Oberflächen-Thread (offener Befund 6, das Fenster
-    reagiert sonst nicht), als Hintergrundarbeit mit Abbrechen und Sperre wie in 4.14. Mittel.
+    reagiert sonst nicht), als Hintergrundarbeit mit Abbrechen und Sperre wie in 4.14. Mittel. **Umgesetzt in 4.18.**
 24. Tastatur vervollständigen: Strg+A markiert alle Zeilen der Datenbank, Esc hebt Markierung und Haken auf; die
     Kennzahlkacheln der Seite Sensoren live sind per Tab und Leertaste erreichbar (Grenze aus 4.14). Klein.
 25. Akzentfarbe auch im HTML-Bericht und im Dashboard (offener Befund 13). Klein bis mittel.
@@ -74,7 +74,7 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 
 ### Bedienung
 28. Ergebnisseite, "Was zu tun ist": Lange Befunde enden mitten im Wort ohne Auslassungszeichen ("(ausgefa"). Mit "…"
-    kürzen, den vollen Text beim Überfahren zeigen. Klein.
+    kürzen, den vollen Text beim Überfahren zeigen. Klein. **Umgesetzt in 4.18.**
 29. Befundzahlen lesbar: Die Startseite schreibt "Befunde: 0 / 4 / 9". Stattdessen wie auf der Ergebnisseite
     "4 Warnungen · 9 Hinweise" (ohne Befund "keine"), ebenso im Detailbereich der Datenbank. Die Spalte der Datenbank
     bleibt kurz (dort sind die Zahlen schon farbig). Klein.
@@ -86,14 +86,16 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 
 ### Daten und Wartung
 33. Wartung: "Schnellstart deaktivieren" als "bereits aktiv" sperren, wenn der Schnellstart schon aus ist, wie in der
-    Optimierung (offener Befund 13). Klein.
+    Optimierung (offener Befund 13). Klein. **Umgesetzt in 4.18.**
 
 ### Bau, Test, Release
 34. Bauen.cmd übernimmt einen grünen Testlauf: Lief Testen.cmd kurz zuvor ohne Fehlschlag auf demselben Stand
     (Prüfsumme über src und tests, mit Gesamtläufen), baut Bauen.cmd ohne zweiten Testlauf und nennt den übernommenen
-    Lauf in Stand.txt. Spart den doppelten Testlauf (rund 7 Minuten). Klein bis mittel.
+    Lauf in Stand.txt. Spart den doppelten Testlauf (rund 7 Minuten). Klein bis mittel. **Umgesetzt in 4.18**
+    (Prüfsumme auch über Doku und die Skripte im Projektordner, Lauf höchstens 24 Stunden alt).
 35. Langsame Testdateien kürzen: Nach den Gesamtläufen kosten Sensoren 55 s, Bericht 37 s, Oberfläche 36 s und Ablage
-    32 s. Nach dem Profil je Test Wartezeiten und Fristen mocken, wo sie nicht selbst geprüft werden. Klein bis mittel.
+    32 s. Nach dem Profil je Test Wartezeiten und Fristen mocken, wo sie nicht selbst geprüft werden. Klein bis mittel. **Teilweise umgesetzt in 4.18**
+    (Testmodule aus einem Zwischenspeicher, Selbsttest parallel; der ganze Lauf ist kaum kürzer, siehe Änderungen_v4.18.txt).
 36. Aufnahmen aller Seiten per Skript: Die Oberfläche mit einer Kopie der Daten aufbauen und jede Seite per
     DrawToBitmap aufnehmen, hell und dunkel, nach Möglichkeit auch bei 125 und 150 %. Für die Sichtprüfung nach jeder
     Version (offene Befunde 1 bis 3 und 22) und aktuelle Bilder in der README (offener Befund 12). Mittel.

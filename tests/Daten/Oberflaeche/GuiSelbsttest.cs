@@ -100,15 +100,21 @@ public static class GuiSelbsttest
         Fall("Sensoren.ImLauf", SensorenImLauf);
         Fall("Einstellungen.SicherSchreiben", EinstellungenSicherSchreiben);
         Fall("Hintergrund.Startknopf", HintergrundStartknopf);
+        Fall("Ergebnis.LangerBefund", ErgebnisLangerBefund);
+        Fall("Wartung.Schnellstart", WartungSchnellstart);
+        Fall("Umzug.ScanHintergrund", UmzugScanHintergrund);
         foreach (string l in outLines) System.Console.WriteLine(l);
         return 0;
     }
 
     delegate void Pruefung();
+    // ab v4.18 mit Dauer je Fall (Zeile ZEIT|Name|ms, Get-GuiSelbsttest legt sie in MinibenchGuiSelbsttestZeit ab)
     static void Fall(string name, Pruefung p)
     {
+        System.Diagnostics.Stopwatch uhr = System.Diagnostics.Stopwatch.StartNew();
         try { p(); outLines.Add("OK|" + name); }
         catch (System.Exception ex) { outLines.Add("FEHL|" + name + "|" + ex.Message.Replace("\r", " ").Replace("\n", " ")); }
+        outLines.Add("ZEIT|" + name + "|" + uhr.ElapsedMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
     static void Ist(bool bedingung, string text) { if (!bedingung) throw new System.Exception(text); }
 
@@ -1324,6 +1330,92 @@ public static class GuiSelbsttest
     }
 
     // Ergebnis aus einem Datenbankeintrag mit den Feldern von 4.08 und aus älteren Einträgen ohne sie
+    // ab v4.18 (Idee 33): Ist der Schnellstart schon aus, ist "Schnellstart deaktivieren" gesperrt wie ein bereits aktiver
+    // Eintrag der Optimierung: Schalter an und gesperrt, die Aufgabe geht weder über "Alle" noch über eine Vorlage in den Lauf
+    static void WartungSchnellstart()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            DiagGui.SchnellstartAusVorgabe = true;
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                int i = System.Array.IndexOf(g.repKeys, "Schnellstart");
+                Ist(i >= 0 && g.repGesperrt[i], "Schnellstart gesperrt");
+                Ist(g.repToggles[i].Checked && g.repToggles[i].Locked, "Schalter steht auf An und ist gesperrt");
+                Ist(!g.repChk[i].Checked, "Aufgabe ist nicht gewählt");
+                g.repChk[i].Checked = true;
+                Ist(!g.repChk[i].Checked && g.repToggles[i].Checked, "Wählen (Vorlage, Alle) bleibt ohne Wirkung");
+                g.repToggles[i].UserToggle();
+                Ist(g.repToggles[i].Checked && !g.repChk[i].Checked, "Klick ändert den gesperrten Schalter nicht");
+                int andere = System.Array.IndexOf(g.repKeys, "Energieplaene");
+                g.repChk[andere].Checked = true;
+                Ist(g.repToggles[andere].Checked && !g.repGesperrt[andere], "andere Aufgaben bleiben wählbar");
+                Ist(g.tip.GetToolTip(g.repToggles[i]).Replace("\r\n", " ").Contains("schon so eingestellt"), "Hinweis nennt den Grund");
+            }
+            DiagGui.SchnellstartAusVorgabe = false;
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                int i = System.Array.IndexOf(g.repKeys, "Schnellstart");
+                Ist(!g.repGesperrt[i] && !g.repToggles[i].Locked, "Schnellstart an: Aufgabe wählbar");
+                g.repChk[i].Checked = true;
+                Ist(g.repChk[i].Checked && g.repToggles[i].Checked, "wählbar wie bisher");
+            }
+        }
+        finally { DiagGui.SchnellstartAusVorgabe = null; try { System.IO.Directory.Delete(d, true); } catch { } }
+    }
+
+    // ab v4.18 (Idee 28): Ein langer Befund bleibt in der Karte, endet nach höchstens drei Zeilen mit "…" und zeigt den
+    // vollen Text beim Überfahren. Bis v4.17 endete er mitten im Wort ("(ausgefa").
+    static void ErgebnisLangerBefund()
+    {
+        string lang = "Datenträger 1 ist derzeit nicht vorhanden (ausgefallen, abgezogen oder USB). " +
+            "Windows meldet den Datenträger nicht mehr, obwohl er beim letzten Lauf noch vorhanden war; Kabel, Anschluss und Stromversorgung prüfen, " +
+            "danach die Diagnose wiederholen. Bleibt er aus, die Daten sichern, solange er noch erreichbar ist.";
+        using (Panel r = new Panel())
+        using (Badge bd = new Badge("Warnung", "warn"))
+        using (Label lt = new Label())
+        {
+            lt.Font = new Font("Segoe UI", UI.SchriftHinweis); lt.AutoSize = false; lt.Text = lang;
+            bd.Width = UI.S(72); lt.Location = new Point(bd.Width + UI.S(10), UI.S(1));
+            r.Controls.Add(bd); r.Controls.Add(lt);
+            r.Width = UI.S(380);
+            DiagGui.BefundzeileOrdnen(r, bd, lt);
+            int zeile = TextRenderer.MeasureText("Ag", lt.Font, new Size(lt.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+            Ist(lt.Right <= r.ClientSize.Width, "Text endet vor dem rechten Rand: " + lt.Right + " / " + r.ClientSize.Width);
+            Ist(lt.Height <= zeile * DiagGui.BefundMaxZeilen + UI.S(2), "höchstens drei Zeilen: " + lt.Height + " bei Zeilenhöhe " + zeile);
+            Ist(r.Height == lt.Height + UI.S(2), "Zeile so hoch wie der Text");
+            lt.Text = "kurz"; DiagGui.BefundzeileOrdnen(r, bd, lt);
+            Ist(lt.Height == System.Math.Max(bd.Height, zeile + UI.S(2)), "kurzer Befund: eine Zeile: " + lt.Height);
+        }
+        string d = NeuerDatenordner();
+        try
+        {
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                SchreibeLauf(d, "2026-11-10 14:20", true, true);
+                g.ReloadDb(); g.ZeigeLetztesErgebnis();
+                int n = 0;
+                foreach (Control c in g.kResFind.Inhalt.Controls)
+                {
+                    bool befundzeile = false;
+                    foreach (Control k in c.Controls) if (k is Badge) befundzeile = true;
+                    if (!befundzeile) continue;
+                    foreach (Control k in c.Controls)
+                    {
+                        Label l = k as Label;
+                        if (l == null || l.Text.Length == 0) continue;
+                        n++;
+                        Ist(l.AutoEllipsis, "Befund kürzt mit Auslassungszeichen: " + l.Text);
+                        Ist(g.tip.GetToolTip(l).Replace("\r\n", " ").Replace("\n", " ").Contains(l.Text), "Hinweis zeigt den vollen Text: " + l.Text);
+                    }
+                }
+                Ist(n == 2, "zwei Befundzeilen: " + n);
+            }
+        }
+        finally { try { System.IO.Directory.Delete(d, true); } catch { } }
+    }
+
     static void ErgebnisDatenbank()
     {
         string d = NeuerDatenordner();
@@ -1411,6 +1503,73 @@ public static class GuiSelbsttest
 
     // Zeile zum freien Platz: "ausreichend" nur mit gemessenem Umfang und gemessenem freiem Platz. Bis v4.08 stand bei
     // einem Netzlaufwerk fest "100,0 GB (Ausreichend)" und ohne Zielmedium "0,0 GB (Ausreichend)".
+    // ab v4.18 (Idee 23): Der Schnell-Scan läuft im Hintergrund. Der Klick kehrt sofort zurück, die Hintergrundarbeit sperrt
+    // Lauf und Sicherung, ein zweiter Klick bricht ab, ein vollständiger Scan füllt Profile und Zusatzordner.
+    static bool WarteBis(Func<bool> bedingung, int ms)
+    {
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!bedingung() && sw.ElapsedMilliseconds < ms) { Application.DoEvents(); System.Threading.Thread.Sleep(10); }
+        return bedingung();
+    }
+
+    // Klick ohne sichtbare Seite (PerformClick wirkt nur bei sichtbaren Knöpfen)
+    static void Klick(Button b)
+    {
+        typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(b, new object[] { EventArgs.Empty });
+    }
+
+    // Auswahlzeile (LaufwerkZeile) mit dem Ordner als Tag oder dem Titel
+    static bool HatZeile(Control c, string pfad)
+    {
+        if (c is LaufwerkZeile && (pfad.Equals(c.Tag as string) || pfad == c.AccessibleName)) return true;
+        foreach (Control k in c.Controls) if (HatZeile(k, pfad)) return true;
+        return false;
+    }
+
+    static void UmzugScanHintergrund()
+    {
+        string d = NeuerDatenordner();
+        string zusatz = System.IO.Path.Combine(d, "Projekte");
+        System.IO.Directory.CreateDirectory(zusatz);
+        System.Threading.ManualResetEvent frei = new System.Threading.ManualResetEvent(false);
+        try
+        {
+            DiagGui.UmzugScanVorgabe = delegate(Func<bool> abbruch) {
+                // wartet, bis der Test ihn freigibt oder abbricht
+                while (!abbruch() && !frei.WaitOne(10)) { }
+                DiagGui.UmzugScanErgebnis r = new DiagGui.UmzugScanErgebnis();
+                r.LibPfad = new string[] { d, "", "", "", "", "" };
+                r.LibGroesse = new long[] { 3 * 1048576L, 0, 0, 0, 0, 0 };
+                r.Browser.Add("Mozilla Firefox");
+                r.ZusatzPfad.Add(zusatz); r.ZusatzGroesse.Add(2 * 1048576L);
+                return r;
+            };
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                IntPtr griff = g.Handle; // BeginInvoke braucht das Fenster
+                string knopf = g.btnUmzugScan.Text;
+                Klick(g.btnUmzugScan);
+                Ist(g.hintergrund != null && g.hintergrund.Beschreibung.Contains("Schnell-Scan"), "Scan belegt die Hintergrundarbeit");
+                Ist(g.btnUmzugScan.Text == "Scan abbrechen" && g.btnUmzugScan.Enabled, "Knopf bricht ab: " + g.btnUmzugScan.Text);
+                Ist(g.HintergrundSperre("Der Lauf").Contains("Schnell-Scan"), "Lauf wartet auf den Scan");
+                Ist(g.tip.GetToolTip(g.btnUmzugScan).Contains("Bricht"), "Hinweis am Abbruchknopf");
+                Klick(g.btnUmzugScan);
+                Ist(WarteBis(delegate { return g.hintergrund == null; }, 5000), "Abbruch beendet die Hintergrundarbeit");
+                Ist(g.lblUmzugScanInfo.Text.Contains("abgebrochen") && g.btnUmzugScan.Text == knopf && g.btnUmzugScan.Enabled, "abgebrochen, Knopf wieder Schnell-Scan: " + g.lblUmzugScanInfo.Text);
+                Ist(!HatZeile(g.karteUmzugZusatz.Karte, zusatz) && !g.lblUmzugGroesse.Text.Contains("rund"), "abgebrochener Scan übernimmt nichts");
+
+                frei.Set();
+                Klick(g.btnUmzugScan);
+                Ist(WarteBis(delegate { return g.hintergrund == null; }, 5000), "Scan endet");
+                Ist(g.lblUmzugScanInfo.Text.StartsWith("\u2713 Scan abgeschlossen: 2 "), "Ergebnis übernommen: " + g.lblUmzugScanInfo.Text);
+                Ist(HatZeile(g.karteUmzugZusatz.Karte, zusatz), "Zusatzordner aus dem Scan");
+                Ist(HatZeile(g.subUmzugProfile.Inhalt, "Webbrowser"), "Profilzeile aus dem Scan");
+                Ist(g.lblUmzugGroesse.Text.StartsWith("Gesamtgr\u00F6\u00DFe: rund"), "Größe nach dem Scan: " + g.lblUmzugGroesse.Text);
+            }
+        }
+        finally { DiagGui.UmzugScanVorgabe = null; frei.Set(); Raeume(d); }
+    }
+
     static void UmzugPlatz()
     {
         int st; long gb = 1073741824L;

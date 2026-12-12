@@ -48,5 +48,11 @@ Desktop.ini
 Aktueller Build/*.exe
 Archiv/**/*.exe
 
+# Grüner Testlauf für Bauen.cmd (tests\Testlauf.ps1, nur lokal)
+.testlauf.json
+
+# Zugang zum Nextcloud-Deck (Zugangsdaten, gehört außerhalb des Repositorys)
+_nextcloud-deck/
+
 # Fremde Datenordner zur Fehlersuche (z. B. "Minibench-Daten Matthias")
 Minibench-Daten */

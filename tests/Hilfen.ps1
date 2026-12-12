@@ -23,17 +23,25 @@ function Get-MinibenchAst {
 }
 
 # Text eines Quelltextteils, wie er im zusammengebauten Skript steht (eingebundene Dateien eingesetzt)
+# Ab v4.18 je Teil einmal je Testsitzung ermittelt (wie Build und AST): bis v4.17 teilte jeder Aufruf das ganze Skript.
 function Get-PartText([string]$Part) {
+    if (-not $global:MinibenchTestParts) { $global:MinibenchTestParts = @{} }
+    if ($global:MinibenchTestParts.ContainsKey($Part)) { return $global:MinibenchTestParts[$Part] }
     $b = Get-MinibenchBuild
-    $lines = $b.Text -split "`r`n"
+    if (-not $global:MinibenchTestLines) { $global:MinibenchTestLines = $b.Text -split "`r`n" }
+    $lines = $global:MinibenchTestLines
     $first = -1; $last = -1
     for ($i = 0; $i -lt $b.Herkunft.Count; $i++) { if ($b.Herkunft[$i].Datei -eq $Part) { if ($first -lt 0) { $first = $i }; $last = $i } }
     if ($first -lt 0) { throw ('Teil {0} kommt im Bauplan nicht vor.' -f $Part) }
-    return (($lines[$first..$last]) -join "`r`n")
+    $global:MinibenchTestParts[$Part] = (($lines[$first..$last]) -join "`r`n")
+    return $global:MinibenchTestParts[$Part]
 }
 
-# Alle Funktionen, die nicht in einer anderen Funktion stehen, als Name -> Quelltext
+# Alle Funktionen, die nicht in einer anderen Funktion stehen, als Name -> Quelltext. Ab v4.18 einmal je Testsitzung:
+# Bis v4.17 durchsuchte jeder Import-MinibenchTestModule den ganzen AST neu (rund 2 s, bei etwa 150 Importen).
+# Nur lesen, nicht ändern: Alle Tests teilen sich dieselbe Tabelle.
 function Get-TopFunctions {
+    if ($global:MinibenchTestTopFunctions) { return $global:MinibenchTestTopFunctions }
     $res = [ordered]@{}
     foreach ($f in (Get-MinibenchAst).FindAll({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         $p = $f.Parent; $nested = $false
@@ -41,6 +49,7 @@ function Get-TopFunctions {
         if ($nested) { continue }
         if ($res.Contains($f.Name)) { $res[$f.Name] = @($res[$f.Name]) + $f.Extent.Text } else { $res[$f.Name] = $f.Extent.Text }
     }
+    $global:MinibenchTestTopFunctions = $res
     return $res
 }
 
@@ -59,14 +68,18 @@ function Import-MinibenchTestModule {
     [void]$sb.AppendLine(('$ScriptVersion = ''{0}''; $AppName = ''Leos Minibench''; $script:Inv = [Globalization.CultureInfo]::InvariantCulture' -f (Get-MinibenchBuild).Version))
     [void]$sb.AppendLine('$script:DataDir = ''''; $script:DbDir = ''''; $OutputDir = ''''; $RawDir = ''''; $script:OemEnc = [Text.Encoding]::UTF8')
     foreach ($p in $Parts) { [void]$sb.AppendLine((Get-PartText $p)) }
-    $all = Get-TopFunctions
+    $all = $(if ($Functions.Count) { Get-TopFunctions } else { @{} })
     foreach ($f in $Functions) {
         if (-not $all.Contains($f)) { throw ('Funktion {0} gibt es im Skript nicht.' -f $f) }
         [void]$sb.AppendLine((@($all[$f])[0]))
     }
     if ($Setup) { [void]$sb.AppendLine($Setup) }
     [void]$sb.AppendLine('Export-ModuleMember -Function * -Variable *')
-    New-Module -Name MinibenchTest -ScriptBlock ([scriptblock]::Create($sb.ToString())) | Import-Module -Force -Global -DisableNameChecking
+    # ab v4.18: gleicher Modultext, gleicher Skriptblock (nur einmal je Testsitzung übersetzt)
+    $text = $sb.ToString()
+    if (-not $global:MinibenchTestModulBloecke) { $global:MinibenchTestModulBloecke = @{} }
+    if (-not $global:MinibenchTestModulBloecke.ContainsKey($text)) { $global:MinibenchTestModulBloecke[$text] = [scriptblock]::Create($text) }
+    New-Module -Name MinibenchTest -ScriptBlock $global:MinibenchTestModulBloecke[$text] | Import-Module -Force -Global -DisableNameChecking
     if (-not $env:COMPUTERNAME) { $env:COMPUTERNAME = 'TESTPC' }
 }
 
@@ -110,8 +123,29 @@ function Get-GuiText {
     return ((Get-GuiQuellen | ForEach-Object { [IO.File]::ReadAllText($_, [Text.Encoding]::UTF8) }) -join "`n")
 }
 
+# ab v4.18: Hat Testen.ps1 Übersetzung und Selbsttest vorab gestartet (tests\GuiVorab.ps1), auf dessen Datei warten
+function Wait-GuiVorabDatei([string]$Name, [int]$Sekunden) {
+    $d = [string]$env:MINIBENCH_GUI_VORAB
+    if (-not $d -or -not (Test-Path -LiteralPath $d)) { return $null }
+    $p = Join-Path $d $Name
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (Test-Path -LiteralPath $p)) {
+        if ($sw.Elapsed.TotalSeconds -gt $Sekunden) { return $null }
+        Start-Sleep -Milliseconds 200
+    }
+    return [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
+}
+
 function Get-GuiUebersetzung {
     if ($global:MinibenchGuiUebersetzung) { return $global:MinibenchGuiUebersetzung }
+    $vorab = Wait-GuiVorabDatei 'Uebersetzung.json' 300
+    if ($vorab) {
+        $j = $vorab | ConvertFrom-Json
+        $res = [pscustomobject]@{ Ok = [bool]$j.Ok; Meldung = [string]$j.Meldung; Exe = [string]$j.Exe; Ordner = [string]$j.Ordner; Compiler = [string]$j.Compiler + ', vorab' }
+        Write-Host ('    Oberfläche vorab übersetzt ({0}): {1}' -f $res.Compiler, $(if ($res.Ok) { 'fehlerfrei' } else { 'FEHLER' }))
+        $global:MinibenchGuiUebersetzung = $res
+        return $res
+    }
     # Reste abgebrochener Testläufe (älter als eine Stunde) entfernen
     Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'MinibenchGui_*' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     $dir = Join-Path ([IO.Path]::GetTempPath()) ('MinibenchGui_' + [guid]::NewGuid().ToString('N'))
@@ -149,10 +183,13 @@ function Get-GuiSelbsttest {
     $u = Get-GuiUebersetzung
     if (-not $u.Ok) { return $null }
     if (-not (Test-IstWindows) -and -not $env:DISPLAY) { return $null }
-    $out = $(if (Test-IstWindows) { & $u.Exe $global:MinibenchRepoRoot 2>&1 } else { & mono $u.Exe $global:MinibenchRepoRoot 2>&1 })
+    $vorab = $(if ($u.Compiler -like '*, vorab') { Wait-GuiVorabDatei 'Selbsttest.txt' 600 } else { $null })
+    $out = $(if ($null -ne $vorab) { $vorab -split "`r`n" } elseif (Test-IstWindows) { & $u.Exe $global:MinibenchRepoRoot 2>&1 } else { & mono $u.Exe $global:MinibenchRepoRoot 2>&1 })
     $map = [ordered]@{}
+    $global:MinibenchGuiSelbsttestZeit = [ordered]@{}
     foreach ($l in @($out)) {
         $p = ([string]$l) -split '\|', 3
+        if ($p.Count -eq 3 -and $p[0] -eq 'ZEIT') { $global:MinibenchGuiSelbsttestZeit[$p[1]] = [int]$p[2]; continue }
         if ($p.Count -ge 2 -and $p[0] -eq 'OK') { $map[$p[1]] = 'OK' }
         elseif ($p.Count -ge 2 -and $p[0] -eq 'FEHL') { $map[$p[1]] = $(if ($p.Count -eq 3) { $p[2] } else { 'Fehler' }) }
     }

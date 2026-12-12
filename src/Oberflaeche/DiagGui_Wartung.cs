@@ -28,6 +28,36 @@ public partial class DiagGui
     Button btnRepAll;
     // ab v4.17: Anzahl und Dauer rechts im Kopf wie bei Diagnose, Benchmark und Lasttest
     internal Label lblRepAnzahl, lblRepDauer;
+    // ab v4.18: gesperrte Aufgaben (bereits aktiv) und die Schalter der Seite
+    internal bool[] repGesperrt = new bool[0];
+    internal ToggleSwitch[] repToggles = new ToggleSwitch[0];
+    public const string WartungGesperrtHinweis = "Ist auf diesem PC schon so eingestellt, die Aufgabe läuft deshalb nicht. Zurücknehmen auf der Seite Änderungen, falls Leos Minibench es eingestellt hat.";
+    // Für den Selbsttest: null = Registry lesen, sonst der vorgegebene Zustand
+    internal static bool? SchnellstartAusVorgabe = null;
+
+    // Schnellstart aus: HiberbootEnabled = 0 (fehlt der Wert, gilt der Schnellstart als an)
+    static bool SchnellstartIstAus()
+    {
+        if (SchnellstartAusVorgabe.HasValue) return SchnellstartAusVorgabe.Value;
+        try
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power"))
+            {
+                object v = k != null ? k.GetValue("HiberbootEnabled") : null;
+                return v is int && (int)v == 0;
+            }
+        }
+        catch { return false; }
+    }
+
+    // Aufgabe sperren wie einen bereits aktiven Eintrag der Optimierung: Schalter an und gesperrt, nicht gewählt
+    internal void SperreWartungsaufgabe(int idx)
+    {
+        if (idx < 0 || idx >= repChk.Length) return;
+        repGesperrt[idx] = true;
+        repChk[idx].Checked = false;
+        if (idx < repToggles.Length && repToggles[idx] != null) { repToggles[idx].Locked = true; repToggles[idx].Checked = true; }
+    }
 
     Control BuildRepairPage()
     {
@@ -35,7 +65,9 @@ public partial class DiagGui
         KopfZusammenfassung(f, out lblRepAnzahl, out lblRepDauer);
 
         repChk = new CheckBox[repKeys.Length];
+        repGesperrt = new bool[repKeys.Length];
         ToggleSwitch[] localRepToggles = new ToggleSwitch[repKeys.Length];
+        repToggles = localRepToggles;
         for (int i = 0; i < repKeys.Length; i++)
         {
             int idx = i;
@@ -43,13 +75,20 @@ public partial class DiagGui
             localRepToggles[i] = new ToggleSwitch();
             localRepToggles[i].Checked = repDefault[i];
             localRepToggles[i].CheckedChanged += delegate {
+                if (repGesperrt[idx]) return;
                 if (repChk[idx].Checked != localRepToggles[idx].Checked) repChk[idx].Checked = localRepToggles[idx].Checked;
             };
             repChk[i].CheckedChanged += delegate {
-                if (localRepToggles[idx].Checked != repChk[idx].Checked) localRepToggles[idx].Checked = repChk[idx].Checked;
+                // gesperrte Aufgabe (bereits aktiv): weder Vorlage noch "Alle" wählen sie
+                if (repGesperrt[idx] && repChk[idx].Checked) { repChk[idx].Checked = false; return; }
+                if (!repGesperrt[idx] && localRepToggles[idx].Checked != repChk[idx].Checked) localRepToggles[idx].Checked = repChk[idx].Checked;
                 UpdateRepairCounts(); UpdateRestoreWarn(); UpdateSummary();
             };
         }
+        // ab v4.18 (Idee 33): Ist der Schnellstart schon aus, ist "Schnellstart deaktivieren" gesperrt wie ein bereits
+        // aktiver Eintrag der Optimierung (Schalter an und gesperrt, die Aufgabe läuft nicht)
+        int iSchnell = Array.IndexOf(repKeys, "Schnellstart");
+        if (iSchnell >= 0 && SchnellstartIstAus()) SperreWartungsaufgabe(iSchnell);
 
         TableLayoutPanel md = new TableLayoutPanel();
         md.Width = UI.S(UI.Gruppenbreite);
@@ -161,6 +200,7 @@ public partial class DiagGui
                 if (rsk.Length > 0) row.AddBadge(RiskBadge(rsk));
                 string rst = idx < repRestart.Length ? repRestart[idx] : "";
                 if (rst.Length > 0) row.AddBadge(RestartBadge(rst));
+                if (repGesperrt[idx]) { Badge bk = new Badge("bereits aktiv", "ok"); Tip(bk, WartungGesperrtHinweis); row.AddBadge(bk); }
 
                 ContractStep cs = steps.Find(delegate(ContractStep c) { return (c.Module == "Reparatur" || c.Module == "Wartung") && c.Key == repKeys[idx]; });
                 StringBuilder t = new StringBuilder(repText[idx]);
@@ -170,6 +210,7 @@ public partial class DiagGui
                     t.Append("\r\nNeustart: ").Append(cs.Neustart == "immer" ? "nötig" : cs.Neustart == "moeglich" ? "kann nötig sein" : "nicht nötig");
                     if (cs.Minuten > 0) t.Append("\r\nDauer: etwa ").Append(cs.Minuten).Append(" Min.");
                 }
+                if (repGesperrt[idx]) t.Insert(0, WartungGesperrtHinweis + "\r\n");
                 string repTip = t.ToString();
                 Tip(row, repTip);
                 Tip(localRepToggles[idx], repTip);

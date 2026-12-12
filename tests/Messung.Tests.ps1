@@ -857,6 +857,43 @@ Describe 'Hybrid-CPU für die erwartete Mehrkern-Skalierung (ab v4.11)' {
     }
 }
 
+# ab v4.18 (Befund 24, DESKTOP-5F7D9V7 am 07.12.2026): Warnung "nur 23 % des Basistakts" bei 99 % der Referenz. Eine
+# Sensorabfrage hing 78 s, der Messpunkt danach umfasste die Leerlaufzeit nach der Last.
+Describe 'Einzelkerntakt: Messpunkte nach dem Ende der Last und Warnung nur bei niedriger Punktzahl (ab v4.18)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Wait-TaskProgress', 'Get-EinzelkernTaktStatus', 'Test-SkipRequested', 'Show-Sub', 'Hide-Sub', 'Get-CpuSample'
+    }
+    It 'Warnung nur, wenn auch die Punktzahl niedrig ist oder keine Referenz vorliegt' {
+        MinibenchTest\Get-EinzelkernTaktStatus 23 99 | Should -Be 'Info'
+        MinibenchTest\Get-EinzelkernTaktStatus 23 70 | Should -Be 'Warnung'
+        MinibenchTest\Get-EinzelkernTaktStatus 23 $null | Should -Be 'Warnung'
+        MinibenchTest\Get-EinzelkernTaktStatus 103 50 | Should -Be 'OK'
+        MinibenchTest\Get-EinzelkernTaktStatus $null 50 | Should -Be 'OK'
+    }
+    It 'ein Messpunkt, während dessen die Last endete, zählt nicht' {
+        Mock -ModuleName MinibenchTest Test-SkipRequested { $false }
+        Mock -ModuleName MinibenchTest Show-Sub { }
+        Mock -ModuleName MinibenchTest Hide-Sub { }
+        Mock -ModuleName MinibenchTest Get-CpuSample { Start-Sleep -Milliseconds 900; [pscustomobject]@{ Leistung = 23; MaxLeistung = 23 } }
+        $t = [Threading.Tasks.Task]::Delay(1300)
+        $s = MinibenchTest\Wait-TaskProgress $t 'Benchmark Prozessor' 'Einzelkern' 1300 -Sample
+        @($s | Where-Object { $_ }).Count | Should -Be 0
+    }
+    It 'Messpunkte während der Last zählen' {
+        Mock -ModuleName MinibenchTest Test-SkipRequested { $false }
+        Mock -ModuleName MinibenchTest Show-Sub { }
+        Mock -ModuleName MinibenchTest Hide-Sub { }
+        Mock -ModuleName MinibenchTest Get-CpuSample { [pscustomobject]@{ Leistung = 104; MaxLeistung = 98 } }
+        $t = [Threading.Tasks.Task]::Delay(1800)
+        $s = MinibenchTest\Wait-TaskProgress $t 'Benchmark Prozessor' 'Einzelkern' 1800 -Sample
+        @($s | Where-Object { $_ }).Count | Should -BeGreaterThan 0
+        $t.IsCompleted | Should -BeTrue
+    }
+    It 'der Benchmark bewertet den Takt mit der Punktzahl' {
+        Get-PartText 'Module\Benchmark\Ablauf.ps1' | Should -Match "\`$stStat = Get-EinzelkernTaktStatus \`$stPerf \(Get-RefPct 'CPU\|ST' \`$ptsST\)"
+    }
+}
+
 # ab v4.15 (Praxistest vom 04.12.2026, Core i5-6600K): Der Einzelkerntest meldete 1.645 MHz (47 % vom Basistakt), obwohl
 # die Sensoren im Mittel 3.729 MHz zeigten. Der höchste Einzelkern-Zähler lag niedrig, weil der Lastthread zwischen den
 # Kernen wanderte; der Gesamtzähler (Leistung) zeigte den echten Takt. Jetzt zählt der höhere der beiden Werte.

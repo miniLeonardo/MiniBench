@@ -162,7 +162,8 @@ if (-not $ImportOrdner -and -not $Vergleich -and -not $Rueckgaengig -and -not $S
     # Berichte landen ausschließlich im Datenordner neben dem Programm (z. B. auf dem USB-Stick)
     if (-not $OutputDir) {
         $base = $(if ($script:DataDir) { Join-Path $script:DataDir 'Berichte' } else { Join-Path $env:TEMP 'LeosMinibench-Berichte' })
-        $OutputDir = Join-Path $base ('{0}_{1}' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmm'))
+        # ab v4.18 mit dem gewählten Gerätenamen (Name ändern in der Datenbank), wie Rename-DbLauf den Ordner benennt
+        $OutputDir = Join-Path $base ('{0}_{1}' -f $(if ((Get-LaufName) -ne $env:COMPUTERNAME) { Get-AblageName (Get-LaufName) } else { $env:COMPUTERNAME }), (Get-Date -Format 'yyyyMMdd_HHmm'))
         if (Test-Path -LiteralPath $OutputDir) { $OutputDir += (Get-Date -Format '_ss') }
     }
     New-Item -ItemType Directory -Path $OutputDir -Force -ErrorAction Stop | Out-Null
@@ -415,7 +416,9 @@ function Wait-TaskProgress($Task, [string]$Activity, [string]$Status, [int]$Expe
         }
         Show-Sub $Activity $Status ([int][math]::Min(99.0, [double]$sw.ElapsedMilliseconds * 100.0 / [math]::Max(1.0, [double]$ExpectedMs)))
         $cs = $null
-        if ($Sample -and $sw.ElapsedMilliseconds -gt 800) { $cs = Get-CpuSample; [void]$samples.Add($cs) }
+        # ab v4.18 (Befund 24): Ein Messpunkt gilt nur, wenn die Last bei seinem Ende noch lief. Hing eine Sensorabfrage
+        # (DESKTOP-5F7D9V7: 78 s), umfasste der nächste Messwert die Leerlaufzeit nach der Last (805 MHz statt 4.411 MHz).
+        if ($Sample -and $sw.ElapsedMilliseconds -gt 800) { $cs = Get-CpuSample; if (-not $Task.IsCompleted) { [void]$samples.Add($cs) } }
         # ab v2.7: Sensoren des Benchmarks in der Wartepause (nur wenn Start-BenchSensors lief, höchstens alle 2 s)
         if ($script:BenchSens -and $script:BenchSens.On -and $sw.ElapsedMilliseconds -gt 800) { Add-BenchSensorSample $cs }
         Start-Sleep -Milliseconds 300

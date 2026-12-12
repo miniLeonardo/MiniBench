@@ -371,13 +371,21 @@ Invoke-Section 'Datenträger und Volumes' {
     }
 
     Add-Sub 'Zuverlässigkeitszähler (Windows Storage)'
+    # ab v4.18 mit Frist und Vermerk je Gerät (Befund 26); Verschleiß erst nach den SMART-Daten bewerten (Befund 23)
+    $script:VerschleissWindows = @()
+    $zq = Get-StorageReliabilityData -TimeoutSec 15
+    if ($zq.Status -eq 'aus') {
+        Add-Line $(if ($zq.Seit) { '  Übersprungen: Die Zähler antworteten auf diesem Gerät am {0:dd.MM.yyyy} nicht und bleiben {1} Tage aus.' -f $zq.Seit, $script:SensorAusTage } else { '  Übersprungen: Die Zähler antworteten in diesem Lauf schon einmal nicht.' })
+    } elseif ($zq.Status -eq 'frist') {
+        Add-Line ('  Die Zähler antworteten nicht innerhalb von 15 Sekunden. Sie bleiben auf diesem Gerät {0} Tage aus (Diagnose, Benchmark und Lasttest).' -f $script:SensorAusTage)
+    }
     $rel = foreach ($d in $pd) {
-        $c = $d | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+        $c = @($zq.Daten | Where-Object { $_.Id -eq [string]$d.DeviceId })[0]
         if ($c) {
             [pscustomobject][ordered]@{
                 'Laufwerk'       = $d.FriendlyName
-                'Temp °C'        = $c.Temperature
-                'Temp max °C'    = $c.TemperatureMax
+                'Temp °C'        = $(if ($c.Temperature -gt 0) { $c.Temperature } else { 'n/v' })
+                'Temp max °C'    = $(if ($c.TemperatureMax -gt 0) { $c.TemperatureMax } else { 'n/v' })
                 'Verschleiß %'   = $c.Wear
                 'Betriebsstd.'   = $c.PowerOnHours
                 'Lesefehler'     = $(if ($null -ne $c.ReadErrorsTotal) { '{0} / {1} unkorr.' -f $c.ReadErrorsTotal, $c.ReadErrorsUncorrected } else { 'n/v' })
@@ -385,8 +393,7 @@ Invoke-Section 'Datenträger und Volumes' {
                 'Start/Stopp'    = $c.StartStopCycleCount
                 'Latenz max ms'  = ('{0} / {1}' -f $c.ReadLatencyMax, $c.WriteLatencyMax)
             }
-            if ($c.Wear -ge 90) { Add-Finding KRITISCH 'Datenträger' ('{0}: Verschleiß {1} %.' -f $d.FriendlyName, $c.Wear) }
-            elseif ($c.Wear -ge 70) { Add-Finding WARNUNG 'Datenträger' ('{0}: Verschleiß {1} %.' -f $d.FriendlyName, $c.Wear) }
+            if ($c.Wear -ge 70) { $script:VerschleissWindows += [pscustomobject]@{ Name = [string]$d.FriendlyName; Seriennummer = [string]$d.SerialNumber; Wear = [int]$c.Wear } }
             if ($c.Temperature -ge 65) { Add-Finding WARNUNG 'Datenträger' ('{0}: Temperatur {1} °C.' -f $d.FriendlyName, $c.Temperature) }
             if (($c.ReadErrorsUncorrected + $c.WriteErrorsUncorrected) -gt 0) { Add-Finding KRITISCH 'Datenträger' ('{0}: {1} unkorrigierbare Lese-/Schreibfehler.' -f $d.FriendlyName, ($c.ReadErrorsUncorrected + $c.WriteErrorsUncorrected)) }
         }
@@ -435,6 +442,7 @@ Invoke-Section 'Datenträger und Volumes' {
     if (Test-Path "$env:SystemDrive\Windows.old") { Add-Line '  Windows.old ist vorhanden (kann per Datenträgerbereinigung entfernt werden).' }
 }
 
+$script:SmartLeben = @()
 Invoke-Section 'SMART-Daten (smartmontools)' {
     $script:SmartDevices = @()
     if (-not $script:Smartctl) {
@@ -471,10 +479,14 @@ Invoke-Section 'SMART-Daten (smartmontools)' {
     }
     Hide-Sub
     $script:SmartDevices = @($usable)
+    $script:SmartLeben = @($summary | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Modell = (([string]$_.Laufwerk) -replace '\s*\[[^\]]*\]$', ''); Seriennummer = [string]$_.Seriennummer; Leben = $_.'Restleben %' } })
     $summary | Out-Report
     if ($skipped.Count) { Add-Line ('  Ohne Medium oder ohne Kapazität übersprungen: {0}' -f ($skipped -join ', ')) }
     Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) liegen im Anhang.'
 }
+
+# ab v4.18: Verschleiß der Windows-Zähler nach den SMART-Daten bewerten (auch ohne smartctl, dann gelten die Windows-Werte)
+try { Resolve-DatentraegerVerschleiss $script:VerschleissWindows $script:SmartLeben } catch { Write-Checkpoint 'FEHLER' ('Verschleiß-Abgleich: ' + $_.Exception.Message) }
 
 Start-DiagnoseParallel 'SMART'
 

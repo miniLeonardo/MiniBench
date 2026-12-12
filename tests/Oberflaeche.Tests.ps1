@@ -115,6 +115,9 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Sensoren.ImLauf' }
         @{ Fall = 'Einstellungen.SicherSchreiben' }
         @{ Fall = 'Hintergrund.Startknopf' }
+        @{ Fall = 'Ergebnis.LangerBefund' }
+        @{ Fall = 'Wartung.Schnellstart' }
+        @{ Fall = 'Umzug.ScanHintergrund' }
     ) {
         Assert-GuiSelbsttest $Fall
     }

@@ -5,6 +5,18 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.18  (12.12.2026)  BEFUNDE VOM 07.12.2026, SCHNELL-SCAN IM HINTERGRUND, SCHNELLERE TESTS
+=================================================================================================
+• Behoben, Diagnose: falscher kritischer Befund „Verschleiß 100 %“ (ADATA SP920SS). Liefern die SMART-Daten für dasselbe Laufwerk einen anderen Wert, gilt SMART; der Windows-Wert steht als Hinweis da. Ohne SMART-Daten bleibt es bei Warnung ab 70 % und kritisch ab 90 %. Eine unplausible geschriebene Menge (5 GB nach 3.600 Betriebsstunden) zeigt der Bericht als „Einheit unklar“.
+• Behoben, Diagnose: Die Zuverlässigkeitszähler der Datenträger haben eine Frist von 15 s und bleiben auf einem PC aus, auf dem sie nicht antworten (wie bei den Sensoren). Bisher stand „Datenträger und Volumes“ dort 39 s still.
+• Behoben, Benchmark: falsche Warnung „Unter Einzelkernlast nur 23 % des Basistakts“. Taktwerte, die erst nach dem Ende der Last ankommen, zählen nicht mehr; bei normaler Punktzahl wird aus der Warnung ein Hinweis.
+• Behoben, Datenbank: Ein geänderter Gerätename gilt auch für künftige Läufe (Geraete.json, Feld Anzeigename). Bisher hießen neue Läufe wieder nach dem Rechner.
+• Wartung: Ist der Schnellstart schon aus, steht „Schnellstart deaktivieren“ als „bereits aktiv“ da und ist gesperrt wie in der Optimierung.
+• Ergebnisseite: Lange Befunde enden nach drei Zeilen mit „…“, der volle Text steht im Hinweis (bisher am rechten Rand abgeschnitten).
+• System-Umzug: Der Schnell-Scan läuft im Hintergrund, das Fenster bleibt bedienbar, der Knopf bricht ab. Lauf, Live-Ansicht und Sicherung warten so lange.
+• Externe Programme: Läuft ein Programm in sein Zeitlimit oder wird übersprungen, enden auch seine Unterprozesse (Windows-Prozessgruppe).
+• Tests: Testmodule aus einem Zwischenspeicher, Selbsttest der Oberfläche parallel zu den übrigen Tests. Bauen.cmd übernimmt einen grünen Lauf von Testen.cmd -Gesamtlauf auf demselben Stand der letzten 24 Stunden, statt alle Tests ein zweites Mal auszuführen.
+
 VERSION 4.17  (07.12.2026)  DATENBANK JE GERÄT, STARTSEITE IN VOLLER BREITE, EINHEITLICHE SEITEN, SCHNELLERE TESTS
 ==================================================================================================================
 • Datenbank: Die Zeile eines Geräts zeigt das Gerät, nicht mehr seinen neuesten Lauf. Punkte und Messwerte stammen aus dem neuesten Lauf mit Benchmark (bisher leere Spalten, wenn zuletzt nur ein Lasttest lief), Befunde aus dem neuesten Lauf mit Befunden; der Hinweis nennt, aus welchem Lauf. Aufgeklappt stehen darunter alle Läufe, auch der neueste. Ist das Gerät markiert, zeigt der Detailbereich Hardware, Zahl der Läufe und Messwerte mit Datum; der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.

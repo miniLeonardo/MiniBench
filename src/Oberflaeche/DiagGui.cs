@@ -175,7 +175,7 @@ public partial class DiagGui : Form
     List<string> sensNames = new List<string>();
     List<string> sensRows = new List<string>();
     // Reparatur
-    string[] repKeys = new string[] {
+    internal string[] repKeys = new string[] {
         "DismRestore", "Sfc", "Komponentenbereinigung", "Dateisystem", "WindowsUpdate", "Netzwerk", "Temp", "WMI", "Zeit", "Druck",
         "Geraete", "Schnellstart", "Energieplaene", "Datentraegerbereinigung", "AltinstallationPapierkorb", "Leistungszaehler", "Leerlaufaufgaben", "ShaderCache", "UpdateDownloads", "Absturzabbilder", "Prefetch",
         "PaketCache", "Wiederherstellungspunkte" };
@@ -204,7 +204,7 @@ public partial class DiagGui : Form
         "Paket-Cache von Installationsprogrammen leeren (Package Cache)",
         "Alte Schattenkopien auf dem Systemlaufwerk löschen" };
     int[] repMinutes = new int[] { 20, 12, 15, 5, 2, 1, 3, 2, 1, 1, 1, 1, 1, 10, 10, 1, 1, 1, 1, 1, 1, 1, 1 };
-    CheckBox[] repChk;
+    internal CheckBox[] repChk;
     CheckBox chkRestorePoint;
     // Datenbank
     internal ZeilenListe lvDb;

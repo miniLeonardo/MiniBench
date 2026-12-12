@@ -37,6 +37,23 @@ if ($Datei) {
     $cfg.Run.Path = $PSScriptRoot
 }
 $cfg.Run.PassThru = $true
+# ab v4.18: Stand eines vollständigen Laufs mit Gesamtläufen festhalten, damit Bauen.cmd ihn übernehmen kann (tests\Testlauf.ps1)
+$projekt = Split-Path -Parent $PSScriptRoot
+$standVorher = ''; $laufUhr = [Diagnostics.Stopwatch]::StartNew()
+if ($Gesamtlauf -and -not $Datei) {
+    try { . (Join-Path $PSScriptRoot 'Testlauf.ps1'); $standVorher = Get-MinibenchStandPruefsumme $projekt } catch { $standVorher = '' }
+}
+# ab v4.18: Oberfläche vorab im eigenen Prozess übersetzen und ihren Selbsttest ausführen, während die übrigen Dateien
+# laufen (tests\GuiVorab.ps1); nur wenn Oberflaeche.Tests.ps1 dabei ist
+$vorabProzess = $null; $env:MINIBENCH_GUI_VORAB = ''
+if ($env:OS -eq 'Windows_NT' -and (-not $Datei -or $Datei -match 'Oberflaeche')) {
+    $vorabOrdner = Join-Path ([IO.Path]::GetTempPath()) ('MinibenchGuiVorab_' + $PID)
+    try {
+        New-Item -ItemType Directory -Path $vorabOrdner -Force | Out-Null
+        $vorabProzess = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f (Join-Path $PSScriptRoot 'GuiVorab.ps1')), '-Ordner', ('"{0}"' -f $vorabOrdner)) -WindowStyle Hidden -PassThru
+        $env:MINIBENCH_GUI_VORAB = $vorabOrdner
+    } catch { $vorabProzess = $null }
+}
 $cfg.Output.Verbosity = $(if ($Kurz) { 'Normal' } else { 'Detailed' })
 # Ein Abbruch von Invoke-Pester (Ausnahme oder kein Ergebnis) gilt als Fehlschlag (Rückgabe 97), nie als bestanden.
 $res = $null; $abbruch = ''
@@ -46,6 +63,14 @@ try {
 if (-not $res -and -not $abbruch) { $abbruch = 'Invoke-Pester hat kein Ergebnis geliefert' }
 # übersetzte Oberfläche der Tests (Hilfen.ps1, Get-GuiUebersetzung) wieder entfernen
 if ($global:MinibenchGuiUebersetzung) { Remove-Item -LiteralPath $global:MinibenchGuiUebersetzung.Ordner -Recurse -Force -ErrorAction SilentlyContinue; $global:MinibenchGuiUebersetzung = $null; $global:MinibenchGuiSelbsttest = $null }
+# Vorab-Prozess der Oberfläche beenden (falls die Tests vorher abbrachen) und seine Ordner entfernen
+if ($vorabProzess) {
+    try { if (-not $vorabProzess.HasExited) { & taskkill.exe /PID $vorabProzess.Id /T /F *> $null } } catch { }
+    $uj = Join-Path $env:MINIBENCH_GUI_VORAB 'Uebersetzung.json'
+    if (Test-Path -LiteralPath $uj) { try { $o = [string]([IO.File]::ReadAllText($uj, [Text.Encoding]::UTF8) | ConvertFrom-Json).Ordner; if ($o) { Remove-Item -LiteralPath $o -Recurse -Force -ErrorAction SilentlyContinue } } catch { } }
+    Remove-Item -LiteralPath $env:MINIBENCH_GUI_VORAB -Recurse -Force -ErrorAction SilentlyContinue
+    $env:MINIBENCH_GUI_VORAB = ''
+}
 $nTests = 0; $nDateien = 0; $nBloecke = 0
 if ($res) {
     $nTests = [int]$res.FailedCount
@@ -64,6 +89,13 @@ if ($abbruch) {
     $line = '{0} bestanden, {1} fehlgeschlagen, {2} übersprungen{3} (Pester {4}, PowerShell {5})' -f $res.PassedCount, $res.FailedCount, $res.SkippedCount, $zusatz, $pester.Version, $PSVersionTable.PSVersion
 }
 if ($Zusammenfassung) { [IO.File]::WriteAllText($Zusammenfassung, $line) }
+# Grünen Lauf festhalten, wenn sich der Stand während des Laufs nicht geändert hat
+if ($standVorher -and -not $abbruch -and $fehler -eq 0) {
+    try {
+        if ((Get-MinibenchStandPruefsumme $projekt) -eq $standVorher) { Save-GruenerTestlauf $projekt $standVorher $line ('{0:mm\:ss}' -f $laufUhr.Elapsed) }
+        else { Write-Host '  Hinweis: Der Stand hat sich während der Tests geändert, der Lauf wird nicht für Bauen.cmd festgehalten.' -ForegroundColor Yellow }
+    } catch { }
+}
 Write-Host ''
 if ($abbruch) {
     Write-Host ('  Tests: Testlauf abgebrochen: {0} (Pester {1})' -f $abbruch, $pester.Version) -ForegroundColor Red

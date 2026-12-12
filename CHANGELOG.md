@@ -2,6 +2,23 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.18 (12.12.2026)
+
+Befunde 23 bis 26 aus den Läufen vom 07.12.2026 auf dem PC mit Core i5-6600K und die Deck-Karten aus „Für Claude“ (Ideen 2, 23, 28, 33, 34, 35).
+
+### Behoben
+* **Verschleiß der Datenträger:** kein falscher kritischer Befund „Verschleiß 100 %“ mehr, wenn SMART für dasselbe Laufwerk etwas anderes meldet; dann gilt SMART. Unplausible geschriebene Mengen stehen als „Einheit unklar“ da.
+* **Zuverlässigkeitszähler in der Diagnose:** Frist von 15 s, und auf einem PC, auf dem sie nicht antworten, bleiben sie aus (wie bei den Sensoren).
+* **Einzelkerntakt:** keine falsche Warnung mehr durch Taktwerte, die erst nach dem Ende der Last ankommen; bei normaler Punktzahl nur ein Hinweis.
+* **Gerätename:** Ein in der Datenbank geänderter Name gilt auch für künftige Läufe.
+
+### Verbessert
+* **Wartung:** „Schnellstart deaktivieren“ ist gesperrt und als „bereits aktiv“ markiert, wenn der Schnellstart schon aus ist.
+* **Ergebnisseite:** lange Befunde mit „…“ nach drei Zeilen, voller Text im Hinweis.
+* **System-Umzug:** Schnell-Scan im Hintergrund mit Abbrechen.
+* **Externe Programme:** Zeitlimit und Überspringen beenden auch Unterprozesse.
+* **Tests und Bauen:** Testmodule aus einem Zwischenspeicher; Bauen.cmd übernimmt einen grünen Lauf von Testen.cmd -Gesamtlauf auf demselben Stand.
+
 ## v4.17 (07.12.2026)
 
 Rückmeldungen zur Durchsicht aller Seiten nach 4.16 und zur Dauer von Bauen.cmd.

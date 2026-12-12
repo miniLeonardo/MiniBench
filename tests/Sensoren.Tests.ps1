@@ -1110,6 +1110,39 @@ Describe 'Messwerte für Lasttest und Bericht' {
             & $mod { param($t) . ([scriptblock]::Create('function script:Get-StorageTempRaw {' + $t + '}')); $script:StorageQuery = $null } $orig
         }
     }
+    # ab v4.18 (Befund 26): Die Diagnose fragte die Zähler ohne Frist und ohne den Vermerk in Geraete.json ab (39 s)
+    It 'Zuverlässigkeitszähler der Diagnose: Vermerk beachtet, ohne Antwort nach der Frist abgeschaltet und vermerkt' {
+        $mod = Get-Module MinibenchTest
+        $orig = & $mod { ${function:Get-StorageReliabilityRaw}.ToString() }
+        Mock -ModuleName MinibenchTest Add-SensorAus { }
+        try {
+            # Vermerk vorhanden: keine Abfrage
+            Set-ModuleVar 'SensorAusCache' @{ Zuverlaessigkeit = [datetime]'2026-12-07' }
+            $r = MinibenchTest\Get-StorageReliabilityData -TimeoutSec 1
+            $r.Status | Should -Be 'aus'
+            $r.Seit | Should -Be ([datetime]'2026-12-07')
+            # Antwort innerhalb der Frist: Werte je Datenträger
+            Set-ModuleVar 'SensorAusCache' @{}
+            & $mod { function script:Get-StorageReliabilityRaw { [pscustomobject]@{ Id = '0'; Wear = 100; Temperature = 0; TemperatureMax = 0 } } }
+            $r = MinibenchTest\Get-StorageReliabilityData -TimeoutSec 5
+            $r.Status | Should -Be 'ok'
+            @($r.Daten).Count | Should -Be 1
+            @($r.Daten)[0].Wear | Should -Be 100
+            # keine Antwort: nach der Frist abgeschaltet, für das Gerät vermerkt, die Sensoren fragen in diesem Lauf nicht mehr
+            & $mod { function script:Get-StorageReliabilityRaw { Start-Sleep -Seconds 20; @() } }
+            Set-ModuleVar 'Sens' ([pscustomobject]@{ StorageTimeout = $false; Hinweise = (New-Object System.Collections.Generic.List[string]) })
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $r = MinibenchTest\Get-StorageReliabilityData -TimeoutSec 1
+            $sw.Elapsed.TotalSeconds | Should -BeLessThan 5
+            $r.Status | Should -Be 'frist'
+            (Get-ModuleVar 'Sens').StorageTimeout | Should -BeTrue
+            Should -Invoke -ModuleName MinibenchTest Add-SensorAus -Times 1 -Exactly -ParameterFilter { $Gruppe -eq 'Zuverlaessigkeit' }
+            (MinibenchTest\Get-StorageReliabilityData -TimeoutSec 1).Status | Should -Be 'aus'
+        } finally {
+            & $mod { param($t) . ([scriptblock]::Create('function script:Get-StorageReliabilityRaw {' + $t + '}')) } $orig
+            Set-ModuleVar 'SensorAusCache' $null; Set-ModuleVar 'Sens' $null
+        }
+    }
 }
 
 Describe 'Sensoren ohne LibreHardwareMonitor' {

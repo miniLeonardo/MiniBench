@@ -213,6 +213,14 @@ function Test-CpuHybridName([string]$Name) {
 function Get-CpuEinzelkernLeistung($Samples) {
     return (Get-Median (@($Samples) | Where-Object { $_ } | ForEach-Object { [math]::Max([double]$_.MaxLeistung, [double]$_.Leistung) } | Where-Object { $_ -gt 0 }))
 }
+# Bewertung des Einzelkerntakts (ab v4.18, Befund 24): Eine Warnung gibt es nur, wenn neben dem Takt auch die Punktzahl
+# niedrig ist (unter 90 % der Referenz) oder keine Referenz vorliegt. Bei normaler Punktzahl war der niedrige Takt ein
+# Messfehler (DESKTOP-5F7D9V7 am 07.12.2026: 23 % des Basistakts bei 99 % der Referenz, Sensorabfrage hing 78 s).
+function Get-EinzelkernTaktStatus($Leistung, $PunkteProzent) {
+    if (-not $Leistung -or [double]$Leistung -ge 85) { return 'OK' }
+    if ($null -ne $PunkteProzent -and [double]$PunkteProzent -ge 90) { return 'Info' }
+    return 'Warnung'
+}
 function Get-CpuHybrid([string]$Name) {
     $k = @(Get-CpuKernklassen)
     if ($k.Count) { return [pscustomobject]@{ Hybrid = (@($k | Select-Object -Unique).Count -gt 1); Quelle = 'Kerntypen' } }
@@ -288,8 +296,8 @@ if ($script:BenchSel['CPU']) {
             $keyCpu = 'CPU|' + $cpuName
             Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Einzelkern' -Wert $ptsST -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $ptsST) -Key ($keyCpu + '|ST') -RefKey 'CPU|ST' -Hinweis 'eigene Rechenlast aus Ganzzahl- und Gleitkommaoperationen, ein Thread'
             if ($stPerf) {
-                $stStat = $(if ($stPerf -lt 85) { 'Warnung' } else { 'OK' })
-                Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Takt Einzelkern' -Wert ($baseMHz * $stPerf / 100) -Einheit 'MHz' -Anzeige ('{0:N0} MHz' -f ($baseMHz * $stPerf / 100)) -Index ([int]$stPerf) -Status $stStat -Hinweis ('{0} % vom Basistakt {1} MHz' -f $stPerf, $baseMHz)
+                $stStat = Get-EinzelkernTaktStatus $stPerf (Get-RefPct 'CPU|ST' $ptsST)
+                Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Takt Einzelkern' -Wert ($baseMHz * $stPerf / 100) -Einheit 'MHz' -Anzeige ('{0:N0} MHz' -f ($baseMHz * $stPerf / 100)) -Index ([int]$stPerf) -Status $stStat -Hinweis ('{0} % vom Basistakt {1} MHz{2}' -f $stPerf, $baseMHz, $(if ($stStat -eq 'Info') { ', Punktzahl normal: Taktmessung vermutlich gestört' } else { '' }))
                 if ($stStat -eq 'Warnung') { Add-Finding WARNUNG 'Leistung' ('Unter Einzelkernlast läuft die CPU nur mit {0} % des Basistakts (Energiesparplan, Drosselung oder BIOS-Einstellung).' -f $stPerf) }
             }
             Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Mehrkern' -Wert $ptsMT -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $ptsMT) -Key ($keyCpu + '|MT') -RefKey 'CPU|MT' -Hinweis ('{0} Threads' -f $threads)

@@ -124,6 +124,7 @@ function Register-LegacyTool([string]$Name, [string[]]$RelPaths, [string]$Lizenz
 # entfernt zu werden. Die Wahl gilt je Gerätekennung und steht im Datenordner in Geraete.json:
 #   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; SensorAus = [...]; Geaendert } } }
 # SensorAus (ab v4.16): Sensorgruppen, die auf dem Gerät nicht antworteten, als "Gruppe|yyyy-MM-dd" (Get-SensorAus)
+# Anzeigename (ab v4.18): Name aus "Name ändern" der Datenbank; gilt für alle künftigen Läufe des Geräts (Get-LaufName)
 # Werkzeuge = Voreinstellung (die Oberfläche schreibt sie), Behalten = was Leos Minibench auf dem Gerät gelassen hat
 # (schreibt der Arbeitsprozess). Ohne Datei und ohne -WerkzeugeBehalten wird wie bisher alles entfernt.
 $script:DeviceSettingsFormat = 'Minibench-Geraete/1'
@@ -138,7 +139,7 @@ function Read-DeviceSettings([string]$Path = (Get-DeviceSettingsPath)) {
     if (-not $j -or [string]$j.Format -ne $script:DeviceSettingsFormat -or -not $j.Geraete) { return $res }
     foreach ($p in $j.Geraete.PSObject.Properties) {
         $v = $p.Value
-        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); SensorAus = @($v.SensorAus | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
+        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Anzeigename = [string]$v.Anzeigename; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); SensorAus = @($v.SensorAus | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
     }
     return $res
 }
@@ -165,18 +166,33 @@ function Write-TextFileSafe([string]$Path, [string]$Text, [Text.Encoding]$Encodi
 function Get-DeviceSetting([string]$Id) {
     $all = Read-DeviceSettings
     if ($Id -and $all.ContainsKey($Id)) { return $all[$Id] }
-    return [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' }
+    return [ordered]@{ Name = $env:COMPUTERNAME; Anzeigename = ''; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' }
 }
 
-function Update-DeviceSetting([string]$Id, [scriptblock]$Change) {
+# -Fremd (ab v4.18): Eintrag eines Geräts, das nicht dieser PC sein muss (Name ändern in der Datenbank). Name bleibt dann
+# der Computername jenes Geräts; bis v4.17 setzte jede Änderung den Namen des PCs, auf dem sie geschah.
+function Update-DeviceSetting([string]$Id, [scriptblock]$Change, [switch]$Fremd, [string]$Path = (Get-DeviceSettingsPath)) {
     if (-not $Id) { return $false }
-    $all = Read-DeviceSettings
-    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' } })
+    $all = Read-DeviceSettings $Path
+    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $(if ($Fremd) { '' } else { $env:COMPUTERNAME }); Anzeigename = ''; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' } })
     & $Change $e
-    $e.Name = $env:COMPUTERNAME
+    if (-not $Fremd) { $e.Name = $env:COMPUTERNAME }
     $e.Geaendert = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
     $all[$Id] = $e
-    return (Save-DeviceSettings $all)
+    return (Save-DeviceSettings $all $Path)
+}
+
+# Name dieses Geräts für Läufe (ab v4.18, Befund 25): der Anzeigename aus Geraete.json, sonst der Computername. Bis
+# v4.17 benannte "Name ändern" nur vorhandene Läufe um; jeder neue Lauf hieß wieder nach dem Rechner.
+$script:LaufName = $null
+function Get-LaufName {
+    if ($script:LaufName) { return $script:LaufName }
+    $n = ''
+    if ((Test-Path function:Get-DeviceIdentity) -and (Test-Path function:Get-DeviceSettingsPath) -and (Get-DeviceSettingsPath)) {
+        try { $id = [string](Get-DeviceIdentity).Id; if ($id) { $n = ([string](Get-DeviceSetting $id).Anzeigename).Trim() } } catch { }
+    }
+    $script:LaufName = $(if ($n) { $n } else { $env:COMPUTERNAME })
+    return $script:LaufName
 }
 
 # Wirksame Wahl dieses Laufs: Parameter -WerkzeugeBehalten, sonst gespeicherte Voreinstellung, sonst entfernen

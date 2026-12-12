@@ -52,7 +52,8 @@ function Save-DbEntry {
     $o = [ordered]@{
         Format    = $script:DbFormat
         # ohne Hardwareangaben (Lauf nur mit Optimierung oder Wartung) nur der PC-Name; bis v4.14 "PC ()" (Deck-Karte 239)
-        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } else { $hwTeile = @(@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }); if ($hwTeile.Count) { '{0} ({1})' -f $env:COMPUTERNAME, ($hwTeile -join ', ') } else { $env:COMPUTERNAME } })
+        # ab v4.18: gewählter Gerätename (Name ändern) gilt auch für neue Läufe
+        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } elseif ((Get-LaufName) -ne $env:COMPUTERNAME) { Get-LaufName } else { $hwTeile = @(@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }); if ($hwTeile.Count) { '{0} ({1})' -f $env:COMPUTERNAME, ($hwTeile -join ', ') } else { $env:COMPUTERNAME } })
         Computer  = $env:COMPUTERNAME
         Geraet    = [ordered]@{ Id = $dev.Id; Guete = $dev.Guete; Quellen = @($dev.Quellen) }
         Datum     = (Get-Date).ToString('yyyy-MM-dd HH:mm', $script:Inv)
@@ -85,7 +86,7 @@ function Save-DbEntry {
     # ab v4.08: optionales Feld Vergleich (Name der Referenz, Prozent je Gruppe) für die Ergebnisseite. Das Format bleibt
     # PC-Diagnose-DB/2: Ältere Versionen ignorieren das Feld, Einträge ohne das Feld zeigen "nicht gespeichert".
     if (Get-Command 'Get-DbVergleich' -ErrorAction SilentlyContinue) { $vgl = Get-DbVergleich; if ($vgl) { $o['Vergleich'] = $vgl } }
-    $file = Join-Path $script:DbDir ('{0}_{1}.json' -f (Get-SafeName $env:COMPUTERNAME), (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $file = Join-Path $script:DbDir ('{0}_{1}.json' -f (Get-SafeName (Get-LaufName)), (Get-Date -Format 'yyyyMMdd_HHmmss'))
     try { [IO.File]::WriteAllText($file, ($o | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false))); return $file } catch { return '' }
 }
 

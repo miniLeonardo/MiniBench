@@ -249,7 +249,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.17'
+$ScriptVersion = '4.18'
 $AppName       = 'Leos Minibench'
 # Eingebettete Referenzprofile für Leos Minibench (v3.0)
 $script:EmbeddedReferences = @{
@@ -2148,6 +2148,232 @@ if ($Datenpflege) {
     exit $(if ($dp.Fehler) { 1 } else { 0 })
 }
 #endregion
+#region ---------- Portable Werkzeuge mit Manifest ----------
+# Externe Programme auf dem Stick liegen unter Minibench-Daten\Tools. Tools.json hält je Werkzeug Datei, Version,
+# SHA-256, Lizenz und Quelle fest. Ausgeführt wird eine Datei nur, wenn ihr Hash zum Manifest passt; eine veränderte
+# oder ausgetauschte Datei bleibt liegen und erscheint als Befund.
+# Grenze: Wer Datei und Manifest gemeinsam austauscht, wird so nicht erkannt. Das Manifest schützt vor beschädigten,
+# versehentlich ersetzten oder fremd untergeschobenen Einzeldateien, nicht vor gezielter Manipulation des ganzen Sticks.
+$script:ToolManifestFormat = 'Minibench-Tools/1'
+$script:ToolIssues = New-Object System.Collections.Generic.List[string]
+
+function Get-ToolsDir {
+    if ($script:ToolsDir) { return $script:ToolsDir }
+    if ($script:LocalDataDir) { return (Join-Path $script:LocalDataDir 'Tools') }
+    if ($script:DataDir -and $script:DataDir -notlike '\\*') { return (Join-Path $script:DataDir 'Tools') }
+    if ($script:DataDir) { return (Join-Path $script:DataDir 'Tools') }
+    return ''
+}
+
+function Get-FileSha256([string]$Path) {
+    if (-not $Path) { return '' }
+    try {
+        $norm = [System.IO.Path]::GetFullPath($Path)
+        if (-not [System.IO.File]::Exists($norm)) { return '' }
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $fs = [IO.File]::OpenRead($norm)
+        try { return (-join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') })) }
+        finally { $fs.Dispose(); $sha.Dispose() }
+    } catch {
+        return ''
+    }
+}
+
+function Read-ToolManifest([string]$ToolsDir = (Get-ToolsDir)) {
+    $m = [ordered]@{ Format = $script:ToolManifestFormat; Werkzeuge = @() }
+    if (-not $ToolsDir) { return $m }
+    $f = Join-Path $ToolsDir 'Tools.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $m }
+    try {
+        $j = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+        $m.Werkzeuge = @($j.Werkzeuge | Where-Object { $_ } | ForEach-Object {
+            [ordered]@{ Name = [string]$_.Name; Datei = [string]$_.Datei; Version = [string]$_.Version; SHA256 = ([string]$_.SHA256).ToLowerInvariant()
+                        Lizenz = [string]$_.Lizenz; Quelle = [string]$_.Quelle; Aufgenommen = [string]$_.Aufgenommen; Herkunft = [string]$_.Herkunft }
+        })
+    } catch { $script:ToolIssues.Add(('Tools.json ist nicht lesbar ({0}); portable Werkzeuge werden nicht ausgeführt.' -f $_.Exception.Message)); $m.Ungueltig = $true }
+    return $m
+}
+
+function Save-ToolManifest($Manifest, [string]$ToolsDir = (Get-ToolsDir)) {
+    if (-not $ToolsDir) { return $false }
+    try {
+        New-Item -ItemType Directory -Path $ToolsDir -Force -ErrorAction Stop | Out-Null
+        $o = [ordered]@{ Format = $script:ToolManifestFormat; Hinweis = 'Ausgeführt wird nur, was zu SHA256 passt. Datei ist relativ zu diesem Ordner.'; Werkzeuge = @($Manifest.Werkzeuge) }
+        [IO.File]::WriteAllText((Join-Path $ToolsDir 'Tools.json'), ($o | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
+        return $true
+    } catch { return $false }
+}
+
+# Datei ins Manifest aufnehmen (nach dem Holen aus vertrauenswürdiger Quelle) oder ihren Eintrag erneuern
+function Register-Tool {
+    param([string]$Name, [string]$Path, [string]$Lizenz = '', [string]$Quelle = '', [string]$Herkunft = '', [string]$ToolsDir = (Get-ToolsDir))
+    if (-not $ToolsDir -or -not (Test-Path -LiteralPath $Path)) { return $null }
+    $full = (Resolve-Path -LiteralPath $Path).Path
+    $root = (Resolve-Path -LiteralPath $ToolsDir).Path.TrimEnd('\', '/')
+    if (-not $full.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw ('{0} liegt nicht im Tools-Ordner.' -f $full) }
+    $ver = ''
+    try { $vi = (Get-Item -LiteralPath $full).VersionInfo; $ver = $(if ($vi.ProductVersion) { [string]$vi.ProductVersion } else { [string]$vi.FileVersion }) } catch { }
+    $e = [ordered]@{ Name = $Name; Datei = $full.Substring($root.Length + 1); Version = $ver.Trim(); SHA256 = (Get-FileSha256 $full)
+                     Lizenz = $Lizenz; Quelle = $Quelle; Aufgenommen = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); Herkunft = $Herkunft }
+    $m = Read-ToolManifest $ToolsDir
+    if ($m.Ungueltig) { return $null }
+    $m.Werkzeuge = @(@($m.Werkzeuge | Where-Object { $_.Name -ne $Name }) + $e)
+    if (Save-ToolManifest $m $ToolsDir) { return $e }
+    return $null
+}
+
+# Pfad eines Werkzeugs, wenn Datei vorhanden und Hash passend; sonst $null und ein Eintrag in $script:ToolIssues
+function Get-VerifiedTool([string]$Name, [string]$ToolsDir = (Get-ToolsDir)) {
+    if (-not $ToolsDir) { return $null }
+    $m = Read-ToolManifest $ToolsDir
+    if ($m.Ungueltig) { return $null }
+    $e = @($m.Werkzeuge | Where-Object { $_.Name -eq $Name }) | Select-Object -First 1
+    if (-not $e) { return $null }
+    $p = Join-Path $ToolsDir $e.Datei
+    if (-not (Test-Path -LiteralPath $p)) { $script:ToolIssues.Add(('{0}: {1} fehlt im Tools-Ordner.' -f $Name, $e.Datei)); return $null }
+    $h = Get-FileSha256 $p
+    $curSha = if ($e.SHA256) { [string]$e.SHA256 } else { '' }
+    if (-not $curSha -or $curSha.Trim() -eq '') {
+        $pinSha = $null
+        if ($Name -eq 'PawnIO-Setup' -and $script:PawnIoPin -and $script:PawnIoPin.SHA256) {
+            $pinSha = $script:PawnIoPin.SHA256
+        } elseif ($script:LhmPins -and $Name -like 'LibreHardwareMonitor:*') {
+            $fileKey = $Name.Substring('LibreHardwareMonitor:'.Length)
+            if ($script:LhmPins.Contains($fileKey)) {
+                $pinSha = $script:LhmPins[$fileKey].SHA256
+            }
+        }
+        if ($pinSha -and $h -eq $pinSha) {
+            $e.SHA256 = $h
+            [void](Save-ToolManifest $m $ToolsDir)
+            return $p
+        }
+    }
+    if ($h -ne $e.SHA256) {
+        $script:ToolIssues.Add(('{0}: {1} passt nicht zum Manifest (SHA-256 {2}… statt {3}…) und wird nicht ausgeführt. Datei neu holen oder bewusst neu aufnehmen.' -f $Name, $e.Datei, $h.Substring(0, 12), ([string]$e.SHA256).Substring(0, [math]::Min(12, ([string]$e.SHA256).Length))))
+        return $null
+    }
+    return $p
+}
+
+# Übergang von 2.1: dort ohne Manifest abgelegte Werkzeuge einmalig aufnehmen (Hash beim ersten Start festgehalten)
+function Register-LegacyTool([string]$Name, [string[]]$RelPaths, [string]$Lizenz, [string]$Quelle, [string]$ToolsDir = (Get-ToolsDir)) {
+    if (-not $ToolsDir) { return $null }
+    $m = Read-ToolManifest $ToolsDir
+    if ($m.Ungueltig -or @($m.Werkzeuge | Where-Object { $_.Name -eq $Name }).Count) { return $null }
+    foreach ($r in $RelPaths) {
+        $p = Join-Path $ToolsDir $r
+        if (Test-Path -LiteralPath $p) { return (Register-Tool -Name $Name -Path $p -Lizenz $Lizenz -Quelle $Quelle -Herkunft 'aus Version 2.1 ohne Manifest übernommen' -ToolsDir $ToolsDir) }
+    }
+    return $null
+}
+#endregion
+
+#region ---------- Hilfswerkzeuge je Gerät behalten (ab 2.4) ----------
+# Auf eigenen PCs können PawnIO und eine per winget installierte smartmontools-Fassung bleiben, statt nach jedem Lauf
+# entfernt zu werden. Die Wahl gilt je Gerätekennung und steht im Datenordner in Geraete.json:
+#   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; SensorAus = [...]; Geaendert } } }
+# SensorAus (ab v4.16): Sensorgruppen, die auf dem Gerät nicht antworteten, als "Gruppe|yyyy-MM-dd" (Get-SensorAus)
+# Anzeigename (ab v4.18): Name aus "Name ändern" der Datenbank; gilt für alle künftigen Läufe des Geräts (Get-LaufName)
+# Werkzeuge = Voreinstellung (die Oberfläche schreibt sie), Behalten = was Leos Minibench auf dem Gerät gelassen hat
+# (schreibt der Arbeitsprozess). Ohne Datei und ohne -WerkzeugeBehalten wird wie bisher alles entfernt.
+$script:DeviceSettingsFormat = 'Minibench-Geraete/1'
+$script:ToolKeep = $null
+$script:ToolKeepExplicit = $false
+function Get-DeviceSettingsPath { if ($script:DataDir) { return (Join-Path $script:DataDir 'Geraete.json') } else { return '' } }
+
+function Read-DeviceSettings([string]$Path = (Get-DeviceSettingsPath)) {
+    $res = @{}
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $res }
+    try { $j = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { return $res }
+    if (-not $j -or [string]$j.Format -ne $script:DeviceSettingsFormat -or -not $j.Geraete) { return $res }
+    foreach ($p in $j.Geraete.PSObject.Properties) {
+        $v = $p.Value
+        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Anzeigename = [string]$v.Anzeigename; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); SensorAus = @($v.SensorAus | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
+    }
+    return $res
+}
+
+function Save-DeviceSettings($All, [string]$Path = (Get-DeviceSettingsPath)) {
+    if (-not $Path) { return $false }
+    $o = [ordered]@{ Format = $script:DeviceSettingsFormat; Geraete = [ordered]@{} }
+    foreach ($k in @($All.Keys | Sort-Object)) { $o.Geraete[$k] = $All[$k] }
+    try { Write-TextFileSafe $Path ($o | ConvertTo-Json -Depth 5) (New-Object Text.UTF8Encoding($false)); return $true } catch { return $false }
+}
+
+# ab v4.16: erst vollständig in eine Zwischendatei schreiben, dann austauschen (wie SchreibeDateiSicher der Oberfläche).
+# Direktes Überschreiben hinterließ eine leere Datei, wenn der Stick währenddessen gezogen wurde.
+function Write-TextFileSafe([string]$Path, [string]$Text, [Text.Encoding]$Encoding) {
+    $neu = $Path + '.neu'
+    [IO.File]::WriteAllText($neu, $Text, $Encoding)
+    if ([IO.File]::Exists($Path)) {
+        try { [IO.File]::Replace($neu, $Path, $null); return } catch { }
+        [IO.File]::Copy($neu, $Path, $true)
+        [IO.File]::Delete($neu)
+    } else { [IO.File]::Move($neu, $Path) }
+}
+
+function Get-DeviceSetting([string]$Id) {
+    $all = Read-DeviceSettings
+    if ($Id -and $all.ContainsKey($Id)) { return $all[$Id] }
+    return [ordered]@{ Name = $env:COMPUTERNAME; Anzeigename = ''; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' }
+}
+
+# -Fremd (ab v4.18): Eintrag eines Geräts, das nicht dieser PC sein muss (Name ändern in der Datenbank). Name bleibt dann
+# der Computername jenes Geräts; bis v4.17 setzte jede Änderung den Namen des PCs, auf dem sie geschah.
+function Update-DeviceSetting([string]$Id, [scriptblock]$Change, [switch]$Fremd, [string]$Path = (Get-DeviceSettingsPath)) {
+    if (-not $Id) { return $false }
+    $all = Read-DeviceSettings $Path
+    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $(if ($Fremd) { '' } else { $env:COMPUTERNAME }); Anzeigename = ''; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' } })
+    & $Change $e
+    if (-not $Fremd) { $e.Name = $env:COMPUTERNAME }
+    $e.Geaendert = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+    $all[$Id] = $e
+    return (Save-DeviceSettings $all $Path)
+}
+
+# Name dieses Geräts für Läufe (ab v4.18, Befund 25): der Anzeigename aus Geraete.json, sonst der Computername. Bis
+# v4.17 benannte "Name ändern" nur vorhandene Läufe um; jeder neue Lauf hieß wieder nach dem Rechner.
+$script:LaufName = $null
+function Get-LaufName {
+    if ($script:LaufName) { return $script:LaufName }
+    $n = ''
+    if ((Test-Path function:Get-DeviceIdentity) -and (Test-Path function:Get-DeviceSettingsPath) -and (Get-DeviceSettingsPath)) {
+        try { $id = [string](Get-DeviceIdentity).Id; if ($id) { $n = ([string](Get-DeviceSetting $id).Anzeigename).Trim() } } catch { }
+    }
+    $script:LaufName = $(if ($n) { $n } else { $env:COMPUTERNAME })
+    return $script:LaufName
+}
+
+# Wirksame Wahl dieses Laufs: Parameter -WerkzeugeBehalten, sonst gespeicherte Voreinstellung, sonst entfernen
+function Get-ToolKeep {
+    if ($script:ToolKeep) { return $script:ToolKeep }
+    $k = ([string]$WerkzeugeBehalten).ToLowerInvariant()
+    $script:ToolKeepExplicit = $true
+    if ($k -notin 'behalten', 'entfernen') {
+        $id = ''; try { $id = (Get-DeviceIdentity).Id } catch { }
+        $pref = [string](Get-DeviceSetting $id).Werkzeuge
+        $script:ToolKeepExplicit = ($pref -in 'behalten', 'entfernen')
+        $k = $(if ($pref -eq 'behalten') { 'behalten' } else { 'entfernen' })
+    }
+    $script:ToolKeep = $k
+    return $k
+}
+
+# Früher behaltene Werkzeuge werden nur entfernt, wenn "entfernen" ausdrücklich gewählt ist (Parameter oder Einstellung).
+# Bei "jedes Mal fragen" ohne Antwort bleibt ein behaltenes Werkzeug, neu installierte werden entfernt.
+function Test-ToolRemoveKept { return ((Get-ToolKeep) -eq 'entfernen' -and [bool]$script:ToolKeepExplicit) }
+
+function Test-KeptTool([string]$Name) {
+    $id = ''; try { $id = (Get-DeviceIdentity).Id } catch { }
+    return (@((Get-DeviceSetting $id).Behalten) -contains $Name)
+}
+function Set-KeptTool([string]$Name, [bool]$Kept) {
+    $id = ''; try { $id = (Get-DeviceIdentity).Id } catch { }
+    $n = $Name; $kp = $Kept
+    return (Update-DeviceSetting $id ({ param($e) $l = @($e.Behalten | Where-Object { $_ -and $_ -ne $n }); if ($kp) { $l += $n }; $e.Behalten = @($l) }.GetNewClosure()))
+}
+#endregion
 #region ---------- Ablage: Netzlaufwerk als Spiegel, Entfernen und Umbenennen von Läufen (ab v3.54) ----------
 # Arbeitsort ist immer der Datenordner auf dem Stick (Kern\Datenordner.ps1). Ein Netzlaufwerk (NAS) ist ein Spiegel der
 # Nutzerdaten: Berichte, Datenbank, Änderungen sowie Voreinstellungen.json und Referenz.json. Abgeglichen wird nur auf
@@ -2733,6 +2959,12 @@ function Rename-DbLauf([string]$Pfad, [string]$NeuerName, [string]$DataDir = $sc
                 if ($n -ne $t) { [IO.File]::WriteAllText($cf.FullName, $n, (New-Object Text.UTF8Encoding($false))) }
             } catch { }
         }
+    }
+    # ab v4.18 (Befund 25): Der Name gilt für das Gerät, auch für künftige Läufe (Geraete.json, Anzeigename; Get-LaufName)
+    $gid = [string]$e.Geraet.Id
+    if ($gid -and (Test-Path function:Update-DeviceSetting)) {
+        $n = $NeuerName
+        [void](Update-DeviceSetting $gid ({ param($x) $x.Anzeigename = $n }.GetNewClosure()) -Fremd -Path (Join-Path $DataDir 'Geraete.json'))
     }
     $res.Ok = $true; $res.Pfad = $neuPfad; $res.Ordner = $neuOrdner
     $res.Text = ('Name geändert in {0}; Datei {1}{2}' -f $NeuerName, $neuDatei, $(if ($neuOrdner) { ', Berichtsordner ' + (Split-Path $neuOrdner -Leaf) } else { '' }))
@@ -4091,216 +4323,6 @@ if ($AenderungenAufraeumen) {
     foreach ($z in $r.Zeilen) { Write-Host $z }
     Send-GuiEvent 'RESULT' $r.Verschoben $r.Fehler
     exit $(if ($r.Fehler) { 1 } else { 0 })
-}
-#endregion
-#region ---------- Portable Werkzeuge mit Manifest ----------
-# Externe Programme auf dem Stick liegen unter Minibench-Daten\Tools. Tools.json hält je Werkzeug Datei, Version,
-# SHA-256, Lizenz und Quelle fest. Ausgeführt wird eine Datei nur, wenn ihr Hash zum Manifest passt; eine veränderte
-# oder ausgetauschte Datei bleibt liegen und erscheint als Befund.
-# Grenze: Wer Datei und Manifest gemeinsam austauscht, wird so nicht erkannt. Das Manifest schützt vor beschädigten,
-# versehentlich ersetzten oder fremd untergeschobenen Einzeldateien, nicht vor gezielter Manipulation des ganzen Sticks.
-$script:ToolManifestFormat = 'Minibench-Tools/1'
-$script:ToolIssues = New-Object System.Collections.Generic.List[string]
-
-function Get-ToolsDir {
-    if ($script:ToolsDir) { return $script:ToolsDir }
-    if ($script:LocalDataDir) { return (Join-Path $script:LocalDataDir 'Tools') }
-    if ($script:DataDir -and $script:DataDir -notlike '\\*') { return (Join-Path $script:DataDir 'Tools') }
-    if ($script:DataDir) { return (Join-Path $script:DataDir 'Tools') }
-    return ''
-}
-
-function Get-FileSha256([string]$Path) {
-    if (-not $Path) { return '' }
-    try {
-        $norm = [System.IO.Path]::GetFullPath($Path)
-        if (-not [System.IO.File]::Exists($norm)) { return '' }
-        $sha = [Security.Cryptography.SHA256]::Create()
-        $fs = [IO.File]::OpenRead($norm)
-        try { return (-join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') })) }
-        finally { $fs.Dispose(); $sha.Dispose() }
-    } catch {
-        return ''
-    }
-}
-
-function Read-ToolManifest([string]$ToolsDir = (Get-ToolsDir)) {
-    $m = [ordered]@{ Format = $script:ToolManifestFormat; Werkzeuge = @() }
-    if (-not $ToolsDir) { return $m }
-    $f = Join-Path $ToolsDir 'Tools.json'
-    if (-not (Test-Path -LiteralPath $f)) { return $m }
-    try {
-        $j = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
-        $m.Werkzeuge = @($j.Werkzeuge | Where-Object { $_ } | ForEach-Object {
-            [ordered]@{ Name = [string]$_.Name; Datei = [string]$_.Datei; Version = [string]$_.Version; SHA256 = ([string]$_.SHA256).ToLowerInvariant()
-                        Lizenz = [string]$_.Lizenz; Quelle = [string]$_.Quelle; Aufgenommen = [string]$_.Aufgenommen; Herkunft = [string]$_.Herkunft }
-        })
-    } catch { $script:ToolIssues.Add(('Tools.json ist nicht lesbar ({0}); portable Werkzeuge werden nicht ausgeführt.' -f $_.Exception.Message)); $m.Ungueltig = $true }
-    return $m
-}
-
-function Save-ToolManifest($Manifest, [string]$ToolsDir = (Get-ToolsDir)) {
-    if (-not $ToolsDir) { return $false }
-    try {
-        New-Item -ItemType Directory -Path $ToolsDir -Force -ErrorAction Stop | Out-Null
-        $o = [ordered]@{ Format = $script:ToolManifestFormat; Hinweis = 'Ausgeführt wird nur, was zu SHA256 passt. Datei ist relativ zu diesem Ordner.'; Werkzeuge = @($Manifest.Werkzeuge) }
-        [IO.File]::WriteAllText((Join-Path $ToolsDir 'Tools.json'), ($o | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
-        return $true
-    } catch { return $false }
-}
-
-# Datei ins Manifest aufnehmen (nach dem Holen aus vertrauenswürdiger Quelle) oder ihren Eintrag erneuern
-function Register-Tool {
-    param([string]$Name, [string]$Path, [string]$Lizenz = '', [string]$Quelle = '', [string]$Herkunft = '', [string]$ToolsDir = (Get-ToolsDir))
-    if (-not $ToolsDir -or -not (Test-Path -LiteralPath $Path)) { return $null }
-    $full = (Resolve-Path -LiteralPath $Path).Path
-    $root = (Resolve-Path -LiteralPath $ToolsDir).Path.TrimEnd('\', '/')
-    if (-not $full.StartsWith($root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw ('{0} liegt nicht im Tools-Ordner.' -f $full) }
-    $ver = ''
-    try { $vi = (Get-Item -LiteralPath $full).VersionInfo; $ver = $(if ($vi.ProductVersion) { [string]$vi.ProductVersion } else { [string]$vi.FileVersion }) } catch { }
-    $e = [ordered]@{ Name = $Name; Datei = $full.Substring($root.Length + 1); Version = $ver.Trim(); SHA256 = (Get-FileSha256 $full)
-                     Lizenz = $Lizenz; Quelle = $Quelle; Aufgenommen = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); Herkunft = $Herkunft }
-    $m = Read-ToolManifest $ToolsDir
-    if ($m.Ungueltig) { return $null }
-    $m.Werkzeuge = @(@($m.Werkzeuge | Where-Object { $_.Name -ne $Name }) + $e)
-    if (Save-ToolManifest $m $ToolsDir) { return $e }
-    return $null
-}
-
-# Pfad eines Werkzeugs, wenn Datei vorhanden und Hash passend; sonst $null und ein Eintrag in $script:ToolIssues
-function Get-VerifiedTool([string]$Name, [string]$ToolsDir = (Get-ToolsDir)) {
-    if (-not $ToolsDir) { return $null }
-    $m = Read-ToolManifest $ToolsDir
-    if ($m.Ungueltig) { return $null }
-    $e = @($m.Werkzeuge | Where-Object { $_.Name -eq $Name }) | Select-Object -First 1
-    if (-not $e) { return $null }
-    $p = Join-Path $ToolsDir $e.Datei
-    if (-not (Test-Path -LiteralPath $p)) { $script:ToolIssues.Add(('{0}: {1} fehlt im Tools-Ordner.' -f $Name, $e.Datei)); return $null }
-    $h = Get-FileSha256 $p
-    $curSha = if ($e.SHA256) { [string]$e.SHA256 } else { '' }
-    if (-not $curSha -or $curSha.Trim() -eq '') {
-        $pinSha = $null
-        if ($Name -eq 'PawnIO-Setup' -and $script:PawnIoPin -and $script:PawnIoPin.SHA256) {
-            $pinSha = $script:PawnIoPin.SHA256
-        } elseif ($script:LhmPins -and $Name -like 'LibreHardwareMonitor:*') {
-            $fileKey = $Name.Substring('LibreHardwareMonitor:'.Length)
-            if ($script:LhmPins.Contains($fileKey)) {
-                $pinSha = $script:LhmPins[$fileKey].SHA256
-            }
-        }
-        if ($pinSha -and $h -eq $pinSha) {
-            $e.SHA256 = $h
-            [void](Save-ToolManifest $m $ToolsDir)
-            return $p
-        }
-    }
-    if ($h -ne $e.SHA256) {
-        $script:ToolIssues.Add(('{0}: {1} passt nicht zum Manifest (SHA-256 {2}… statt {3}…) und wird nicht ausgeführt. Datei neu holen oder bewusst neu aufnehmen.' -f $Name, $e.Datei, $h.Substring(0, 12), ([string]$e.SHA256).Substring(0, [math]::Min(12, ([string]$e.SHA256).Length))))
-        return $null
-    }
-    return $p
-}
-
-# Übergang von 2.1: dort ohne Manifest abgelegte Werkzeuge einmalig aufnehmen (Hash beim ersten Start festgehalten)
-function Register-LegacyTool([string]$Name, [string[]]$RelPaths, [string]$Lizenz, [string]$Quelle, [string]$ToolsDir = (Get-ToolsDir)) {
-    if (-not $ToolsDir) { return $null }
-    $m = Read-ToolManifest $ToolsDir
-    if ($m.Ungueltig -or @($m.Werkzeuge | Where-Object { $_.Name -eq $Name }).Count) { return $null }
-    foreach ($r in $RelPaths) {
-        $p = Join-Path $ToolsDir $r
-        if (Test-Path -LiteralPath $p) { return (Register-Tool -Name $Name -Path $p -Lizenz $Lizenz -Quelle $Quelle -Herkunft 'aus Version 2.1 ohne Manifest übernommen' -ToolsDir $ToolsDir) }
-    }
-    return $null
-}
-#endregion
-
-#region ---------- Hilfswerkzeuge je Gerät behalten (ab 2.4) ----------
-# Auf eigenen PCs können PawnIO und eine per winget installierte smartmontools-Fassung bleiben, statt nach jedem Lauf
-# entfernt zu werden. Die Wahl gilt je Gerätekennung und steht im Datenordner in Geraete.json:
-#   { Format = 'Minibench-Geraete/1'; Geraete = { <Kennung> = { Name; Werkzeuge = fragen|entfernen|behalten; Behalten = [...]; SensorAus = [...]; Geaendert } } }
-# SensorAus (ab v4.16): Sensorgruppen, die auf dem Gerät nicht antworteten, als "Gruppe|yyyy-MM-dd" (Get-SensorAus)
-# Werkzeuge = Voreinstellung (die Oberfläche schreibt sie), Behalten = was Leos Minibench auf dem Gerät gelassen hat
-# (schreibt der Arbeitsprozess). Ohne Datei und ohne -WerkzeugeBehalten wird wie bisher alles entfernt.
-$script:DeviceSettingsFormat = 'Minibench-Geraete/1'
-$script:ToolKeep = $null
-$script:ToolKeepExplicit = $false
-function Get-DeviceSettingsPath { if ($script:DataDir) { return (Join-Path $script:DataDir 'Geraete.json') } else { return '' } }
-
-function Read-DeviceSettings([string]$Path = (Get-DeviceSettingsPath)) {
-    $res = @{}
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return $res }
-    try { $j = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { return $res }
-    if (-not $j -or [string]$j.Format -ne $script:DeviceSettingsFormat -or -not $j.Geraete) { return $res }
-    foreach ($p in $j.Geraete.PSObject.Properties) {
-        $v = $p.Value
-        $res[$p.Name] = [ordered]@{ Name = [string]$v.Name; Werkzeuge = [string]$v.Werkzeuge; Treiber = [string]$v.Treiber; PawnIoVersion = [string]$v.PawnIoVersion; Behalten = @($v.Behalten | Where-Object { $_ } | ForEach-Object { [string]$_ }); SensorAus = @($v.SensorAus | Where-Object { $_ } | ForEach-Object { [string]$_ }); Geaendert = [string]$v.Geaendert }
-    }
-    return $res
-}
-
-function Save-DeviceSettings($All, [string]$Path = (Get-DeviceSettingsPath)) {
-    if (-not $Path) { return $false }
-    $o = [ordered]@{ Format = $script:DeviceSettingsFormat; Geraete = [ordered]@{} }
-    foreach ($k in @($All.Keys | Sort-Object)) { $o.Geraete[$k] = $All[$k] }
-    try { Write-TextFileSafe $Path ($o | ConvertTo-Json -Depth 5) (New-Object Text.UTF8Encoding($false)); return $true } catch { return $false }
-}
-
-# ab v4.16: erst vollständig in eine Zwischendatei schreiben, dann austauschen (wie SchreibeDateiSicher der Oberfläche).
-# Direktes Überschreiben hinterließ eine leere Datei, wenn der Stick währenddessen gezogen wurde.
-function Write-TextFileSafe([string]$Path, [string]$Text, [Text.Encoding]$Encoding) {
-    $neu = $Path + '.neu'
-    [IO.File]::WriteAllText($neu, $Text, $Encoding)
-    if ([IO.File]::Exists($Path)) {
-        try { [IO.File]::Replace($neu, $Path, $null); return } catch { }
-        [IO.File]::Copy($neu, $Path, $true)
-        [IO.File]::Delete($neu)
-    } else { [IO.File]::Move($neu, $Path) }
-}
-
-function Get-DeviceSetting([string]$Id) {
-    $all = Read-DeviceSettings
-    if ($Id -and $all.ContainsKey($Id)) { return $all[$Id] }
-    return [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' }
-}
-
-function Update-DeviceSetting([string]$Id, [scriptblock]$Change) {
-    if (-not $Id) { return $false }
-    $all = Read-DeviceSettings
-    $e = $(if ($all.ContainsKey($Id)) { $all[$Id] } else { [ordered]@{ Name = $env:COMPUTERNAME; Werkzeuge = 'fragen'; Treiber = 'fragen'; PawnIoVersion = ''; Behalten = @(); SensorAus = @(); Geaendert = '' } })
-    & $Change $e
-    $e.Name = $env:COMPUTERNAME
-    $e.Geaendert = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
-    $all[$Id] = $e
-    return (Save-DeviceSettings $all)
-}
-
-# Wirksame Wahl dieses Laufs: Parameter -WerkzeugeBehalten, sonst gespeicherte Voreinstellung, sonst entfernen
-function Get-ToolKeep {
-    if ($script:ToolKeep) { return $script:ToolKeep }
-    $k = ([string]$WerkzeugeBehalten).ToLowerInvariant()
-    $script:ToolKeepExplicit = $true
-    if ($k -notin 'behalten', 'entfernen') {
-        $id = ''; try { $id = (Get-DeviceIdentity).Id } catch { }
-        $pref = [string](Get-DeviceSetting $id).Werkzeuge
-        $script:ToolKeepExplicit = ($pref -in 'behalten', 'entfernen')
-        $k = $(if ($pref -eq 'behalten') { 'behalten' } else { 'entfernen' })
-    }
-    $script:ToolKeep = $k
-    return $k
-}
-
-# Früher behaltene Werkzeuge werden nur entfernt, wenn "entfernen" ausdrücklich gewählt ist (Parameter oder Einstellung).
-# Bei "jedes Mal fragen" ohne Antwort bleibt ein behaltenes Werkzeug, neu installierte werden entfernt.
-function Test-ToolRemoveKept { return ((Get-ToolKeep) -eq 'entfernen' -and [bool]$script:ToolKeepExplicit) }
-
-function Test-KeptTool([string]$Name) {
-    $id = ''; try { $id = (Get-DeviceIdentity).Id } catch { }
-    return (@((Get-DeviceSetting $id).Behalten) -contains $Name)
-}
-function Set-KeptTool([string]$Name, [bool]$Kept) {
-    $id = ''; try { $id = (Get-DeviceIdentity).Id } catch { }
-    $n = $Name; $kp = $Kept
-    return (Update-DeviceSetting $id ({ param($e) $l = @($e.Behalten | Where-Object { $_ -and $_ -ne $n }); if ($kp) { $l += $n }; $e.Behalten = @($l) }.GetNewClosure()))
 }
 #endregion
 #region ---------- Softwarepakete über winget (Seite Tools, ab v3.53) ----------
@@ -6920,7 +6942,7 @@ public partial class DiagGui : Form
     List<string> sensNames = new List<string>();
     List<string> sensRows = new List<string>();
     // Reparatur
-    string[] repKeys = new string[] {
+    internal string[] repKeys = new string[] {
         "DismRestore", "Sfc", "Komponentenbereinigung", "Dateisystem", "WindowsUpdate", "Netzwerk", "Temp", "WMI", "Zeit", "Druck",
         "Geraete", "Schnellstart", "Energieplaene", "Datentraegerbereinigung", "AltinstallationPapierkorb", "Leistungszaehler", "Leerlaufaufgaben", "ShaderCache", "UpdateDownloads", "Absturzabbilder", "Prefetch",
         "PaketCache", "Wiederherstellungspunkte" };
@@ -6949,7 +6971,7 @@ public partial class DiagGui : Form
         "Paket-Cache von Installationsprogrammen leeren (Package Cache)",
         "Alte Schattenkopien auf dem Systemlaufwerk löschen" };
     int[] repMinutes = new int[] { 20, 12, 15, 5, 2, 1, 3, 2, 1, 1, 1, 1, 1, 10, 10, 1, 1, 1, 1, 1, 1, 1, 1 };
-    CheckBox[] repChk;
+    internal CheckBox[] repChk;
     CheckBox chkRestorePoint;
     // Datenbank
     internal ZeilenListe lvDb;
@@ -12116,6 +12138,36 @@ public partial class DiagGui
     Button btnRepAll;
     // ab v4.17: Anzahl und Dauer rechts im Kopf wie bei Diagnose, Benchmark und Lasttest
     internal Label lblRepAnzahl, lblRepDauer;
+    // ab v4.18: gesperrte Aufgaben (bereits aktiv) und die Schalter der Seite
+    internal bool[] repGesperrt = new bool[0];
+    internal ToggleSwitch[] repToggles = new ToggleSwitch[0];
+    public const string WartungGesperrtHinweis = "Ist auf diesem PC schon so eingestellt, die Aufgabe läuft deshalb nicht. Zurücknehmen auf der Seite Änderungen, falls Leos Minibench es eingestellt hat.";
+    // Für den Selbsttest: null = Registry lesen, sonst der vorgegebene Zustand
+    internal static bool? SchnellstartAusVorgabe = null;
+
+    // Schnellstart aus: HiberbootEnabled = 0 (fehlt der Wert, gilt der Schnellstart als an)
+    static bool SchnellstartIstAus()
+    {
+        if (SchnellstartAusVorgabe.HasValue) return SchnellstartAusVorgabe.Value;
+        try
+        {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power"))
+            {
+                object v = k != null ? k.GetValue("HiberbootEnabled") : null;
+                return v is int && (int)v == 0;
+            }
+        }
+        catch { return false; }
+    }
+
+    // Aufgabe sperren wie einen bereits aktiven Eintrag der Optimierung: Schalter an und gesperrt, nicht gewählt
+    internal void SperreWartungsaufgabe(int idx)
+    {
+        if (idx < 0 || idx >= repChk.Length) return;
+        repGesperrt[idx] = true;
+        repChk[idx].Checked = false;
+        if (idx < repToggles.Length && repToggles[idx] != null) { repToggles[idx].Locked = true; repToggles[idx].Checked = true; }
+    }
 
     Control BuildRepairPage()
     {
@@ -12123,7 +12175,9 @@ public partial class DiagGui
         KopfZusammenfassung(f, out lblRepAnzahl, out lblRepDauer);
 
         repChk = new CheckBox[repKeys.Length];
+        repGesperrt = new bool[repKeys.Length];
         ToggleSwitch[] localRepToggles = new ToggleSwitch[repKeys.Length];
+        repToggles = localRepToggles;
         for (int i = 0; i < repKeys.Length; i++)
         {
             int idx = i;
@@ -12131,13 +12185,20 @@ public partial class DiagGui
             localRepToggles[i] = new ToggleSwitch();
             localRepToggles[i].Checked = repDefault[i];
             localRepToggles[i].CheckedChanged += delegate {
+                if (repGesperrt[idx]) return;
                 if (repChk[idx].Checked != localRepToggles[idx].Checked) repChk[idx].Checked = localRepToggles[idx].Checked;
             };
             repChk[i].CheckedChanged += delegate {
-                if (localRepToggles[idx].Checked != repChk[idx].Checked) localRepToggles[idx].Checked = repChk[idx].Checked;
+                // gesperrte Aufgabe (bereits aktiv): weder Vorlage noch "Alle" wählen sie
+                if (repGesperrt[idx] && repChk[idx].Checked) { repChk[idx].Checked = false; return; }
+                if (!repGesperrt[idx] && localRepToggles[idx].Checked != repChk[idx].Checked) localRepToggles[idx].Checked = repChk[idx].Checked;
                 UpdateRepairCounts(); UpdateRestoreWarn(); UpdateSummary();
             };
         }
+        // ab v4.18 (Idee 33): Ist der Schnellstart schon aus, ist "Schnellstart deaktivieren" gesperrt wie ein bereits
+        // aktiver Eintrag der Optimierung (Schalter an und gesperrt, die Aufgabe läuft nicht)
+        int iSchnell = Array.IndexOf(repKeys, "Schnellstart");
+        if (iSchnell >= 0 && SchnellstartIstAus()) SperreWartungsaufgabe(iSchnell);
 
         TableLayoutPanel md = new TableLayoutPanel();
         md.Width = UI.S(UI.Gruppenbreite);
@@ -12249,6 +12310,7 @@ public partial class DiagGui
                 if (rsk.Length > 0) row.AddBadge(RiskBadge(rsk));
                 string rst = idx < repRestart.Length ? repRestart[idx] : "";
                 if (rst.Length > 0) row.AddBadge(RestartBadge(rst));
+                if (repGesperrt[idx]) { Badge bk = new Badge("bereits aktiv", "ok"); Tip(bk, WartungGesperrtHinweis); row.AddBadge(bk); }
 
                 ContractStep cs = steps.Find(delegate(ContractStep c) { return (c.Module == "Reparatur" || c.Module == "Wartung") && c.Key == repKeys[idx]; });
                 StringBuilder t = new StringBuilder(repText[idx]);
@@ -12258,6 +12320,7 @@ public partial class DiagGui
                     t.Append("\r\nNeustart: ").Append(cs.Neustart == "immer" ? "nötig" : cs.Neustart == "moeglich" ? "kann nötig sein" : "nicht nötig");
                     if (cs.Minuten > 0) t.Append("\r\nDauer: etwa ").Append(cs.Minuten).Append(" Min.");
                 }
+                if (repGesperrt[idx]) t.Insert(0, WartungGesperrtHinweis + "\r\n");
                 string repTip = t.ToString();
                 Tip(row, repTip);
                 Tip(localRepToggles[idx], repTip);
@@ -15957,7 +16020,10 @@ public partial class DiagGui
 // Seite System-Umzug (Teilklasse DiagGui)
 public partial class DiagGui
 {
-    static long SafeDirectorySize(string path)
+    static long SafeDirectorySize(string path) { return SafeDirectorySize(path, null); }
+
+    // abbruch: ab v4.18 für den Schnell-Scan im Hintergrund, endet beim nächsten Ordner
+    static long SafeDirectorySize(string path, Func<bool> abbruch)
     {
         if (String.IsNullOrEmpty(path) || !Directory.Exists(path)) return 0;
         long total = 0;
@@ -15967,6 +16033,7 @@ public partial class DiagGui
             q.Enqueue(path);
             while (q.Count > 0)
             {
+                if (abbruch != null && abbruch()) break;
                 string cur = q.Dequeue();
                 try
                 {
@@ -15990,6 +16057,105 @@ public partial class DiagGui
         }
         catch { }
         return total;
+    }
+
+    // ab v4.18 (Idee 23): Ergebnis des Schnell-Scans. Ermittelt wird es im Hintergrund (UmzugScan), angewendet im
+    // Oberflächen-Thread; bis v4.17 maß der Scan im Oberflächen-Thread, und das Fenster reagierte so lange nicht.
+    internal class UmzugScanErgebnis
+    {
+        public string[] LibPfad = new string[0];
+        public long[] LibGroesse = new long[0];
+        public bool Hintergrundbild, Winget, Terminal;
+        public List<string> Browser = new List<string>(), Mail = new List<string>(), Dev = new List<string>(), Tools = new List<string>();
+        public List<string> ZusatzPfad = new List<string>();
+        public List<long> ZusatzGroesse = new List<long>();
+    }
+    // Für den Selbsttest: ersetzt den Scan dieses PCs (Argument: Abbruchabfrage)
+    internal static Func<Func<bool>, UmzugScanErgebnis> UmzugScanVorgabe = null;
+
+    static UmzugScanErgebnis UmzugScan(Func<bool> abbruch)
+    {
+        if (UmzugScanVorgabe != null) return UmzugScanVorgabe(abbruch);
+        UmzugScanErgebnis r = new UmzugScanErgebnis();
+        string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string roamApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        r.LibPfad = new string[] {
+            GetUserShellFolder("Desktop", Environment.SpecialFolder.Desktop),
+            GetUserShellFolder("Personal", Environment.SpecialFolder.MyDocuments),
+            GetDownloadsPath(),
+            GetUserShellFolder("My Pictures", Environment.SpecialFolder.MyPictures),
+            GetUserShellFolder("My Music", Environment.SpecialFolder.MyMusic),
+            GetUserShellFolder("My Video", Environment.SpecialFolder.MyVideos) };
+        r.LibGroesse = new long[r.LibPfad.Length];
+        for (int i = 0; i < r.LibPfad.Length; i++)
+        {
+            if (abbruch()) return r;
+            r.LibGroesse[i] = SafeDirectorySize(r.LibPfad[i], abbruch);
+        }
+
+        try { r.Hintergrundbild = File.Exists(Path.Combine(roamApp, "Microsoft\\Windows\\Themes\\TranscodedWallpaper")); } catch { }
+        string wgPath;
+        r.Winget = IsWingetAvailable(out wgPath);
+
+        if (Directory.Exists(Path.Combine(localApp, "Microsoft\\Edge\\User Data"))) r.Browser.Add("Microsoft Edge");
+        if (Directory.Exists(Path.Combine(localApp, "Google\\Chrome\\User Data"))) r.Browser.Add("Google Chrome");
+        if (Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox"))) r.Browser.Add("Mozilla Firefox");
+        if (Directory.Exists(Path.Combine(localApp, "BraveSoftware\\Brave-Browser\\User Data"))) r.Browser.Add("Brave Browser");
+        if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera Stable"))) r.Browser.Add("Opera");
+        if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera GX Stable"))) r.Browser.Add("Opera GX");
+        if (Directory.Exists(Path.Combine(localApp, "Vivaldi\\User Data"))) r.Browser.Add("Vivaldi");
+
+        if (Directory.Exists(Path.Combine(roamApp, "Thunderbird\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Thunderbird"))) r.Mail.Add("Mozilla Thunderbird");
+
+        if (Directory.Exists(Path.Combine(roamApp, "Code\\User"))) r.Dev.Add("VS Code");
+        if (Directory.Exists(Path.Combine(roamApp, "Cursor\\User"))) r.Dev.Add("Cursor Editor");
+        if (Directory.Exists(Path.Combine(roamApp, "Notepad++"))) r.Dev.Add("Notepad++");
+        if (File.Exists(Path.Combine(userProf, ".gitconfig"))) r.Dev.Add("Git (.gitconfig)");
+        if (Directory.Exists(Path.Combine(docs, "WindowsPowerShell")) || Directory.Exists(Path.Combine(docs, "PowerShell"))) r.Dev.Add("PowerShell Profile");
+
+        if (Directory.Exists(Path.Combine(roamApp, "FileZilla"))) r.Tools.Add("FileZilla");
+        if (File.Exists(Path.Combine(roamApp, "WinSCP.ini"))) r.Tools.Add("WinSCP");
+        if (Directory.Exists(Path.Combine(roamApp, "GHISLER"))) r.Tools.Add("Total Commander");
+        try {
+            using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\SimonTatham\\PuTTY\\Sessions")) {
+                if (rk != null && rk.SubKeyCount > 0) r.Tools.Add("PuTTY (" + rk.SubKeyCount + " Sessions)");
+            }
+        } catch { }
+
+        try {
+            string pkgDir = Path.Combine(localApp, "Packages");
+            if (Directory.Exists(pkgDir)) {
+                foreach (string d in Directory.GetDirectories(pkgDir, "Microsoft.WindowsTerminal_*")) {
+                    if (File.Exists(Path.Combine(d, "LocalState\\settings.json"))) { r.Terminal = true; break; }
+                }
+            }
+        } catch { }
+
+        // Zusatzordner im Stamm von C:
+        try {
+            string[] sysBlack = new string[] {
+                "windows", "program files", "program files (x86)", "programdata",
+                "system volume information", "$recycle.bin", "$winreagent", "recovery",
+                "perflogs", "users", "msocache", "boot", "efi", "$sysreset", "$windows.~bt", "$windows.~ws", "documents and settings", "inetpub", "config.msi", "deliveryoptimization", "amd", "intel", "nvidia", "dell", "hp", "lenovo", "asus", "acer", "realtek", "drivers", "treiber", "swsetup", "drvdwn", "sources", "support", "temp", "tmp", "cache", "caches", "minidump", "crashdumps", "found.000", "found.001", "wsl", "vhds"
+            };
+            HashSet<string> blSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string b in sysBlack) blSet.Add(b);
+            DirectoryInfo cRoot = new DirectoryInfo("C:\\");
+            if (cRoot.Exists) {
+                foreach (DirectoryInfo di in cRoot.GetDirectories()) {
+                    if (abbruch()) return r;
+                    if (di.Name.StartsWith(".") || di.Name.StartsWith("$") || blSet.Contains(di.Name)) continue;
+                    if ((di.Attributes & FileAttributes.System) != 0) continue;
+                    if ((di.Attributes & FileAttributes.Hidden) != 0) continue;
+                    r.ZusatzPfad.Add(di.FullName);
+                    r.ZusatzGroesse.Add(SafeDirectorySize(di.FullName, abbruch));
+                }
+            }
+        } catch { }
+        return r;
     }
 
     static string FormatByteSize(long bytes)
@@ -16058,6 +16224,9 @@ public partial class DiagGui
     internal bool subUmzugProfileOffen, subUmzugWlanOffen = true;
     internal ZeilenKarte karteUmzugZusatz;
     internal Label lblUmzugGroesse, lblUmzugPlatz;
+    // ab v4.18: Knopf und Status des Schnell-Scans (für den Selbsttest)
+    internal Button btnUmzugScan;
+    internal Label lblUmzugScanInfo;
     // Größe und freien Platz neu rechnen und die Farben der Hinweise setzen (auch nach einem Wechsel des Farbschemas)
     internal Action umzugRechne;
 
@@ -16403,78 +16572,18 @@ public partial class DiagGui
             return z;
         };
 
-        Action runScan = delegate {
-            btnStartScan.Enabled = false;
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string roamApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-
-            string[] libPfad = new string[] {
-                GetUserShellFolder("Desktop", Environment.SpecialFolder.Desktop),
-                GetUserShellFolder("Personal", Environment.SpecialFolder.MyDocuments),
-                GetDownloadsPath(),
-                GetUserShellFolder("My Pictures", Environment.SpecialFolder.MyPictures),
-                GetUserShellFolder("My Music", Environment.SpecialFolder.MyMusic),
-                GetUserShellFolder("My Video", Environment.SpecialFolder.MyVideos) };
-
-            // Echte Größenmessung der Bibliotheken: Größe als Etikett, der Ordner als Beschreibung der Zeile
+        // Ergebnis des Schnell-Scans in die Seite übernehmen (Oberflächen-Thread)
+        Action<UmzugScanErgebnis> scanAnwenden = delegate(UmzugScanErgebnis r) {
             int libCount = 0;
-            for (int i = 0; i < libPfad.Length; i++)
+            for (int i = 0; i < r.LibPfad.Length && i < libSize.Length; i++)
             {
-                bool da = !String.IsNullOrEmpty(libPfad[i]) && Directory.Exists(libPfad[i]);
-                libSize[i] = SafeDirectorySize(libPfad[i]);
+                bool da = !String.IsNullOrEmpty(r.LibPfad[i]) && Directory.Exists(r.LibPfad[i]);
+                libSize[i] = r.LibGroesse[i];
                 SetText(libGroesse[i], da ? FormatByteSize(libSize[i]) : "");
-                umzugLibRows[i].Description = da ? libPfad[i] : "Ordner auf diesem PC nicht gefunden";
+                umzugLibRows[i].Description = da ? r.LibPfad[i] : "Ordner auf diesem PC nicht gefunden";
                 if (da) libCount++;
             }
-
-            bool hasWp = false;
-            try { hasWp = File.Exists(Path.Combine(roamApp, "Microsoft\\Windows\\Themes\\TranscodedWallpaper")); } catch { }
-
-            string wgPath;
-            bool hasWg = IsWingetAvailable(out wgPath);
-
-            List<string> foundBrowsers = new List<string>();
-            if (Directory.Exists(Path.Combine(localApp, "Microsoft\\Edge\\User Data"))) foundBrowsers.Add("Microsoft Edge");
-            if (Directory.Exists(Path.Combine(localApp, "Google\\Chrome\\User Data"))) foundBrowsers.Add("Google Chrome");
-            if (Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Mozilla\\Firefox"))) foundBrowsers.Add("Mozilla Firefox");
-            if (Directory.Exists(Path.Combine(localApp, "BraveSoftware\\Brave-Browser\\User Data"))) foundBrowsers.Add("Brave Browser");
-            if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera Stable"))) foundBrowsers.Add("Opera");
-            if (Directory.Exists(Path.Combine(roamApp, "Opera Software\\Opera GX Stable"))) foundBrowsers.Add("Opera GX");
-            if (Directory.Exists(Path.Combine(localApp, "Vivaldi\\User Data"))) foundBrowsers.Add("Vivaldi");
-
-            List<string> foundMail = new List<string>();
-            if (Directory.Exists(Path.Combine(roamApp, "Thunderbird\\Profiles")) || Directory.Exists(Path.Combine(roamApp, "Thunderbird"))) foundMail.Add("Mozilla Thunderbird");
-
-            List<string> foundDev = new List<string>();
-            if (Directory.Exists(Path.Combine(roamApp, "Code\\User"))) foundDev.Add("VS Code");
-            if (Directory.Exists(Path.Combine(roamApp, "Cursor\\User"))) foundDev.Add("Cursor Editor");
-            if (Directory.Exists(Path.Combine(roamApp, "Notepad++"))) foundDev.Add("Notepad++");
-            if (File.Exists(Path.Combine(userProf, ".gitconfig"))) foundDev.Add("Git (.gitconfig)");
-            if (Directory.Exists(Path.Combine(docs, "WindowsPowerShell")) || Directory.Exists(Path.Combine(docs, "PowerShell"))) foundDev.Add("PowerShell Profile");
-
-            List<string> foundTools = new List<string>();
-            if (Directory.Exists(Path.Combine(roamApp, "FileZilla"))) foundTools.Add("FileZilla");
-            if (File.Exists(Path.Combine(roamApp, "WinSCP.ini"))) foundTools.Add("WinSCP");
-            if (Directory.Exists(Path.Combine(roamApp, "GHISLER"))) foundTools.Add("Total Commander");
-            try {
-                using (Microsoft.Win32.RegistryKey rk = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\\SimonTatham\\PuTTY\\Sessions")) {
-                    if (rk != null && rk.SubKeyCount > 0) foundTools.Add("PuTTY (" + rk.SubKeyCount + " Sessions)");
-                }
-            } catch { }
-
-            bool hasTerminal = false;
-            try {
-                string pkgDir = Path.Combine(localApp, "Packages");
-                if (Directory.Exists(pkgDir)) {
-                    foreach (string d in Directory.GetDirectories(pkgDir, "Microsoft.WindowsTerminal_*")) {
-                        if (File.Exists(Path.Combine(d, "LocalState\\settings.json"))) { hasTerminal = true; break; }
-                    }
-                }
-            } catch { }
-
-            int totalFound = libCount + (hasWp ? 1 : 0) + (hasWg ? 1 : 0) + foundBrowsers.Count + foundMail.Count + foundDev.Count + foundTools.Count + (hasTerminal ? 1 : 0);
+            int totalFound = libCount + (r.Hintergrundbild ? 1 : 0) + (r.Winget ? 1 : 0) + r.Browser.Count + r.Mail.Count + r.Dev.Count + r.Tools.Count + (r.Terminal ? 1 : 0);
 
             gescannt = true;
             lblScanInfo.Text = "\u2713 Scan abgeschlossen: " + totalFound + " Komponenten und Profile auf diesem PC erkannt.";
@@ -16484,11 +16593,11 @@ public partial class DiagGui
             subUmzugProfile.Inhalt.SuspendLayout();
             subUmzugProfile.Inhalt.Controls.Clear();
             chkProfBrowser = null; chkProfMail = null; chkProfDev = null; chkProfTools = null; chkProfTerm = null;
-            if (foundBrowsers.Count > 0) chkProfBrowser = profilZeile("Webbrowser", foundBrowsers, "Sichert Lesezeichen, Sitzungen und Einstellungen der erkannten Webbrowser.");
-            if (foundMail.Count > 0) chkProfMail = profilZeile("E-Mail-Programme", foundMail, "Sichert Kontoeinstellungen, Adressb\u00FCcher und E-Mail-Profile von Mozilla Thunderbird.");
-            if (foundDev.Count > 0) chkProfDev = profilZeile("Entwicklung und Editoren", foundDev, "Sichert Benutzereinstellungen, Tastenbelegungen und Konfigurationsdateien von Entwicklungswerkzeugen.");
-            if (foundTools.Count > 0) chkProfTools = profilZeile("Werkzeuge und Fernzugriff", foundTools, "Sichert Serverlisten, FTP-Verbindungen und Session-Profile g\u00E4ngiger Hilfswerkzeuge.");
-            if (hasTerminal) chkProfTerm = profilZeile("Windows Terminal", new List<string>(new string[] { "settings.json" }), "Sichert benutzerdefinierte Profile und Farbschemata des Windows Terminals.");
+            if (r.Browser.Count > 0) chkProfBrowser = profilZeile("Webbrowser", r.Browser, "Sichert Lesezeichen, Sitzungen und Einstellungen der erkannten Webbrowser.");
+            if (r.Mail.Count > 0) chkProfMail = profilZeile("E-Mail-Programme", r.Mail, "Sichert Kontoeinstellungen, Adressb\u00FCcher und E-Mail-Profile von Mozilla Thunderbird.");
+            if (r.Dev.Count > 0) chkProfDev = profilZeile("Entwicklung und Editoren", r.Dev, "Sichert Benutzereinstellungen, Tastenbelegungen und Konfigurationsdateien von Entwicklungswerkzeugen.");
+            if (r.Tools.Count > 0) chkProfTools = profilZeile("Werkzeuge und Fernzugriff", r.Tools, "Sichert Serverlisten, FTP-Verbindungen und Session-Profile g\u00E4ngiger Hilfswerkzeuge.");
+            if (r.Terminal) chkProfTerm = profilZeile("Windows Terminal", new List<string>(new string[] { "settings.json" }), "Sichert benutzerdefinierte Profile und Farbschemata des Windows Terminals.");
             if (subUmzugProfile.Inhalt.Controls.Count == 0) {
                 Label lblNoProfs = Lbl("Keine Anwendungsprofile auf diesem PC gefunden (Browser, E-Mail, Editoren, Werkzeuge).", 8.5f, false, UI.Muted);
                 lblNoProfs.Margin = new Padding(0, 0, 0, UI.S(2));
@@ -16501,35 +16610,19 @@ public partial class DiagGui
             customBoxes.Clear();
             customPaths.Clear();
             customSizes.Clear();
-
-            try {
-                string[] sysBlack = new string[] {
-                    "windows", "program files", "program files (x86)", "programdata",
-                    "system volume information", "$recycle.bin", "$winreagent", "recovery",
-                    "perflogs", "users", "msocache", "boot", "efi", "$sysreset", "$windows.~bt", "$windows.~ws", "documents and settings", "inetpub", "config.msi", "deliveryoptimization", "amd", "intel", "nvidia", "dell", "hp", "lenovo", "asus", "acer", "realtek", "drivers", "treiber", "swsetup", "drvdwn", "sources", "support", "temp", "tmp", "cache", "caches", "minidump", "crashdumps", "found.000", "found.001", "wsl", "vhds"
-                };
-                HashSet<string> blSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (string b in sysBlack) blSet.Add(b);
-
-                DirectoryInfo cRoot = new DirectoryInfo("C:\\");
-                if (cRoot.Exists) {
-                    foreach (DirectoryInfo di in cRoot.GetDirectories()) {
-                        if (di.Name.StartsWith(".") || di.Name.StartsWith("$") || blSet.Contains(di.Name)) continue;
-                        if ((di.Attributes & FileAttributes.System) != 0) continue;
-                        if ((di.Attributes & FileAttributes.Hidden) != 0) continue;
-
-                        long cSize = SafeDirectorySize(di.FullName);
-                        string cSizeStr = FormatByteSize(cSize);
-                        LaufwerkZeile cb = new LaufwerkZeile("C:\\" + di.Name, "", cSizeStr, false);
-                        cb.Tag = di.FullName;
-                        Tip(cb, "Sichert das Verzeichnis C:\\" + di.Name + " (" + cSizeStr + ") in den Unterordner C_Laufwerk_Zusatz.");
-                        cb.CheckedChanged += delegate { updateCalc(); };
-                        customBoxes.Add(cb);
-                        customPaths.Add(di.FullName);
-                        customSizes.Add(cSize);
-                    }
-                }
-            } catch { }
+            for (int i = 0; i < r.ZusatzPfad.Count; i++) {
+                string pfad = r.ZusatzPfad[i];
+                long cSize = i < r.ZusatzGroesse.Count ? r.ZusatzGroesse[i] : 0;
+                string name = Path.GetFileName(pfad.TrimEnd('\\'));
+                string cSizeStr = FormatByteSize(cSize);
+                LaufwerkZeile cb = new LaufwerkZeile("C:\\" + name, "", cSizeStr, false);
+                cb.Tag = pfad;
+                Tip(cb, "Sichert das Verzeichnis C:\\" + name + " (" + cSizeStr + ") in den Unterordner C_Laufwerk_Zusatz.");
+                cb.CheckedChanged += delegate { updateCalc(); };
+                customBoxes.Add(cb);
+                customPaths.Add(pfad);
+                customSizes.Add(cSize);
+            }
 
             karteUmzugZusatz.Leere();
             if (customBoxes.Count > 0) {
@@ -16543,12 +16636,60 @@ public partial class DiagGui
                 karteUmzugZusatz.Frei(lblNoC);
             }
             karteUmzugZusatz.Breite(karteUmzugZusatz.Karte.Width);
-
-            btnStartScan.Enabled = true;
             updateCalc();
         };
 
+        // ab v4.18 (Idee 23): Der Scan läuft als Hintergrundarbeit wie Sicherung und winget. Das Fenster bleibt bedienbar,
+        // Lauf, Live-Ansicht und Sicherung warten (Vorgabe 7: Messungen nie parallel zu anderer Last), der Knopf bricht ab.
+        HintergrundArbeit scanArbeit = null;
+        string scanKnopfText = btnStartScan.Text;
+        string scanKnopfTip = tip.GetToolTip(btnStartScan);
+        Action scanEnde = delegate {
+            btnStartScan.Text = scanKnopfText; Tip(btnStartScan, scanKnopfTip);
+            btnStartScan.Enabled = true; btnStartUmzug.Enabled = true;
+        };
+        Action runScan = delegate {
+            if (scanArbeit != null) {
+                // zweiter Klick: abbrechen
+                scanArbeit.Abgebrochen = true;
+                btnStartScan.Enabled = false;
+                lblScanInfo.Text = "Scan wird abgebrochen ...";
+                return;
+            }
+            if (running) { UI.Hinweis("W\u00E4hrend eines Laufs startet kein Schnell-Scan.", "System-Umzug", this); return; }
+            if (HintergrundBelegt("Der Schnell-Scan")) return;
+            HintergrundArbeit arbeit = HintergrundBeginnen("Der Schnell-Scan des System-Umzugs");
+            if (arbeit == null) return;
+            scanArbeit = arbeit;
+            btnStartScan.Text = "Scan abbrechen";
+            Tip(btnUmzugScan, "Bricht den laufenden Schnell-Scan ab. Bisher gemessene Werte werden nicht \u00FCbernommen.");
+            btnStartUmzug.Enabled = false;
+            lblScanInfo.Text = "Schnell-Scan l\u00E4uft: Bibliotheken, Profile und Stammordner von C: werden gemessen ...";
+            lblScanInfo.ForeColor = UI.Muted;
+            System.Threading.Thread t = new System.Threading.Thread(delegate() {
+                UmzugScanErgebnis r = null;
+                try { r = UmzugScan(delegate { return arbeit.Abgebrochen; }); } catch { r = null; }
+                try {
+                    BeginInvoke(new MethodInvoker(delegate {
+                        HintergrundEnde(arbeit);
+                        scanArbeit = null;
+                        if (hintergrundGeschlossen || IsDisposed) return;
+                        scanEnde();
+                        if (arbeit.Abgebrochen || r == null) {
+                            lblScanInfo.Text = arbeit.Abgebrochen ? "Schnell-Scan abgebrochen. Die bisherigen Angaben bleiben." : "Schnell-Scan fehlgeschlagen. Die bisherigen Angaben bleiben.";
+                            lblScanInfo.ForeColor = arbeit.Abgebrochen ? UI.Muted : UI.Warn;
+                            return;
+                        }
+                        scanAnwenden(r);
+                    }));
+                } catch { }
+            });
+            t.IsBackground = true;
+            t.Start();
+        };
+
         btnStartScan.Click += delegate { runScan(); };
+        btnUmzugScan = btnStartScan; lblUmzugScanInfo = lblScanInfo;
 
         updateCalc();
 
@@ -18837,6 +18978,20 @@ public partial class DiagGui
     }
 
     // Kritische Befunde zuerst, dann Warnungen, jeweils in der Reihenfolge des Laufs (Hinweise stehen nur im Bericht)
+    // Zeile eines Befunds (Ergebnisseite, "Was zu tun ist"): Text rechts vom Etikett, mit Abstand zum rechten Rand, höchstens
+    // BefundMaxZeilen Zeilen hoch. Was nicht passt, kürzt der Label selbst mit "…" (AutoEllipsis).
+    public const int BefundMaxZeilen = 3;
+    internal static void BefundzeileOrdnen(Panel r, Control bd, Label lt)
+    {
+        int tw = Math.Max(UI.S(120), r.ClientSize.Width - lt.Left - UI.S(4));
+        TextFormatFlags ff = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        int zeile = TextRenderer.MeasureText("Ag", lt.Font, new Size(tw, int.MaxValue), ff).Height;
+        int voll = TextRenderer.MeasureText(lt.Text, lt.Font, new Size(tw, int.MaxValue), ff).Height;
+        int th = Math.Max(bd.Height, Math.Min(voll, zeile * BefundMaxZeilen) + UI.S(2));
+        lt.Size = new Size(tw, th);
+        if (r.Height != th + UI.S(2)) r.Height = th + UI.S(2);
+    }
+
     public static List<string[]> WichtigeBefunde(List<string[]> alle)
     {
         List<string[]> r = new List<string[]>();
@@ -19078,15 +19233,14 @@ public partial class DiagGui
             Panel r = new Panel(); r.BackColor = UI.Panel; r.Margin = new Padding(0, 0, 0, UI.S(6));
             Badge bd = new Badge(b[0] == "KRITISCH" ? "Kritisch" : "Warnung", b[0] == "KRITISCH" ? "crit" : "warn"); bd.Width = Math.Max(bd.Width, UI.S(72)); bd.Location = new Point(0, UI.S(1));
             Label lt = Lbl(b[2], UI.SchriftHinweis, false, UI.Text); lt.AutoSize = false; lt.Location = new Point(bd.Width + UI.S(10), UI.S(1));
+            // ab v4.18 (Idee 28): höchstens drei Zeilen, ein längerer Befund endet mit "…"; der volle Text steht im Hinweis.
+            // Bis v4.17 endete ein langer Befund mitten im Wort ("(ausgefa").
+            lt.AutoEllipsis = true;
             Tip(lt, (b[1].Length > 0 ? b[1] + ": " : "") + b[2]);
+            Tip(bd, (b[1].Length > 0 ? b[1] + ": " : "") + b[2]);
             r.Controls.Add(bd); r.Controls.Add(lt);
-            // Text bricht an der Breite der Karte um, die Zeile wird so hoch wie der Text
-            r.Resize += delegate {
-                int tw = Math.Max(UI.S(120), r.Width - lt.Left);
-                int th = Math.Max(bd.Height, TextRenderer.MeasureText(lt.Text, lt.Font, new Size(tw, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + UI.S(2));
-                lt.Size = new Size(tw, th);
-                if (r.Height != th + UI.S(2)) r.Height = th + UI.S(2);
-            };
+            // Text bricht an der Breite der Karte um, die Zeile wird so hoch wie der Text (höchstens drei Zeilen)
+            r.Resize += delegate { BefundzeileOrdnen(r, bd, lt); };
             r.Height = bd.Height + UI.S(2);
             kResFind.Zeile(r);
             shown++;
@@ -24406,6 +24560,16 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.18", "12.12.2026", "Befunde vom 07.12.2026, Schnell-Scan im Hintergrund, schnellere Tests",
+            "• Behoben, Diagnose: falscher kritischer Befund „Verschleiß 100 %“ (ADATA SP920SS). Liefern die SMART-Daten für dasselbe Laufwerk einen anderen Wert, gilt SMART; der Windows-Wert steht als Hinweis da. Ohne SMART-Daten bleibt es bei Warnung ab 70 % und kritisch ab 90 %. Eine unplausible geschriebene Menge (5 GB nach 3.600 Betriebsstunden) zeigt der Bericht als „Einheit unklar“.\r\n" +
+            "• Behoben, Diagnose: Die Zuverlässigkeitszähler der Datenträger haben eine Frist von 15 s und bleiben auf einem PC aus, auf dem sie nicht antworten (wie bei den Sensoren). Bisher stand „Datenträger und Volumes“ dort 39 s still.\r\n" +
+            "• Behoben, Benchmark: falsche Warnung „Unter Einzelkernlast nur 23 % des Basistakts“. Taktwerte, die erst nach dem Ende der Last ankommen, zählen nicht mehr; bei normaler Punktzahl wird aus der Warnung ein Hinweis.\r\n" +
+            "• Behoben, Datenbank: Ein geänderter Gerätename gilt auch für künftige Läufe (Geraete.json, Feld Anzeigename). Bisher hießen neue Läufe wieder nach dem Rechner.\r\n" +
+            "• Wartung: Ist der Schnellstart schon aus, steht „Schnellstart deaktivieren“ als „bereits aktiv“ da und ist gesperrt wie in der Optimierung.\r\n" +
+            "• Ergebnisseite: Lange Befunde enden nach drei Zeilen mit „…“, der volle Text steht im Hinweis (bisher am rechten Rand abgeschnitten).\r\n" +
+            "• System-Umzug: Der Schnell-Scan läuft im Hintergrund, das Fenster bleibt bedienbar, der Knopf bricht ab. Lauf, Live-Ansicht und Sicherung warten so lange.\r\n" +
+            "• Externe Programme: Läuft ein Programm in sein Zeitlimit oder wird übersprungen, enden auch seine Unterprozesse (Windows-Prozessgruppe).\r\n" +
+            "• Tests: Testmodule aus einem Zwischenspeicher, Selbsttest der Oberfläche parallel zu den übrigen Tests. Bauen.cmd übernimmt einen grünen Lauf von Testen.cmd -Gesamtlauf auf demselben Stand der letzten 24 Stunden, statt alle Tests ein zweites Mal auszuführen."),
         new Eintrag("4.17", "07.12.2026", "Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests",
             "• Datenbank: Die Zeile eines Geräts zeigt das Gerät, nicht mehr seinen neuesten Lauf. Punkte und Messwerte stammen aus dem neuesten Lauf mit Benchmark (bisher leere Spalten, wenn zuletzt nur ein Lasttest lief), Befunde aus dem neuesten Lauf mit Befunden; der Hinweis nennt, aus welchem Lauf. Aufgeklappt stehen darunter alle Läufe, auch der neueste. Ist das Gerät markiert, zeigt der Detailbereich Hardware, Zahl der Läufe und Messwerte mit Datum; der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.\r\n" +
             "• Startseite: nutzt die Breite des Fensters (bis 1240 Punkte statt fest 860). Schnell behebbar steht über die ganze Breite und ist ohne Befund eine Zeile hoch, die Werkzeuge stehen nebeneinander.\r\n" +
@@ -25077,7 +25241,8 @@ if (-not $ImportOrdner -and -not $Vergleich -and -not $Rueckgaengig -and -not $S
     # Berichte landen ausschließlich im Datenordner neben dem Programm (z. B. auf dem USB-Stick)
     if (-not $OutputDir) {
         $base = $(if ($script:DataDir) { Join-Path $script:DataDir 'Berichte' } else { Join-Path $env:TEMP 'LeosMinibench-Berichte' })
-        $OutputDir = Join-Path $base ('{0}_{1}' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmm'))
+        # ab v4.18 mit dem gewählten Gerätenamen (Name ändern in der Datenbank), wie Rename-DbLauf den Ordner benennt
+        $OutputDir = Join-Path $base ('{0}_{1}' -f $(if ((Get-LaufName) -ne $env:COMPUTERNAME) { Get-AblageName (Get-LaufName) } else { $env:COMPUTERNAME }), (Get-Date -Format 'yyyyMMdd_HHmm'))
         if (Test-Path -LiteralPath $OutputDir) { $OutputDir += (Get-Date -Format '_ss') }
     }
     New-Item -ItemType Directory -Path $OutputDir -Force -ErrorAction Stop | Out-Null
@@ -25330,7 +25495,9 @@ function Wait-TaskProgress($Task, [string]$Activity, [string]$Status, [int]$Expe
         }
         Show-Sub $Activity $Status ([int][math]::Min(99.0, [double]$sw.ElapsedMilliseconds * 100.0 / [math]::Max(1.0, [double]$ExpectedMs)))
         $cs = $null
-        if ($Sample -and $sw.ElapsedMilliseconds -gt 800) { $cs = Get-CpuSample; [void]$samples.Add($cs) }
+        # ab v4.18 (Befund 24): Ein Messpunkt gilt nur, wenn die Last bei seinem Ende noch lief. Hing eine Sensorabfrage
+        # (DESKTOP-5F7D9V7: 78 s), umfasste der nächste Messwert die Leerlaufzeit nach der Last (805 MHz statt 4.411 MHz).
+        if ($Sample -and $sw.ElapsedMilliseconds -gt 800) { $cs = Get-CpuSample; if (-not $Task.IsCompleted) { [void]$samples.Add($cs) } }
         # ab v2.7: Sensoren des Benchmarks in der Wartepause (nur wenn Start-BenchSensors lief, höchstens alle 2 s)
         if ($script:BenchSens -and $script:BenchSens.On -and $sw.ElapsedMilliseconds -gt 800) { Add-BenchSensorSample $cs }
         Start-Sleep -Milliseconds 300
@@ -26304,6 +26471,73 @@ function Repair-Utf8AsOem([string]$Text) {
     return $Text
 }
 
+# Prozessgruppe (Windows Job Object, ab v4.18, Idee 2): Invoke-External legt jeden gestarteten Prozess in eine eigene Gruppe.
+# Bei Zeitüberschreitung oder Überspringen endet die ganze Gruppe, auch Unterprozesse (ein Installer, den winget startet;
+# ping hinter cmd /c), die sonst weiterliefen und die Ausgabe-Pipe offen hielten. Stürzt der Arbeitsprozess ab, schließt
+# Windows die Gruppe und beendet sie mit. Endet ein Programm regulär, wird die Gruppe ohne Beenden freigegeben: Was es
+# bewusst weiterlaufen lässt, läuft weiter wie bisher. Ohne C# (eingeschränkte Sprache) oder wenn Windows die Zuordnung
+# ablehnt, bleibt es beim Beenden des einen Prozesses.
+# Übersetzt den C#-Teil (einmal je Prozess). Invoke-External ruft das vor dem Start auf, damit zwischen Start und Zuordnung
+# nur Millisekunden liegen; ein Unterprozess, der in dieser Zeit schon entsteht, bleibt außerhalb der Gruppe.
+function Test-Prozessgruppe {
+    if ($script:ProzessgruppeFehlt) { return $false }
+    if (-not ('MinibenchProzessgruppe' -as [type])) {
+        $code = @'
+using System;
+using System.Runtime.InteropServices;
+public static class MinibenchProzessgruppe
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct Grenzen { public long ProzessZeit; public long GruppenZeit; public uint Flags; public UIntPtr MinArbeitssatz; public UIntPtr MaxArbeitssatz; public uint MaxProzesse; public UIntPtr Affinitaet; public uint Prioritaet; public uint Planung; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct EaZaehler { public ulong a, b, c, d, e, f; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct ErwGrenzen { public Grenzen Basis; public EaZaehler Ea; public UIntPtr ProzessSpeicher; public UIntPtr GruppenSpeicher; public UIntPtr SpitzeProzess; public UIntPtr SpitzeGruppe; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr attr, string name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int klasse, ref ErwGrenzen info, uint laenge);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr prozess);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateJobObject(IntPtr job, uint code);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr h);
+    const uint BeendenBeimSchliessen = 0x2000;
+    static bool Setze(IntPtr job, uint flags)
+    {
+        ErwGrenzen e = new ErwGrenzen(); e.Basis.Flags = flags;
+        return SetInformationJobObject(job, 9, ref e, (uint)Marshal.SizeOf(typeof(ErwGrenzen)));
+    }
+    public static IntPtr Neu(IntPtr prozess)
+    {
+        IntPtr j = CreateJobObject(IntPtr.Zero, null);
+        if (j == IntPtr.Zero) return IntPtr.Zero;
+        if (!Setze(j, BeendenBeimSchliessen) || !AssignProcessToJobObject(j, prozess)) { CloseHandle(j); return IntPtr.Zero; }
+        return j;
+    }
+    public static void Beenden(IntPtr j) { if (j != IntPtr.Zero) TerminateJobObject(j, 1); }
+    public static void Freigeben(IntPtr j) { if (j == IntPtr.Zero) return; Setze(j, 0); CloseHandle(j); }
+}
+'@
+        try {
+            if (Test-Path function:Add-CachedType) { Add-CachedType 'LeosMinibench-Prozessgruppe' $code } else { Add-Type -TypeDefinition $code -ErrorAction Stop }
+        } catch { }
+        if (-not ('MinibenchProzessgruppe' -as [type])) { $script:ProzessgruppeFehlt = $true; return $false }
+    }
+    return $true
+}
+
+function New-Prozessgruppe([Diagnostics.Process]$Prozess) {
+    if (-not (Test-Prozessgruppe)) { return [IntPtr]::Zero }
+    try { return ('MinibenchProzessgruppe' -as [type])::Neu($Prozess.Handle) } catch { return [IntPtr]::Zero }
+}
+
+# Prozess und, wenn vorhanden, seine ganze Gruppe beenden
+function Stop-Prozessgruppe([Diagnostics.Process]$Prozess, [IntPtr]$Gruppe) {
+    if ($Gruppe -ne [IntPtr]::Zero) { try { ('MinibenchProzessgruppe' -as [type])::Beenden($Gruppe) } catch { } }
+    try { if (-not $Prozess.HasExited) { $Prozess.Kill() } } catch { }
+}
+
+function Close-Prozessgruppe([IntPtr]$Gruppe) {
+    if ($Gruppe -ne [IntPtr]::Zero) { try { ('MinibenchProzessgruppe' -as [type])::Freigeben($Gruppe) } catch { } }
+}
+
 function Invoke-External {
     param([string]$File, [string]$Arguments = '', [int]$TimeoutSec = 600, [Text.Encoding]$Encoding = $script:OemEnc, [string]$Progress = '', [int]$ExpectedSec = 0, [switch]$OhneUeberspringen)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -26315,31 +26549,43 @@ function Invoke-External {
     $psi.StandardOutputEncoding = $Encoding; $psi.StandardErrorEncoding = $Encoding
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $mitGruppe = (Test-Path function:New-Prozessgruppe) -and (Test-Prozessgruppe)
     try { [void]$p.Start() } catch { return [pscustomobject]@{ ExitCode = -1; Output = ''; Error = $_.Exception.Message; TimedOut = $false } }
+    $gruppe = $(if ($mitGruppe) { New-Prozessgruppe $p } else { [IntPtr]::Zero })
     $o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
     $sw = [Diagnostics.Stopwatch]::StartNew(); $timedOut = $false
-    while (-not $p.WaitForExit(500)) {
-        # -OhneUeberspringen: Hilfsmodi außerhalb eines Laufs (winget der Seite Tools) reagieren nicht auf skip.flag eines laufenden Laufs
-        if (-not $OhneUeberspringen -and (Get-Command Test-SkipRequested -ErrorAction SilentlyContinue) -and (Test-SkipRequested)) {
-            try { $p.Kill() } catch { }
-            throw (New-Object System.OperationCanceledException 'Vom Benutzer übersprungen')
+    try {
+        while (-not $p.WaitForExit(500)) {
+            # -OhneUeberspringen: Hilfsmodi außerhalb eines Laufs (winget der Seite Tools) reagieren nicht auf skip.flag eines laufenden Laufs
+            if (-not $OhneUeberspringen -and (Get-Command Test-SkipRequested -ErrorAction SilentlyContinue) -and (Test-SkipRequested)) {
+                if (Test-Path function:Stop-Prozessgruppe) { Stop-Prozessgruppe $p $gruppe } else { try { $p.Kill() } catch { } }
+                throw (New-Object System.OperationCanceledException 'Vom Benutzer übersprungen')
+            }
+            if ($Progress) {
+                $st = 'läuft seit {0:hh\:mm\:ss}' -f $sw.Elapsed
+                if ($ExpectedSec -gt 0) { Show-Sub $Progress ($st + ('   (üblich: ca. {0} Min.)' -f [math]::Ceiling($ExpectedSec / 60))) ([int]([math]::Min(99.0, $sw.Elapsed.TotalSeconds / $ExpectedSec * 100.0))) }
+                else { Show-Sub $Progress $st }
+                # ab v2.7: Sensoren des Benchmarks während WinSAT
+                if ($script:BenchSens -and $script:BenchSens.On) { Add-BenchSensorSample }
+            }
+            if ($sw.Elapsed.TotalSeconds -ge $TimeoutSec) { $timedOut = $true; break }
         }
-        if ($Progress) {
-            $st = 'läuft seit {0:hh\:mm\:ss}' -f $sw.Elapsed
-            if ($ExpectedSec -gt 0) { Show-Sub $Progress ($st + ('   (üblich: ca. {0} Min.)' -f [math]::Ceiling($ExpectedSec / 60))) ([int]([math]::Min(99.0, $sw.Elapsed.TotalSeconds / $ExpectedSec * 100.0))) }
-            else { Show-Sub $Progress $st }
-            # ab v2.7: Sensoren des Benchmarks während WinSAT
-            if ($script:BenchSens -and $script:BenchSens.On) { Add-BenchSensorSample }
+        if ($Progress) { Hide-Sub }
+        if ($timedOut) {
+            if (Test-Path function:Stop-Prozessgruppe) { Stop-Prozessgruppe $p $gruppe } else { try { $p.Kill() } catch { } }
+            [void]$p.WaitForExit(5000)
         }
-        if ($sw.Elapsed.TotalSeconds -ge $TimeoutSec) { $timedOut = $true; break }
-    }
-    if ($Progress) { Hide-Sub }
-    if ($timedOut) { try { $p.Kill() } catch { } ; [void]$p.WaitForExit(5000) }
-    $res = [pscustomobject]@{
-        ExitCode = $(if ($timedOut) { -2 } else { $p.ExitCode })
-        Output   = ($o.Result -replace "`0", '')
-        Error    = ($e.Result -replace "`0", '')
-        TimedOut = $timedOut
+        # ab v4.18: Hält ein verbliebener Unterprozess die Ausgabe offen (ohne Prozessgruppe), nicht endlos auf sie warten
+        $offen = $(if ($timedOut) { 5000 } else { 30000 })
+        [void]$o.Wait($offen); [void]$e.Wait(1000)
+        $res = [pscustomobject]@{
+            ExitCode = $(if ($timedOut) { -2 } else { $p.ExitCode })
+            Output   = $(if ($o.IsCompleted) { $o.Result -replace "`0", '' } else { '' })
+            Error    = $(if ($e.IsCompleted) { $e.Result -replace "`0", '' } else { '' })
+            TimedOut = $timedOut
+        }
+    } finally {
+        if (Test-Path function:Close-Prozessgruppe) { Close-Prozessgruppe $gruppe }
     }
     $p.Dispose()
     return $res
@@ -35927,6 +36173,9 @@ function Test-SmartJson {
             }
         }
         if ($written -and $written -lt 1GB -and $j.power_on_time.hours -gt 100) { $written = $written / 512 * 1GB }   # manche Hersteller zählen in GiB
+        # ab v4.18 (Befund 23): Die Einheit von Attribut 241/246 legt jeder Hersteller selbst fest (ADATA SP920SS: "5 GB" bei
+        # 3.600 Betriebsstunden). Ein Wert, der weniger als 50 MB je Betriebsstunde ergäbe, wird nicht angezeigt.
+        if (-not (Test-SmartGeschriebenPlausibel $written $j.power_on_time.hours)) { $written = -1 }
         $pcy = [double]$j.power_cycle_count; $poh = [double]$j.power_on_time.hours
         if ($pcy -gt 20000 -and $poh -gt 0 -and ($pcy / $poh) -gt 2) { Add-Finding INFO 'SMART' ('{0}: ungewöhnlich viele Einschaltzyklen ({1:N0} bei {2:N0} Betriebsstunden), meist durch Energiesparfunktionen der SATA-Verbindung.' -f $Label, $pcy, $poh) }
         if ($null -ne $life -and $life -le 10) { Add-Finding KRITISCH 'SMART' ('{0}: Restlebensdauer {1} %.' -f $Label, $life) }
@@ -35946,9 +36195,53 @@ function Test-SmartJson {
         'Betriebsstd.'  = $j.power_on_time.hours
         'Einschaltz.'   = $j.power_cycle_count
         'Restleben %'   = $life
-        'Geschrieben'   = $(if ($written) { Format-SizeDec $written })
+        'Geschrieben'   = $(if ($written -lt 0) { 'Einheit unklar' } elseif ($written) { Format-SizeDec $written })
         'Auffällig'     = ($crit -join ', ')
     }
+}
+
+# Geschriebene Datenmenge plausibel? Unter 100 Betriebsstunden ist jeder Wert möglich, danach mindestens 50 MB je Stunde.
+function Test-SmartGeschriebenPlausibel($Bytes, $Stunden) {
+    if (-not $Bytes -or [double]$Bytes -le 0) { return $true }
+    if ([double]$Stunden -le 100) { return $true }
+    return ([double]$Bytes -ge [double]$Stunden * 50MB)
+}
+
+# ab v4.18 (Befund 23): Verschleiß der Windows-Zähler erst nach den SMART-Daten bewerten. Bis v4.17 meldete die Diagnose
+# "Verschleiß 100 %" als kritisch, obwohl smartctl für dasselbe Laufwerk 99 % Restlebensdauer las (ADATA SP920SS).
+# Liegen SMART-Daten zum Laufwerk vor, gelten sie (Test-SmartJson meldet selbst); weichen beide um mehr als 20 Punkte
+# voneinander ab, steht ein Hinweis im Bericht. Ohne SMART-Daten gelten die Windows-Werte wie bisher.
+function Resolve-DatentraegerVerschleiss($Windows, $Smart) {
+    foreach ($w in @($Windows | Where-Object { $_ })) {
+        $s = Find-SmartLaufwerk $w $Smart
+        if ($s -and $null -ne $s.Leben) {
+            $verbraucht = 100 - [int]$s.Leben
+            if ([math]::Abs([int]$w.Wear - $verbraucht) -gt 20) {
+                Add-Finding INFO 'Datenträger' ('{0}: Windows meldet Verschleiß {1} %, SMART Restlebensdauer {2} %. Es gilt der SMART-Wert, die Windows-Zähler dieses Laufwerks sind hier unzuverlässig.' -f $w.Name, $w.Wear, $s.Leben)
+            }
+            continue
+        }
+        if ($w.Wear -ge 90) { Add-Finding KRITISCH 'Datenträger' ('{0}: Verschleiß {1} %.' -f $w.Name, $w.Wear) }
+        elseif ($w.Wear -ge 70) { Add-Finding WARNUNG 'Datenträger' ('{0}: Verschleiß {1} %.' -f $w.Name, $w.Wear) }
+    }
+}
+
+# SMART-Eintrag zu einem Laufwerk aus Get-PhysicalDisk: über die Seriennummer, sonst über den Modellnamen, wenn er
+# genau ein Laufwerk trifft
+function Find-SmartLaufwerk($Laufwerk, $Smart) {
+    $norm = { param($t) (([string]$t) -replace '[\s_\-\.]', '').ToUpperInvariant() }
+    $sn = & $norm $Laufwerk.Seriennummer
+    $alle = @($Smart | Where-Object { $_ })
+    if ($sn.Length -ge 6) {
+        $t = @($alle | Where-Object { $x = & $norm $_.Seriennummer; $x.Length -ge 6 -and ($x -eq $sn -or $x.Contains($sn) -or $sn.Contains($x)) })
+        if ($t.Count -eq 1) { return $t[0] }
+    }
+    $name = & $norm $Laufwerk.Name
+    if ($name.Length -ge 4) {
+        $t = @($alle | Where-Object { $m = & $norm $_.Modell; $m.Length -ge 4 -and ($m.Contains($name) -or $name.Contains($m)) })
+        if ($t.Count -eq 1) { return $t[0] }
+    }
+    return $null
 }
 
 #endregion
@@ -36485,7 +36778,8 @@ function Save-DbEntry {
     $o = [ordered]@{
         Format    = $script:DbFormat
         # ohne Hardwareangaben (Lauf nur mit Optimierung oder Wartung) nur der PC-Name; bis v4.14 "PC ()" (Deck-Karte 239)
-        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } else { $hwTeile = @(@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }); if ($hwTeile.Count) { '{0} ({1})' -f $env:COMPUTERNAME, ($hwTeile -join ', ') } else { $env:COMPUTERNAME } })
+        # ab v4.18: gewählter Gerätename (Name ändern) gilt auch für neue Läufe
+        Name      = $(if ($script:BenchRefName) { $script:BenchRefName } elseif ((Get-LaufName) -ne $env:COMPUTERNAME) { Get-LaufName } else { $hwTeile = @(@($hw.CPU, $hw.RAM, $hw.GPU) | Where-Object { $_ }); if ($hwTeile.Count) { '{0} ({1})' -f $env:COMPUTERNAME, ($hwTeile -join ', ') } else { $env:COMPUTERNAME } })
         Computer  = $env:COMPUTERNAME
         Geraet    = [ordered]@{ Id = $dev.Id; Guete = $dev.Guete; Quellen = @($dev.Quellen) }
         Datum     = (Get-Date).ToString('yyyy-MM-dd HH:mm', $script:Inv)
@@ -36518,7 +36812,7 @@ function Save-DbEntry {
     # ab v4.08: optionales Feld Vergleich (Name der Referenz, Prozent je Gruppe) für die Ergebnisseite. Das Format bleibt
     # PC-Diagnose-DB/2: Ältere Versionen ignorieren das Feld, Einträge ohne das Feld zeigen "nicht gespeichert".
     if (Get-Command 'Get-DbVergleich' -ErrorAction SilentlyContinue) { $vgl = Get-DbVergleich; if ($vgl) { $o['Vergleich'] = $vgl } }
-    $file = Join-Path $script:DbDir ('{0}_{1}.json' -f (Get-SafeName $env:COMPUTERNAME), (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    $file = Join-Path $script:DbDir ('{0}_{1}.json' -f (Get-SafeName (Get-LaufName)), (Get-Date -Format 'yyyyMMdd_HHmmss'))
     try { [IO.File]::WriteAllText($file, ($o | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false))); return $file } catch { return '' }
 }
 
@@ -39450,6 +39744,54 @@ function ConvertFrom-StorageTempRaw($Raw) {
     return $res
 }
 
+# Zuverlässigkeitszähler für die Diagnose (ab v4.18, Befund 26): alle Felder je Datenträger, im eigenen Runspace.
+# Bis v4.17 rief der Abschnitt "Datenträger und Volumes" Get-StorageReliabilityCounter ohne Frist auf und beachtete den
+# Vermerk in Geraete.json nicht, den die Sensoren seit v4.16 setzen (DESKTOP-5F7D9V7: 39 s).
+function Get-StorageReliabilityRaw {
+    $res = @()
+    try {
+        foreach ($d in @(Get-PhysicalDisk -ErrorAction Stop)) {
+            $c = $null; try { $c = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch { }
+            if ($c) {
+                $res += [pscustomobject]@{ Id = [string]$d.DeviceId; Temperature = $c.Temperature; TemperatureMax = $c.TemperatureMax; Wear = $c.Wear
+                    PowerOnHours = $c.PowerOnHours; ReadErrorsTotal = $c.ReadErrorsTotal; ReadErrorsUncorrected = $c.ReadErrorsUncorrected
+                    WriteErrorsTotal = $c.WriteErrorsTotal; WriteErrorsUncorrected = $c.WriteErrorsUncorrected; StartStopCycleCount = $c.StartStopCycleCount
+                    ReadLatencyMax = $c.ReadLatencyMax; WriteLatencyMax = $c.WriteLatencyMax }
+            }
+        }
+    } catch { }
+    return $res
+}
+
+# Ergebnis: Status ok (Daten je Datenträger), aus (Vermerk in Geraete.json oder in diesem Lauf schon ohne Antwort; Seit =
+# Datum des Vermerks) oder frist (keine Antwort innerhalb von $TimeoutSec, ab jetzt für dieses Gerät vermerkt).
+function Get-StorageReliabilityData([int]$TimeoutSec = 15) {
+    $res = [pscustomobject]@{ Status = 'ok'; Daten = @(); Seit = $null; Sekunden = 0.0 }
+    $s = $script:Sens
+    $aus = Get-SensorAus
+    if ($aus.ContainsKey('Zuverlaessigkeit')) { $res.Status = 'aus'; $res.Seit = $aus['Zuverlaessigkeit']; return $res }
+    if ($s -and $s.StorageTimeout) { $res.Status = 'aus'; return $res }
+    $ps = $null
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        $ps = [powershell]::Create()
+        [void]$ps.AddScript(${function:Get-StorageReliabilityRaw}.ToString())
+        $h = $ps.BeginInvoke()
+        if ($h.AsyncWaitHandle.WaitOne([math]::Max(1, $TimeoutSec) * 1000)) { $res.Daten = @($ps.EndInvoke($h) | Where-Object { $_ }) }
+        else {
+            try { [void]$ps.BeginStop($null, $null) } catch { }
+            $ps = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
+            $res.Status = 'frist'
+            if ($s) { $s.StorageTimeout = $true }
+            Add-SensorAus 'Zuverlaessigkeit'
+            try { Write-Checkpoint 'INFO' ('Diagnose: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht innerhalb von {0} s, abgeschaltet' -f $TimeoutSec) } catch { }
+        }
+    } catch { $res.Daten = @() }
+    finally { if ($ps) { try { $ps.Dispose() } catch { } } }
+    $res.Sekunden = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+    return $res
+}
+
 # Zuverlässigkeitszähler im Hintergrund (ab v4.15): Benchmark und Lasttest warten nicht mehr auf sie. Bis v4.14 wartete
 # schon der erste Messpunkt vor dem CPU-Benchmark bis zu 15 s (Praxistest vom 04.12.2026: die Abfrage antwortete nie).
 # Jetzt startet ein Aufruf die Abfrage und kehrt sofort zurück; ein späterer Aufruf holt das Ergebnis ab. Nur die
@@ -42217,13 +42559,21 @@ Invoke-Section 'Datenträger und Volumes' {
     }
 
     Add-Sub 'Zuverlässigkeitszähler (Windows Storage)'
+    # ab v4.18 mit Frist und Vermerk je Gerät (Befund 26); Verschleiß erst nach den SMART-Daten bewerten (Befund 23)
+    $script:VerschleissWindows = @()
+    $zq = Get-StorageReliabilityData -TimeoutSec 15
+    if ($zq.Status -eq 'aus') {
+        Add-Line $(if ($zq.Seit) { '  Übersprungen: Die Zähler antworteten auf diesem Gerät am {0:dd.MM.yyyy} nicht und bleiben {1} Tage aus.' -f $zq.Seit, $script:SensorAusTage } else { '  Übersprungen: Die Zähler antworteten in diesem Lauf schon einmal nicht.' })
+    } elseif ($zq.Status -eq 'frist') {
+        Add-Line ('  Die Zähler antworteten nicht innerhalb von 15 Sekunden. Sie bleiben auf diesem Gerät {0} Tage aus (Diagnose, Benchmark und Lasttest).' -f $script:SensorAusTage)
+    }
     $rel = foreach ($d in $pd) {
-        $c = $d | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+        $c = @($zq.Daten | Where-Object { $_.Id -eq [string]$d.DeviceId })[0]
         if ($c) {
             [pscustomobject][ordered]@{
                 'Laufwerk'       = $d.FriendlyName
-                'Temp °C'        = $c.Temperature
-                'Temp max °C'    = $c.TemperatureMax
+                'Temp °C'        = $(if ($c.Temperature -gt 0) { $c.Temperature } else { 'n/v' })
+                'Temp max °C'    = $(if ($c.TemperatureMax -gt 0) { $c.TemperatureMax } else { 'n/v' })
                 'Verschleiß %'   = $c.Wear
                 'Betriebsstd.'   = $c.PowerOnHours
                 'Lesefehler'     = $(if ($null -ne $c.ReadErrorsTotal) { '{0} / {1} unkorr.' -f $c.ReadErrorsTotal, $c.ReadErrorsUncorrected } else { 'n/v' })
@@ -42231,8 +42581,7 @@ Invoke-Section 'Datenträger und Volumes' {
                 'Start/Stopp'    = $c.StartStopCycleCount
                 'Latenz max ms'  = ('{0} / {1}' -f $c.ReadLatencyMax, $c.WriteLatencyMax)
             }
-            if ($c.Wear -ge 90) { Add-Finding KRITISCH 'Datenträger' ('{0}: Verschleiß {1} %.' -f $d.FriendlyName, $c.Wear) }
-            elseif ($c.Wear -ge 70) { Add-Finding WARNUNG 'Datenträger' ('{0}: Verschleiß {1} %.' -f $d.FriendlyName, $c.Wear) }
+            if ($c.Wear -ge 70) { $script:VerschleissWindows += [pscustomobject]@{ Name = [string]$d.FriendlyName; Seriennummer = [string]$d.SerialNumber; Wear = [int]$c.Wear } }
             if ($c.Temperature -ge 65) { Add-Finding WARNUNG 'Datenträger' ('{0}: Temperatur {1} °C.' -f $d.FriendlyName, $c.Temperature) }
             if (($c.ReadErrorsUncorrected + $c.WriteErrorsUncorrected) -gt 0) { Add-Finding KRITISCH 'Datenträger' ('{0}: {1} unkorrigierbare Lese-/Schreibfehler.' -f $d.FriendlyName, ($c.ReadErrorsUncorrected + $c.WriteErrorsUncorrected)) }
         }
@@ -42281,6 +42630,7 @@ Invoke-Section 'Datenträger und Volumes' {
     if (Test-Path "$env:SystemDrive\Windows.old") { Add-Line '  Windows.old ist vorhanden (kann per Datenträgerbereinigung entfernt werden).' }
 }
 
+$script:SmartLeben = @()
 Invoke-Section 'SMART-Daten (smartmontools)' {
     $script:SmartDevices = @()
     if (-not $script:Smartctl) {
@@ -42317,10 +42667,14 @@ Invoke-Section 'SMART-Daten (smartmontools)' {
     }
     Hide-Sub
     $script:SmartDevices = @($usable)
+    $script:SmartLeben = @($summary | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Modell = (([string]$_.Laufwerk) -replace '\s*\[[^\]]*\]$', ''); Seriennummer = [string]$_.Seriennummer; Leben = $_.'Restleben %' } })
     $summary | Out-Report
     if ($skipped.Count) { Add-Line ('  Ohne Medium oder ohne Kapazität übersprungen: {0}' -f ($skipped -join ', ')) }
     Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) liegen im Anhang.'
 }
+
+# ab v4.18: Verschleiß der Windows-Zähler nach den SMART-Daten bewerten (auch ohne smartctl, dann gelten die Windows-Werte)
+try { Resolve-DatentraegerVerschleiss $script:VerschleissWindows $script:SmartLeben } catch { Write-Checkpoint 'FEHLER' ('Verschleiß-Abgleich: ' + $_.Exception.Message) }
 
 Start-DiagnoseParallel 'SMART'
 
@@ -43370,6 +43724,14 @@ function Test-CpuHybridName([string]$Name) {
 function Get-CpuEinzelkernLeistung($Samples) {
     return (Get-Median (@($Samples) | Where-Object { $_ } | ForEach-Object { [math]::Max([double]$_.MaxLeistung, [double]$_.Leistung) } | Where-Object { $_ -gt 0 }))
 }
+# Bewertung des Einzelkerntakts (ab v4.18, Befund 24): Eine Warnung gibt es nur, wenn neben dem Takt auch die Punktzahl
+# niedrig ist (unter 90 % der Referenz) oder keine Referenz vorliegt. Bei normaler Punktzahl war der niedrige Takt ein
+# Messfehler (DESKTOP-5F7D9V7 am 07.12.2026: 23 % des Basistakts bei 99 % der Referenz, Sensorabfrage hing 78 s).
+function Get-EinzelkernTaktStatus($Leistung, $PunkteProzent) {
+    if (-not $Leistung -or [double]$Leistung -ge 85) { return 'OK' }
+    if ($null -ne $PunkteProzent -and [double]$PunkteProzent -ge 90) { return 'Info' }
+    return 'Warnung'
+}
 function Get-CpuHybrid([string]$Name) {
     $k = @(Get-CpuKernklassen)
     if ($k.Count) { return [pscustomobject]@{ Hybrid = (@($k | Select-Object -Unique).Count -gt 1); Quelle = 'Kerntypen' } }
@@ -43445,8 +43807,8 @@ if ($script:BenchSel['CPU']) {
             $keyCpu = 'CPU|' + $cpuName
             Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Einzelkern' -Wert $ptsST -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $ptsST) -Key ($keyCpu + '|ST') -RefKey 'CPU|ST' -Hinweis 'eigene Rechenlast aus Ganzzahl- und Gleitkommaoperationen, ein Thread'
             if ($stPerf) {
-                $stStat = $(if ($stPerf -lt 85) { 'Warnung' } else { 'OK' })
-                Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Takt Einzelkern' -Wert ($baseMHz * $stPerf / 100) -Einheit 'MHz' -Anzeige ('{0:N0} MHz' -f ($baseMHz * $stPerf / 100)) -Index ([int]$stPerf) -Status $stStat -Hinweis ('{0} % vom Basistakt {1} MHz' -f $stPerf, $baseMHz)
+                $stStat = Get-EinzelkernTaktStatus $stPerf (Get-RefPct 'CPU|ST' $ptsST)
+                Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Takt Einzelkern' -Wert ($baseMHz * $stPerf / 100) -Einheit 'MHz' -Anzeige ('{0:N0} MHz' -f ($baseMHz * $stPerf / 100)) -Index ([int]$stPerf) -Status $stStat -Hinweis ('{0} % vom Basistakt {1} MHz{2}' -f $stPerf, $baseMHz, $(if ($stStat -eq 'Info') { ', Punktzahl normal: Taktmessung vermutlich gestört' } else { '' }))
                 if ($stStat -eq 'Warnung') { Add-Finding WARNUNG 'Leistung' ('Unter Einzelkernlast läuft die CPU nur mit {0} % des Basistakts (Energiesparplan, Drosselung oder BIOS-Einstellung).' -f $stPerf) }
             }
             Add-BenchResult -Gruppe 'CPU' -Komponente 'CPU' -Messung 'Mehrkern' -Wert $ptsMT -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $ptsMT) -Key ($keyCpu + '|MT') -RefKey 'CPU|MT' -Hinweis ('{0} Threads' -f $threads)

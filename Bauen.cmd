@@ -18,9 +18,12 @@ param([string]$Here, [string]$A1 = '')
 #   6. räumt die Daten im Aktuellen Build auf (Datenpflege: Lasttests vor v2.67, unvollständige und kurze Läufe nach
 #      Archiv\Minibench-Daten)
 #   7. committet nach bestandenen Tests lokal; übertragen wird nur mit Veroeffentlichen.ps1
-# Aufruf: Bauen.cmd [ohnetests]
+# Aufruf: Bauen.cmd [ohnetests|mittests]
+#   ab v4.18: Lief Testen.cmd -Gesamtlauf auf genau diesem Stand in den letzten 24 Stunden ohne Fehlschlag (.testlauf.json,
+#   tests\Testlauf.ps1), übernimmt Bauen.cmd diesen Lauf statt die Tests ein zweites Mal auszuführen; mittests erzwingt sie.
 # Benötigt nur Windows (csc.exe des .NET Framework 4), keine Downloads.
 $ohneTests = ([string]$A1).Trim().ToLowerInvariant() -eq 'ohnetests'
+$mitTests = ([string]$A1).Trim().ToLowerInvariant() -eq 'mittests'
 
 $launcher = @'
 using System;
@@ -350,6 +353,23 @@ try {
         $testInfo = 'nicht ausgeführt (Bauen.cmd ohnetests)'
         Write-Host '  Tests    : übersprungen (ohnetests)' -ForegroundColor Yellow
     } else {
+        # ab v4.18: grünen Testlauf auf demselben Stand übernehmen (tests\Testlauf.ps1)
+        $gruen = $null; $grund = ''
+        if (-not $mitTests) {
+            try {
+                . (Join-Path $Here 'tests\Testlauf.ps1')
+                $gruen = Get-GruenerTestlauf $Here (Get-MinibenchStandPruefsumme $Here) 24 ([ref]$grund)
+            } catch { $gruen = $null; $grund = $_.Exception.Message }
+        }
+        if ($gruen) {
+            $testsOk = $true
+            $gesamtDuration = [string]$gruen.Dauer
+            $testInfo = '{0}; übernommen aus Testen.cmd -Gesamtlauf vom {1:dd.MM.yyyy HH:mm}, gleicher Stand' -f $gruen.Zusammenfassung, ([datetime]::ParseExact([string]$gruen.Zeit, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture))
+            Write-Host ('  Tests    : {0}' -f $testInfo) -ForegroundColor Green
+        }
+    }
+    if (-not $ohneTests -and -not $testsOk) {
+        if ($grund -and -not $mitTests) { Write-Host ('  Tests    : werden ausgeführt ({0})' -f $grund) }
         $runner = Join-Path $Here 'tests\Testen.ps1'
         $sumFile = Join-Path $env:TEMP ('LeosMinibench-Tests-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
         $gesamtSw = [System.Diagnostics.Stopwatch]::StartNew()

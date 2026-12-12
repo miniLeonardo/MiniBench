@@ -98,7 +98,7 @@ Wer einen Punkt behebt, trägt die Version in die Spalte Stand ein. Ideen stehen
 
 | Nr | Ziel | Stand | Fundstelle | Befund |
 |----|------|-------|------------|--------|
-| G1 | offen | | Kern\Berichtshilfen.ps1:157-174 | Invoke-External beendet bei Frist nur den Hauptprozess; .Result wartet auf Kindprozesse (winget-Installer). |
+| G1 | offen | 4.18 | Kern\Berichtshilfen.ps1:157-174 | Invoke-External beendet bei Frist nur den Hauptprozess; .Result wartet auf Kindprozesse (winget-Installer). |
 | G2 | offen | | Kern\Softwarepakete.ps1:61 | Erkennung über Text von `winget list`; lange Ids werden gekürzt, Paket gilt als nicht installiert. |
 | G3 | offen | | Kern\Datenpflege.ps1:215-223 | laufend.json älter als 7 Tage wird gelöscht statt archiviert: Absturzspur geht verloren. |
 | G4 | offen | | Kern\Ablage.ps1:328 | Wettlauf beim Übernehmen einer verwaisten Abgleichsperre. |

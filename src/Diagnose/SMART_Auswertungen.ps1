@@ -73,6 +73,9 @@ function Test-SmartJson {
             }
         }
         if ($written -and $written -lt 1GB -and $j.power_on_time.hours -gt 100) { $written = $written / 512 * 1GB }   # manche Hersteller zählen in GiB
+        # ab v4.18 (Befund 23): Die Einheit von Attribut 241/246 legt jeder Hersteller selbst fest (ADATA SP920SS: "5 GB" bei
+        # 3.600 Betriebsstunden). Ein Wert, der weniger als 50 MB je Betriebsstunde ergäbe, wird nicht angezeigt.
+        if (-not (Test-SmartGeschriebenPlausibel $written $j.power_on_time.hours)) { $written = -1 }
         $pcy = [double]$j.power_cycle_count; $poh = [double]$j.power_on_time.hours
         if ($pcy -gt 20000 -and $poh -gt 0 -and ($pcy / $poh) -gt 2) { Add-Finding INFO 'SMART' ('{0}: ungewöhnlich viele Einschaltzyklen ({1:N0} bei {2:N0} Betriebsstunden), meist durch Energiesparfunktionen der SATA-Verbindung.' -f $Label, $pcy, $poh) }
         if ($null -ne $life -and $life -le 10) { Add-Finding KRITISCH 'SMART' ('{0}: Restlebensdauer {1} %.' -f $Label, $life) }
@@ -92,9 +95,53 @@ function Test-SmartJson {
         'Betriebsstd.'  = $j.power_on_time.hours
         'Einschaltz.'   = $j.power_cycle_count
         'Restleben %'   = $life
-        'Geschrieben'   = $(if ($written) { Format-SizeDec $written })
+        'Geschrieben'   = $(if ($written -lt 0) { 'Einheit unklar' } elseif ($written) { Format-SizeDec $written })
         'Auffällig'     = ($crit -join ', ')
     }
+}
+
+# Geschriebene Datenmenge plausibel? Unter 100 Betriebsstunden ist jeder Wert möglich, danach mindestens 50 MB je Stunde.
+function Test-SmartGeschriebenPlausibel($Bytes, $Stunden) {
+    if (-not $Bytes -or [double]$Bytes -le 0) { return $true }
+    if ([double]$Stunden -le 100) { return $true }
+    return ([double]$Bytes -ge [double]$Stunden * 50MB)
+}
+
+# ab v4.18 (Befund 23): Verschleiß der Windows-Zähler erst nach den SMART-Daten bewerten. Bis v4.17 meldete die Diagnose
+# "Verschleiß 100 %" als kritisch, obwohl smartctl für dasselbe Laufwerk 99 % Restlebensdauer las (ADATA SP920SS).
+# Liegen SMART-Daten zum Laufwerk vor, gelten sie (Test-SmartJson meldet selbst); weichen beide um mehr als 20 Punkte
+# voneinander ab, steht ein Hinweis im Bericht. Ohne SMART-Daten gelten die Windows-Werte wie bisher.
+function Resolve-DatentraegerVerschleiss($Windows, $Smart) {
+    foreach ($w in @($Windows | Where-Object { $_ })) {
+        $s = Find-SmartLaufwerk $w $Smart
+        if ($s -and $null -ne $s.Leben) {
+            $verbraucht = 100 - [int]$s.Leben
+            if ([math]::Abs([int]$w.Wear - $verbraucht) -gt 20) {
+                Add-Finding INFO 'Datenträger' ('{0}: Windows meldet Verschleiß {1} %, SMART Restlebensdauer {2} %. Es gilt der SMART-Wert, die Windows-Zähler dieses Laufwerks sind hier unzuverlässig.' -f $w.Name, $w.Wear, $s.Leben)
+            }
+            continue
+        }
+        if ($w.Wear -ge 90) { Add-Finding KRITISCH 'Datenträger' ('{0}: Verschleiß {1} %.' -f $w.Name, $w.Wear) }
+        elseif ($w.Wear -ge 70) { Add-Finding WARNUNG 'Datenträger' ('{0}: Verschleiß {1} %.' -f $w.Name, $w.Wear) }
+    }
+}
+
+# SMART-Eintrag zu einem Laufwerk aus Get-PhysicalDisk: über die Seriennummer, sonst über den Modellnamen, wenn er
+# genau ein Laufwerk trifft
+function Find-SmartLaufwerk($Laufwerk, $Smart) {
+    $norm = { param($t) (([string]$t) -replace '[\s_\-\.]', '').ToUpperInvariant() }
+    $sn = & $norm $Laufwerk.Seriennummer
+    $alle = @($Smart | Where-Object { $_ })
+    if ($sn.Length -ge 6) {
+        $t = @($alle | Where-Object { $x = & $norm $_.Seriennummer; $x.Length -ge 6 -and ($x -eq $sn -or $x.Contains($sn) -or $sn.Contains($x)) })
+        if ($t.Count -eq 1) { return $t[0] }
+    }
+    $name = & $norm $Laufwerk.Name
+    if ($name.Length -ge 4) {
+        $t = @($alle | Where-Object { $m = & $norm $_.Modell; $m.Length -ge 4 -and ($m.Contains($name) -or $name.Contains($m)) })
+        if ($t.Count -eq 1) { return $t[0] }
+    }
+    return $null
 }
 
 #endregion
