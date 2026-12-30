@@ -341,6 +341,7 @@ try {
         throw 'Der Zusammenbau ist fehlgeschlagen, der Aktuelle Build bleibt unverändert.'
     }
     $ver = $r.Version
+    $vorab = [bool]($r.Text -match '(?m)^\$Vorabversion\s*=\s*\$true')   # ab v4.19: Kennzeichen aus src\Kern\Version.ps1
     $notes = Join-Path $Here ('Doku\Änderungen_v{0}.txt' -f $ver)
     if (-not (Test-Path -LiteralPath $notes)) { throw ('Doku\Änderungen_v{0}.txt fehlt. Zu jeder Version gehört eine Änderungsdatei.' -f $ver) }
     Write-Host ('  Skript   : Version {0}, {1} Teile, {2:N0} Zeilen' -f $ver, $r.Teile.Count, $r.Zeilen)
@@ -500,7 +501,7 @@ try {
     $st = New-Object System.Text.StringBuilder
     [void]$st.AppendLine('LEOS MINIBENCH: AKTUELLER BUILD')
     [void]$st.AppendLine('===============================')
-    [void]$st.AppendLine(('Version   : {0} (Dateiversion {1})' -f $ver, $asmVer))
+    [void]$st.AppendLine(('Version   : {0}{2} (Dateiversion {1})' -f $ver, $asmVer, $(if ($vorab) { ' Vorabversion' } else { '' })))
     # ab v4.11 ohne Rechnernamen (Stand.txt liegt im öffentlichen Repository)
     [void]$st.AppendLine(('Gebaut    : {0:dd.MM.yyyy HH:mm} unter Windows, PowerShell {1}' -f (Get-Date), $PSVersionTable.PSVersion))
     [void]$st.AppendLine(('Tests     : {0} (Laufzeit: {1})' -f $testInfo, $(if ($gesamtDuration) { $gesamtDuration } else { '--' })))
@@ -532,8 +533,9 @@ try {
     $readmeFile = Join-Path $Here 'README.md'
     if (Test-Path -LiteralPath $readmeFile) {
         $rmText = [IO.File]::ReadAllText($readmeFile, [Text.Encoding]::UTF8)
-        $rmText = [regex]::Replace($rmText, '(?i)(https://img\.shields\.io/badge/Version-)[^-\s]+(-[0-9a-fA-F]+\.svg)', ('${1}' + $ver + '${2}'))
-        $rmText = [regex]::Replace($rmText, '(?i)(Download-(?:LMB|LeosMinibench)\.exe%20\(v)[^\)]+(\))', ('${1}' + $ver + '${2}'))
+        $rmText = [regex]::Replace($rmText, '(?i)(https://img\.shields\.io/badge/Version-)[^-\s]+(-[0-9a-fA-F]+\.svg)', ('${1}' + $ver + $(if ($vorab) { '%20Vorabversion' } else { '' }) + '${2}'))
+        # Der Download-Verweis führt zum neuesten vollen Release; bei einer Vorabversion bleibt dort dessen Nummer
+        if (-not $vorab) { $rmText = [regex]::Replace($rmText, '(?i)(Download-(?:LMB|LeosMinibench)\.exe%20\(v)[^\)]+(\))', ('${1}' + $ver + '${2}')) }
         $rmText = [regex]::Replace($rmText, 'alt="Leos Minibench [0-9.]+', ('alt="Leos Minibench ' + $ver))
         if ($testInfo -match '(\d+)\s+bestanden') {
             $passCount = [int]$Matches[1]
@@ -580,6 +582,7 @@ try {
                 $verText = [IO.File]::ReadAllText((Join-Path $Here 'src\Oberflaeche\Versionen.cs'), [Text.Encoding]::UTF8)
                 $titel = [regex]::Match($verText, ('new Eintrag\("{0}", "[^"]*", "([^"]+)"' -f [regex]::Escape($ver))).Groups[1].Value
                 $commitMsg = $(if ($titel) { 'Release v{0}: {1}' -f $ver, $titel } else { 'Release v{0}' -f $ver })
+                if ($vorab) { $commitMsg = $commitMsg -replace '^Release ', 'Vorabversion ' -replace ': Vorabversion: ', ': ' }
                 $commitOut = & git.exe -C $Here commit -m $commitMsg 2>&1
                 if ($LASTEXITCODE -eq 0) {
                     Write-Host ('  Git      : lokal committed ({0})' -f $commitMsg) -ForegroundColor Green

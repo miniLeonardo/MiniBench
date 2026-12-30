@@ -98,9 +98,18 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
     (Testmodule aus einem Zwischenspeicher, Selbsttest parallel; der ganze Lauf ist kaum kürzer, siehe Änderungen_v4.18.txt).
 36. Aufnahmen aller Seiten per Skript: Die Oberfläche mit einer Kopie der Daten aufbauen und jede Seite per
     DrawToBitmap aufnehmen, hell und dunkel, nach Möglichkeit auch bei 125 und 150 %. Für die Sichtprüfung nach jeder
-    Version (offene Befunde 1 bis 3 und 22) und aktuelle Bilder in der README (offener Befund 12). Mittel.
+    Version (offene Befunde 1 bis 3 und 22) und aktuelle Bilder in der README (offener Befund 12). Mittel. **Umgesetzt in
+    4.19** (tests\Aufnahmen.ps1; 125 und 150 % nur für die gemalten Flächen, neue Bilder in der README stehen aus).
 37. Neue Version per Skript anlegen: erhöht Version.ps1 und legt die Einträge in Versionen.cs, Versionshistorie.txt,
     CHANGELOG.md und Änderungen_vX.Y.txt als Gerüst an. In 4.17 gingen dabei von Hand zwei Überschriften verloren. Klein.
+
+## Nach Version 4.18 (Dezember 2026)
+
+### Bedienung
+(Die Nummern 38 bis 54 stehen nur im Deck.)
+55. Ergebnisse vollständig im Hauptfenster: Bericht, Verlauf und Vergleich ohne Browser, externer Bericht nur zum
+    Weitergeben. Groß. **Umgesetzt in der Vorabversion 4.19.** Offen für den vollen Release: Rückmeldungen aus der
+    Vorabversion und ob der HTML-Bericht nur noch auf Wunsch entsteht.
 
 ## Früher vorgeschlagen, nicht gewählt (15.11.2026, nicht abgelehnt)
 "Ergebnis ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste,

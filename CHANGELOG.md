@@ -2,6 +2,24 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.19 (31.12.2026), Vorabversion
+
+**Vorabversion zum Ausprobieren.** Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer (Idee 55).
+
+### Neu
+* **Ergebnis im Hauptfenster:** der ganze Bericht eines Laufs in sechs Ansichten (Übersicht, Befunde, Messwerte, Sensoren, Verlauf, Details). Nach einem Lauf öffnet kein Browser mehr.
+* **Ältere Läufe:** Jeder Lauf der Datenbank öffnet im Fenster, per Doppelklick in der Datenbank oder über die Auswahl oben auf der Seite. Ohne Textbericht dient die KI-Datei als Quelle.
+* **Befunde:** Zeitachse aus den Windows-Protokollen, nächste Schritte je Befund, Vergleich mit dem letzten Lauf davor.
+* **Vergleich:** bis zu sechs Läufe nebeneinander im Fenster, das HTML-Dashboard weiter per Knopf.
+* **Weitergeben:** HTML-Bericht, Textbericht, KI-Datei oder Paket des gezeigten Laufs speichern.
+
+### Unverändert
+* Der HTML-Bericht entsteht weiterhin bei jedem Lauf. Messverfahren, Datenbank und Berichtsformate sind gleich geblieben.
+
+### Bau und Tests
+* **Vorabversionen:** Schalter in src\Kern\Version.ps1; Veroeffentlichen.ps1 legt damit ein GitHub-Pre-release an.
+* **Aufnahmen aller Seiten** per Skript (tests\Aufnahmen.ps1), hell und dunkel.
+
 ## v4.18 (12.12.2026)
 
 Befunde 23 bis 26 aus den Läufen vom 07.12.2026 auf dem PC mit Core i5-6600K und die Deck-Karten aus „Für Claude“ (Ideen 2, 23, 28, 33, 34, 35).

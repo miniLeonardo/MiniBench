@@ -78,6 +78,32 @@ public class DbEntry
         }
     }
 
+    // ab v4.19: ganzer Eintrag, damit die Ergebnisseite auch Felder zeigen kann, die nur wenige Läufe tragen (Sensoren,
+    // Laufwerke, BIOS). Pfad mit Punkten: "Sensoren.Last.CpuTempMax". Fehlt ein Feld, ist das Ergebnis null, leer oder NaN.
+    public Dictionary<string, object> Roh;
+    public object Feld(string pfad)
+    {
+        object o = Roh;
+        foreach (string k in pfad.Split('.')) { Dictionary<string, object> d = o as Dictionary<string, object>; if (d == null || !d.TryGetValue(k, out o)) return null; }
+        return o;
+    }
+    public string FeldText(string pfad) { object o = Feld(pfad); return o == null || o is System.Collections.ICollection ? "" : Convert.ToString(o, CultureInfo.InvariantCulture).Trim(); }
+    public double FeldZahl(string pfad) { double v; return double.TryParse(FeldText(pfad), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : double.NaN; }
+    // Messwerte je Laufwerk: Name -> SR, SW, R1, R8, W1
+    public Dictionary<string, Dictionary<string, double>> LaufwerkWerte()
+    {
+        Dictionary<string, Dictionary<string, double>> r = new Dictionary<string, Dictionary<string, double>>();
+        System.Collections.IEnumerable l = Feld("Laufwerke") as System.Collections.IEnumerable; if (l == null || l is string) return r;
+        foreach (object o in l)
+        {
+            Dictionary<string, object> d = o as Dictionary<string, object>; string n = S(d, "Laufwerk"); if (n.Length == 0) continue;
+            Dictionary<string, double> w = new Dictionary<string, double>();
+            foreach (string k in new string[] { "SR", "SW", "R1", "R8", "W1" }) { double v; if (double.TryParse(S(d, k), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0) w[k] = v; }
+            r[n] = w;
+        }
+        return r;
+    }
+
     static string S(Dictionary<string, object> d, string k)
     {
         object o; if (d == null || !d.TryGetValue(k, out o) || o == null) return "";
@@ -103,7 +129,7 @@ public class DbEntry
             {
                 Dictionary<string, object> d = js.DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
                 if (d == null) continue;
-                DbEntry e = new DbEntry(); e.Path = f;
+                DbEntry e = new DbEntry(); e.Path = f; e.Roh = d;
                 e.Name = S(d, "Name"); e.Computer = S(d, "Computer"); e.Datum = S(d, "Datum"); e.Module = S(d, "Module"); e.Quelle = S(d, "Quelle"); e.Ordner = S(d, "Ordner");
                 object hw; if (d.TryGetValue("Hardware", out hw))
                 {

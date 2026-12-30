@@ -89,6 +89,18 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
 #>> EINBINDEN Oberflaeche\DiagGui_Vorlagen.cs
 #>> EINBINDEN Oberflaeche\DiagGui_Lauf.cs
 #>> EINBINDEN Oberflaeche\DiagGui_Ergebnis.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisUebersicht.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisBefunde.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisMesswerte.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisSensoren.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisVerlauf.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisDetails.cs
+#>> EINBINDEN Oberflaeche\DiagGui_Systemvergleich.cs
+#>> EINBINDEN Oberflaeche\DiagGui_Weitergeben.cs
+#>> EINBINDEN Oberflaeche\LaufBericht.cs
+#>> EINBINDEN Oberflaeche\BefundHilfe.cs
+#>> EINBINDEN Oberflaeche\Leinwand.cs
+#>> EINBINDEN Oberflaeche\Diagramme.cs
 #>> EINBINDEN Oberflaeche\Bewegung.cs
 #>> EINBINDEN Oberflaeche\Liste.cs
 #>> EINBINDEN Oberflaeche\DiagGui_Steuerelemente.cs
@@ -99,8 +111,8 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
     try {
         if (-not ('DiagGui' -as [type])) {
             Write-StartPhase 'Oberfläche wird geladen'
-            Add-Type -AssemblyName System.Web.Extensions
-            $refs = @([Windows.Forms.Form].Assembly.Location, [Drawing.Color].Assembly.Location, [System.Web.Script.Serialization.JavaScriptSerializer].Assembly.Location)
+            Add-Type -AssemblyName System.Web.Extensions, System.IO.Compression
+            $refs = @([Windows.Forms.Form].Assembly.Location, [Drawing.Color].Assembly.Location, [System.Web.Script.Serialization.JavaScriptSerializer].Assembly.Location, [System.IO.Compression.ZipArchive].Assembly.Location)
             Add-CachedType 'LeosMinibench-Oberflaeche' $guiCode $refs
             Write-StartPhase ('Oberfläche geladen ({0})' -f $(if ($script:CacheInfo.Count) { $script:CacheInfo[$script:CacheInfo.Count - 1] } else { 'ohne Cache' }))
         }
@@ -151,6 +163,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
             }
         } catch { }
         Write-StartPhase 'Fenster wird aufgebaut'
+        [DiagGui]::Vorab = [bool]$Vorabversion
         [DiagGui]::Run((Get-Process -Id $PID).Path, $PSCommandPath, $script:CpDir, $script:DataDir, $ScriptVersion, $diskList.ToArray(), [string[]](Get-ContractGuiLines), $devId)
         exit 0
     } catch {

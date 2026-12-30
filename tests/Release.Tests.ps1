@@ -70,6 +70,18 @@ Describe 'Bauen.cmd und Git' {
         $script:Bauen | Should -Match 'new Eintrag\\\("\{0\}"'
         $script:Bauen | Should -Match "'Release v\{0\}: \{1\}'"
     }
+    It 'kennzeichnet eine Vorabversion in Stand.txt, README.md und der Commit-Nachricht (ab v4.19)' {
+        Get-SrcText 'Kern/Version.ps1' | Should -Match '(?m)^\$Vorabversion\s*=\s*\$(true|false)\s*$'
+        $script:Bauen | Should -Match '\$vorab = \[bool\]\(\$r\.Text -match'
+        $script:Bauen | Should -Match 'if \(\$vorab\) \{ '' Vorabversion'' \}'
+        $script:Bauen | Should -Match "-replace '\^Release ', 'Vorabversion '"
+        # Einträge der Versionslisten nennen die Vorabversion, solange sie eine ist
+        if ((Get-SrcText 'Kern/Version.ps1') -match '(?m)^\$Vorabversion\s*=\s*\$true') {
+            $script:Eintraege[0].Titel | Should -Match '^Vorabversion: '
+            [regex]::Match($script:Historie, '(?m)^VERSION\s+[^\r\n]*').Value | Should -Match 'VORABVERSION'
+            [regex]::Match($script:Changelog, '(?ms)^## v.*?(?=^## v)').Value | Should -Match 'Vorabversion'
+        }
+    }
     It 'committet nur nach bestandenen Tests und prüft das Ergebnis von git commit' {
         $script:Bauen | Should -Match '\$testsOk = \$false'
         $script:Bauen | Should -Match 'else \{ \$testsOk = \$true;'
@@ -134,7 +146,7 @@ Describe 'Veroeffentlichen.ps1 prüft vor jedem Push (ab v4.11)' {
     BeforeAll {
         $script:Veroeff = Get-RepoText 'Veroeffentlichen.ps1'
         $ast = [Management.Automation.Language.Parser]::ParseInput($script:Veroeff, [ref]$null, [ref]$null)
-        foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-StandSha', 'Get-StandLmbSha', 'Get-ExeSkriptSha', 'Test-StandWindowsTests' }, $true)) {
+        foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-StandSha', 'Get-StandLmbSha', 'Get-ExeSkriptSha', 'Test-StandWindowsTests', 'Get-ReleaseArt' }, $true)) {
             . ([scriptblock]::Create($fn.Extent.Text))
         }
         $script:ErsterPush = $script:Veroeff.IndexOf('push origin HEAD:main')
@@ -189,6 +201,16 @@ Describe 'Veroeffentlichen.ps1 prüft vor jedem Push (ab v4.11)' {
         Test-StandWindowsTests ("Tests     : 1203 bestanden, 0 fehlgeschlagen, 81 " + $script:Ue + "bersprungen, 1 Testdateien nicht geladen (Pester 6.2.0, PowerShell 5.1.1)") | Should -BeFalse
         Test-StandWindowsTests ("Tests     : Sandbox 941 bestanden, 51 fehlgeschlagen (nur ohne Windows), 81 " + $script:Ue + "bersprungen") | Should -BeFalse
         Test-StandWindowsTests 'Tests     : nicht ausgeführt (Bauen.cmd ohnetests) (Laufzeit: --)' | Should -BeFalse
+    }
+    It 'legt eine Vorabversion als Pre-release an, das nie als neuestes Release gilt (ab v4.19)' {
+        $v = Get-ReleaseArt $true; $r = Get-ReleaseArt $false
+        $v.Neu | Should -Contain '--prerelease'; $v.Neu | Should -Contain '--latest=false'; $v.Neu | Should -Not -Contain '--latest'
+        $v.Aendern | Should -Contain '--prerelease'; $v.Zusatz | Should -Match 'Vorabversion'
+        $r.Neu | Should -Be @('--latest'); $r.Aendern | Should -Contain '--prerelease=false'; $r.Zusatz | Should -Be ''
+        $script:Veroeff | Should -Match '\$art = Get-ReleaseArt \(\[bool\]\$Vorabversion\)'
+        $script:Veroeff | Should -Match '''--verify-tag''\) \+ \$art\.Neu'
+        # sonst nirgends ein fester Schalter
+        ([regex]::Matches($script:Veroeff, "--latest(?!=false)")).Count | Should -Be 2
     }
     It 'überträgt fehlende Release-Tags nur, wenn sie auf einen Commit von main zeigen' {
         $script:Veroeff | Should -Match 'ls-remote --tags origin'

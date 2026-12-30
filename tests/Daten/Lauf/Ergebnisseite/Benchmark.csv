@@ -1,0 +1,8 @@
+﻿"Computer";"Modell";"Datum";"Gruppe";"Komponente";"Messung";"Wert";"Einheit";"Index";"Status";"Referenz";"Vergleich";"Hinweis"
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"CPU";"CPU";"Einzelkern";"3086";"Punkte";"";"OK";"100 %";"";""
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"CPU";"CPU";"Mehrkern";"32433";"Punkte";"";"OK";"103 %";"";"12 Threads; ""Probe"""
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"RAM";"RAM";"Lesen";"61.2";"GB/s";"";"OK";"174 %";"";""
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"GPU";"GPU";"Rendertest (Grafikkarte)";"131.2";"FPS";"";"OK";"237 %";"";""
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"GPU";"GPU";"Rendertest 1-%-Low (Grafikkarte)";"0";"FPS";"";"OK";"";"";""
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"Laufwerke";"Laufwerke";"Samsung SSD 980 1TB (C:) seq. lesen";"3431.5";"MB/s";"";"OK";"96 %";"";""
+"PC-MUSTER";"Musterwerk M1";"2026-11-10 14:20";"Laufwerke";"Laufwerke";"Samsung SSD 980 1TB (C:) 4K zufällig QD1";"14199";"IOPS";"";"OK";"90 %";"";""

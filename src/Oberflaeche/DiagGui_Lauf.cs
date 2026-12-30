@@ -300,8 +300,8 @@ public partial class DiagGui
         if (foot != null) foot.Visible = false;
         // ab v4.08: Das bisherige Ergebnis gilt bis zum nächsten Lauf. Eintrag und Band verschwinden; zeigte die Seite
         // gerade das Ergebnis, steht nach einem Lauf ohne Ergebnis wieder die Startseite da.
-        erg = null; ergBewegung = false; SetzeErgebnisNav();
-        if (curPage == ergebnisPage) ShowPage(0);
+        erg = null; ergEigen = null; ergBewegung = false; SetzeErgebnisNav();
+        if (curPage == ergebnisPage || curPage == vergleichPage) ShowPage(0);
         if (bandErgGezeigt) VerbergeErgebnisBand();
         runView.Visible = true;
         btnCancel.Visible = true; btnCancel.Enabled = true;
@@ -498,7 +498,8 @@ public partial class DiagGui
                 tabs.Selected = 1;
             }
             // ab v4.01 immer im Programmfenster (vorher nur mit der Option 1-Fenstermodus)
-            else if (File.Exists(htmlPath))
+            // ab v4.19 auch ohne HTML-Bericht: Die Ergebnisseite liest Textbericht und Anhang
+            else if (File.Exists(htmlPath) || (!String.IsNullOrEmpty(outDir) && File.Exists(System.IO.Path.Combine(outDir, "Diagnosebericht.txt"))))
             {
                 PopulateResultDashboard();
                 runView.Visible = false;

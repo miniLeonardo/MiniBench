@@ -5,6 +5,16 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.19  (31.12.2026)  VORABVERSION: ERGEBNISSE VOLLSTÄNDIG IM HAUPTFENSTER
+================================================================================
+• Neu, Ergebnis: Der ganze Bericht eines Laufs steht im Hauptfenster, in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Nach einem Lauf öffnet kein Browser mehr.
+• Neu: Jeder Lauf der Datenbank lässt sich im Fenster öffnen, auch ältere (Doppelklick in der Datenbank oder Auswahl des Laufs oben auf der Seite). Fehlt der Textbericht, liest das Programm die KI-Datei; fehlen Messreihen, steht das da.
+• Neu, Befunde: Zu jedem Befund stehen Zeitpunkte aus den Windows-Protokollen, die nächsten Schritte und ob er seit dem letzten Lauf neu ist.
+• Neu, Vergleich: bis zu sechs Läufe nebeneinander im Fenster. Das HTML-Dashboard bleibt über einen Knopf erreichbar.
+• Neu, Weitergeben: Bericht (HTML oder Text), KI-Datei oder Paket des gezeigten Laufs speichern.
+• Der HTML-Bericht entsteht weiterhin bei jedem Lauf und liegt im Berichtsordner.
+• Vorabversion: gekennzeichnet in Titelzeile, Kopfzeile und auf dieser Seite. Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer.
+
 VERSION 4.18  (12.12.2026)  BEFUNDE VOM 07.12.2026, SCHNELL-SCAN IM HINTERGRUND, SCHNELLERE TESTS
 =================================================================================================
 • Behoben, Diagnose: falscher kritischer Befund „Verschleiß 100 %“ (ADATA SP920SS). Liefern die SMART-Daten für dasselbe Laufwerk einen anderen Wert, gilt SMART; der Windows-Wert steht als Hinweis da. Ohne SMART-Daten bleibt es bei Warnung ab 70 % und kritisch ab 90 %. Eine unplausible geschriebene Menge (5 GB nach 3.600 Betriebsstunden) zeigt der Bericht als „Einheit unklar“.

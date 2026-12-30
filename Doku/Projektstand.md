@@ -5,9 +5,17 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.18 (12.12.2026)
-Release-Commit "Release v4.18: Befunde vom 07.12.2026, Schnell-Scan im Hintergrund, schnellere Tests", unter Windows
-(ULB-PC10039) mit Bauen.cmd gebaut.
+## Stand: Version 4.19 (31.12.2026), Vorabversion
+Commit "Vorabversion v4.19: Ergebnisse vollständig im Hauptfenster", unter Windows (ULB-PC10039) mit Bauen.cmd gebaut.
+Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.19 und $Vorabversion = $false
+in src\Kern\Version.ps1; dort steht auch, was das Kennzeichen bewirkt.
+
+Inhalt von 4.19 (Doku\Änderungen_v4.19.txt): Ideen 55 und 36. Die Ergebnisseite zeigt jeden Lauf der Datenbank in sechs
+Ansichten (ergReiter, ergFlaeche, ZeigeLauf, OrdneErgebnis), gemalt auf einer Leinwand (Leinwand.cs, Mal, Diagramme.cs).
+Daten aus Textbericht, ersatzweise KI-Datei, und Anhang.zip (LaufBericht.cs), Schritte je Befund aus BefundHilfe.cs. Seite
+Vergleich (vergleichPage, ZeigeVergleich), Dialog Weitergeben (BaueWeitergeben). Skriptseite unverändert. Aufnahmen aller
+Seiten mit tests\Aufnahmen.ps1. Entscheidungen Leonardo: HTML-Bericht entsteht weiter automatisch, später ggf. nur auf
+Wunsch; alle älteren Läufe im Fenster.
 
 Inhalt von 4.18 (Doku\Änderungen_v4.18.txt): Befunde 23 bis 26 und die Deck-Karten der Ideen 2, 23, 28, 33, 34, 35.
 Verschleiß der Datenträger mit SMART abgeglichen (Resolve-DatentraegerVerschleiss, Find-SmartLaufwerk,
@@ -83,12 +91,16 @@ DiagGui_Ablauf.cs          gewählte Module, Zeitschätzung, Start eines Laufs
 DiagGui_Vorlagen.cs        Vorlagen
 DiagGui_Lauf.cs            Laufansicht, Ereigniskanal (HandleLine), Abschluss
 DiagGui_Ergebnis.cs        Ergebnisseite (ab 4.08 eine Seite hinter Versionen; Eintrag navErgebnis steht außerhalb der Liste nav)
+DiagGui_Ergebnis<Ansicht>.cs  je eine Ansicht der Ergebnisseite: Uebersicht, Befunde, Messwerte, Sensoren, Verlauf, Details (ab 4.19)
+DiagGui_Systemvergleich.cs Seite Vergleich (bis zu sechs Läufe); DiagGui_Weitergeben.cs Dialog Lauf weitergeben (ab 4.19)
+LaufBericht.cs             liest den Berichtsordner; BefundHilfe.cs Titel und Schritte je Befund (ab 4.19)
+Leinwand.cs, Diagramme.cs  Malfläche mit Trefferfeldern, Reiterleiste, Zeichenhilfen Mal, Kurven und Achsen (ab 4.19)
 Bewegung.cs                Zeitgeber für Übergänge, RingAnzeige, Ueberblendung, FarbPunkt
 Liste.cs                   ZeilenListe (selbst gezeichnete Liste mit Kästchen, Aufklappen, Spaltenkopf, eigenem Bildlauf), KennzahlZeile, DetailKarte (ab 4.10)
 DiagGui_Steuerelemente.cs  Klasse UI (Farben, Akzent, Maße) und eigene Steuerelemente
 DiagGui_Modelle.cs, Start.cs, Versionen.cs   Datenmodelle, Programmsymbol und Startprotokoll, Versionshistorie
 Seiten und Einträge der Seitenleiste teilen sich die Stellen 0 bis 10 (nav[i] gehört zu pages[i], 1 bis 5 sind die
-Module), danach folgen Versionen (versionPage) und Ergebnis (ergebnisPage). Viele Stellen sind fest im Code (ShowPage(2),
+Module), danach folgen Versionen (versionPage), Ergebnis (ergebnisPage) und Vergleich (vergleichPage). Viele Stellen sind fest im Code (ShowPage(2),
 nav[1].Checked): neue Seiten hinten anhängen, nie dazwischen.
 Werte hinter Schaltern: benchChk, diagChk, repChk, chkFast, chkInstall, chkMem, chkLCpu bis chkLDisk und rbVoll,
 rbSchnell, rbCustom werden nicht angezeigt, tragen aber die Auswahl für Vorlagen, Zeitschätzung und Start. Sichtbar sind
@@ -144,7 +156,7 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
    Launcher und $PSCommandPath der Arbeitsprozesse), nicht umgesetzt.
 6. System-Umzug: Layout, Software-Inventar und Profile gehen mit festen Schätzwerten in die Gesamtgröße ein (der
    Schnell-Scan läuft seit 4.18 im Hintergrund).
-7. Ergebnisseite, zweite Stufe: Auswahlfeld oben rechts für frühere Läufe dieses Geräts (ErgebnisAusEintrag kann jeden
+7. **Umgesetzt in 4.19.** Ergebnisseite, zweite Stufe: Auswahlfeld oben rechts für frühere Läufe dieses Geräts (ErgebnisAusEintrag kann jeden
    Eintrag zeigen). Nach einem Lauf ist die Laufansicht (Tests, Leistung, Protokoll) nicht mehr erreichbar.
 8. Kategorie Apps der Optimierung nutzt dasselbe Symbol wie Tools (UI.IcoApp = UI.IcoTools).
 9. Rendertest auf sehr schnellen Karten (RTX 3070): hoher Mikroruckler-Anteil und niedriges 1-%-Low nur im Benchmark.
@@ -196,6 +208,9 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
 27. 4.18 von Hand bestätigen: Wartung auf einem PC mit ausgeschaltetem Schnellstart ("bereits aktiv"), Schnell-Scan
     abbrechen und vollständig, lange Befunde der Ergebnisseite bei 125 und 150 %, Bauen.cmd nach Testen.cmd -Gesamtlauf
     ("übernommen aus Testen.cmd" in Stand.txt). Ursache des abgeschnittenen "(ausgefa" nicht gefunden (siehe Grenzen).
+28. 4.19 (Vorabversion) von Hand bestätigen: ein echter Lauf bis zur Ergebnisseite, ältere Läufe und Läufe anderer Geräte
+    öffnen, Vergleich, Weitergeben (Speichern jeder Art), Bedienung mit der Tastatur, 125 und 150 % auf einem Bildschirm
+    mit dieser Skalierung. Entscheidung Leonardo offen: ob der HTML-Bericht später nur noch auf Wunsch entsteht.
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
@@ -293,7 +308,15 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
     Unterprozess, der die Ausgabe-Pipe offen hält, verlängert ein reguläres Ende um höchstens 30 s und kostet dann die
     Ausgabe.
 
+37. Ergebnisseite ab 4.19: Der Aufbau von Diagnosebericht.txt ist ein Vertrag (Kopf, Doppelstriche, Tabellen; Selbsttest
+    Lauf.Textbericht und Gesamtläufe). Neue Warnungen brauchen eine Regel in BefundHilfe.cs, besondere Fälle vor den
+    allgemeinen ihres Bereichs; Befunde.Ratschlaege prüft alle Add-Finding-Texte.
+38. Auf einer Leinwand nur über Mal schreiben (Mal.Text, Zeile, Absatz). Sie malt in BufferedGraphics: Auf einem Bitmap
+    glättet GDI die Schrift gegen Schwarz. TextRenderer beachtet keine Verschiebung des Graphics-Objekts. Trefferflächen über
+    l.Treffer mit Hinweis; Texte prüft der Selbsttest über Mal.Mitschrift.
+
 ## Letzter Commit
+Vorabversion v4.19 (lokal von Bauen.cmd). Vorgänger: f0d8ef7 Release v4.18. Davor:
 Release-Commit v4.18 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
 2e81a04 Doku: Befunde 23 bis 26 aus den Läufen vom 07.12.2026 (6600K),
 73ce80a Doku: Ideen 28 bis 37 nach der Durchsicht von 4.17,

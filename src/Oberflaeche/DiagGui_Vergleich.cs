@@ -223,12 +223,12 @@ public partial class DiagGui
 
     Control BuildDbPage()
     {
-        dbSeite = new ListenSeite("Datenbank", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Zum Vergleichen Geräte oder Läufe anhaken und \"Im Dashboard vergleichen\" wählen. Doppelklick auf einen Lauf öffnet den Bericht, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
+        dbSeite = new ListenSeite("Datenbank", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Zum Vergleichen Geräte oder Läufe anhaken und \"Vergleichen\" wählen. Doppelklick auf einen Lauf zeigt sein Ergebnis, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
         listenSeiten.Add(dbSeite);
         btnDashboard = dbSeite.BandKnopf;
-        btnDashboard.Click += delegate { OpenDashboard(); };
+        btnDashboard.Click += delegate { VergleicheAuswahl(); };
         btnDashboard.Enabled = false;
-        Tip(btnDashboard, "Öffnet das interaktive HTML5-Dashboard für detaillierten System- und Benchmark-Vergleich der ausgewählten Läufe.");
+        Tip(btnDashboard, "Stellt die angehakten Läufe im Fenster gegenüber, höchstens sechs. Ein einzelner Lauf wird mit dem letzten Lauf dieses PCs verglichen.");
         dbSeite.BandVerweis.LinkClicked += delegate { dbHaken.Clear(); FillDbList(); };
         Tip(dbSeite.BandVerweis, "Entfernt alle Haken.");
 
@@ -264,17 +264,19 @@ public partial class DiagGui
         lvDb.SpalteGeklickt += OnDbColumnClick;
         lvDb.HakenGeklickt += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E == null || String.IsNullOrEmpty(d.E.Path)) return; if (!dbHaken.Remove(d.E.Path)) dbHaken.Add(d.E.Path); FillDbList(); };
         lvDb.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
-        // Doppelklick: Lauf öffnet seinen Bericht, Gerät klappt auf oder zu (ab v4.17 steht die Gerätezeile für keinen Lauf)
-        lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) OpenEntry(d.E); };
+        // Doppelklick: Lauf öffnet sein Ergebnis im Fenster (bis v4.18 den HTML-Bericht im Browser), Gerät klappt auf oder zu (ab v4.17 steht die Gerätezeile für keinen Lauf)
+        lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) { if (d.E.IsReference) OpenEntry(d.E); else ZeigeLauf(d.E, ANS_UEBERSICHT); } };
         lvDb.MarkierungGeaendert += delegate { UpdateDbButtons(); };
         lvDb.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
         Tip(lvDb, "Datenbank aller gespeicherten Systeme. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
 
         ContextMenu cm = new ContextMenu();
-        MenuItem miDashboard = new MenuItem("Im Dashboard vergleichen", delegate { OpenDashboard(); });
-        MenuItem miHistory = new MenuItem("Geräte-Verlauf im Dashboard öffnen", delegate { OpenDeviceHistory(); });
+        MenuItem miErgebnis = new MenuItem("Ergebnis ansehen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); });
+        MenuItem miDashboard = new MenuItem("Vergleichen", delegate { VergleicheAuswahl(); });
+        MenuItem miHistory = new MenuItem("Verlauf des Geräts", delegate { OpenDeviceHistory(); });
+        MenuItem miHtmlDash = new MenuItem("HTML-Dashboard im Browser", delegate { OpenDashboard(); });
         MenuItem miSetRef = new MenuItem("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
-        MenuItem miDashboardBase = new MenuItem("Als Basis im Dashboard öffnen (temporär)", delegate { OpenDashboardWithBase(); });
+        MenuItem miDashboardBase = new MenuItem("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
         MenuItem miExpandAll = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); });
         MenuItem miCollapseAll = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); });
         MenuItem miSort = new MenuItem("Sortieren nach");
@@ -283,11 +285,11 @@ public partial class DiagGui
         miSort.MenuItems.Add(new MenuItem("Arbeitsspeicher", delegate { OnDbColumnClick(5); }));
         miSort.MenuItems.Add(new MenuItem("Datum, neueste zuerst", delegate { dbSortCol = -1; dbSortAsc = true; FillDbList(); }));
         MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
-        MenuItem miOpen = new MenuItem("Bericht öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
+        MenuItem miOpen = new MenuItem("HTML-Bericht im Browser", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
         MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
         MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
         MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
-        cm.MenuItems.AddRange(new MenuItem[] { miDashboard, miHistory, miSetRef, miDashboardBase, new MenuItem("-"), miExpandAll, miCollapseAll, miSort, new MenuItem("-"), miRename, miOpen, miFolder, miExport, new MenuItem("-"), miDelete });
+        cm.MenuItems.AddRange(new MenuItem[] { miErgebnis, miHistory, miDashboard, miDashboardBase, miSetRef, new MenuItem("-"), miExpandAll, miCollapseAll, miSort, new MenuItem("-"), miRename, miOpen, miHtmlDash, miFolder, miExport, new MenuItem("-"), miDelete });
         cm.Popup += delegate {
             List<string> expandable = GetExpandableKeys();
             miExpandAll.Enabled = expandable.Count > 0 && expandedGroups.Count < expandable.Count;
@@ -302,7 +304,7 @@ public partial class DiagGui
             if (selN == 1) selTarget = selL[0];
             else if (chkN == 1) selTarget = chkL[0];
             miRename.Enabled = DbMarkiertesGeraet() != null || (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
-            miOpen.Enabled = selN == 1; miFolder.Enabled = selN == 1;
+            miOpen.Enabled = selN == 1; miFolder.Enabled = selN == 1; miErgebnis.Enabled = selN == 1 && !selL[0].IsReference;
             miExport.Enabled = selN == 1 || (selN == 0 && chkN == 1);
             miDelete.Enabled = chkN >= 1 || selN >= 1;
             miDelete.Text = chkN > 1 ? String.Format("Angehakte Läufe entfernen ({0})", chkN) : "Aus Datenbank entfernen";
@@ -317,19 +319,19 @@ public partial class DiagGui
         dbSeite.SeitenteilMinHoehe = 420;
         lnkDbName = KartenVerweis("Name ändern"); lnkDbName.Margin = new Padding(0); lnkDbName.LinkClicked += delegate { RenameSelectedEntry(); };
         Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
-        btnOpenReport = UI.Secondary("Bericht öffnen"); btnOpenReport.Margin = new Padding(0);
-        btnOpenReport.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); };
-        Tip(btnOpenReport, "Öffnet den vollständigen HTML-Diagnosebericht des markierten Systems.");
+        btnOpenReport = UI.Secondary("Ergebnis ansehen"); btnOpenReport.Margin = new Padding(0);
+        btnOpenReport.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); };
+        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Der HTML-Bericht steht im Kontextmenü.");
         btnVerlauf = UI.Secondary("Verlauf"); btnVerlauf.Margin = new Padding(0);
         btnVerlauf.Click += delegate { OpenDeviceHistory(); };
-        Tip(btnVerlauf, "Öffnet das interaktive Dashboard im Verlaufsmodus für alle Läufe des markierten Geräts.");
+        Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Läufe.");
         btnDbFolder = UI.Secondary("Ordner"); btnDbFolder.Margin = new Padding(0);
         btnDbFolder.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); };
         Tip(btnDbFolder, "Öffnet den Berichtsordner des markierten Laufs im Explorer.");
         lnkDbRef = KartenVerweis("Als Referenz festlegen (persistent)"); lnkDbRef.LinkClicked += delegate { SetSelectedAsReference(); };
         Tip(lnkDbRef, "Legt das markierte System als dauerhafte Vergleichsreferenz (100 %) fest.");
-        lnkDbBasis = KartenVerweis("Als Basis im Dashboard öffnen (temporär)"); lnkDbBasis.LinkClicked += delegate { OpenDashboardWithBase(); };
-        Tip(lnkDbBasis, "Öffnet das Dashboard mit dem markierten Lauf als Vergleichsbasis, zusammen mit den angehakten Läufen. Die gespeicherte Referenz bleibt unverändert.");
+        lnkDbBasis = KartenVerweis("Als Basis vergleichen"); lnkDbBasis.LinkClicked += delegate { VergleicheMitBasis(); };
+        Tip(lnkDbBasis, "Vergleicht mit dem markierten Lauf als Basis (100 %), zusammen mit den angehakten Läufen. Die gespeicherte Referenz bleibt unverändert.");
         lnkDbExport = KartenVerweis("Lauf exportieren …"); lnkDbExport.LinkClicked += delegate { ExportSelected(); };
         Tip(lnkDbExport, "Exportiert den markierten Lauf als eigenständiges Paket.");
         lnkDbDelete = KartenVerweis("Lauf entfernen …"); lnkDbDelete.LinkClicked += delegate { DeleteSelected(); };
@@ -459,7 +461,7 @@ public partial class DiagGui
         sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Lauf" : z.Anzahl + " Läufe").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
         sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus dem Lauf vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
         if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus dem Lauf vom ").Append(FormatRunDate(z.Befund.Datum));
-        sb.Append("\r\nDer Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.");
+        sb.Append("\r\nDer Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.");
         return WrapTip(sb.ToString());
     }
 
@@ -613,7 +615,7 @@ public partial class DiagGui
         int selN = DbMarkierte().Count;
 
         btnDashboard.Enabled = (chkN >= 1);
-        btnDashboard.Text = (chkN >= 1 ? String.Format("Im Dashboard vergleichen ({0})", chkN) : "Im Dashboard vergleichen");
+        btnDashboard.Text = (chkN >= 1 ? String.Format("Vergleichen ({0})", chkN) : "Vergleichen");
         List<string> namen = new List<string>(); foreach (DbEntry e in chk) if (!namen.Contains(e.DisplayName)) namen.Add(e.DisplayName);
         SetText(dbSeite.BandText, chkN == 1 ? "1 Lauf angehakt" : chkN + " Läufe angehakt");
         SetText(dbSeite.BandUnter, String.Join(", ", namen.ToArray()));
@@ -623,7 +625,8 @@ public partial class DiagGui
         // ab v4.17: Ist ein Gerät markiert, gibt es nur Verlauf und Name ändern; alles andere gilt einem Lauf
         DbEntry sel = SelectedDbEntry();
         bool geraet = DbMarkiertesGeraet() != null;
-        foreach (Control c in new Control[] { btnOpenReport, btnDbFolder, lnkDbRef, lnkDbBasis, lnkDbExport }) DbZeige(c, selN == 1);
+        foreach (Control c in new Control[] { btnDbFolder, lnkDbRef, lnkDbBasis, lnkDbExport }) DbZeige(c, selN == 1);
+        DbZeige(btnOpenReport, selN == 1 && sel != null && !sel.IsReference);
         DbZeige(btnVerlauf, (selN == 1 || geraet) && GetSelectedDeviceTarget() != null);
         DbZeige(lnkDbName, geraet || (selN == 1 && sel != null && !sel.IsReference));
         DbZeige(lnkDbDelete, selN == 1 || chkN > 0);
@@ -743,7 +746,7 @@ public partial class DiagGui
             }
             if (gz != null)
             {
-                string t = "Aufgeklappt stehen darunter alle Läufe des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten ins Dashboard.";
+                string t = "Aufgeklappt stehen darunter alle Läufe des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.";
                 y += UI.S(6);
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
                 if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
@@ -873,7 +876,7 @@ public partial class DiagGui
     {
         ContextMenu m = new ContextMenu();
         m.MenuItems.Add("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
-        m.MenuItems.Add("Als Basis im Dashboard öffnen (temporär)", delegate { OpenDashboardWithBase(); });
+        m.MenuItems.Add("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
         m.Show(btnSetRef, new Point(0, btnSetRef.Height));
     }
 
@@ -914,35 +917,15 @@ public partial class DiagGui
         }
     }
 
-    void OpenDashboardWithBase()
+    // ab v4.19 im Fenster (Seite Vergleich); bis v4.18 öffnete jeder Vergleich das HTML-Dashboard im Browser
+    void VergleicheMitBasis()
     {
-        DbEntry target = null;
-        if (DbMarkierte().Count > 0) target = DbMarkierte()[0];
-        else if (CheckedEntries().Count == 1) target = CheckedEntries()[0];
-        if (target == null) return;
-
-        List<DbEntry> sel = CheckedEntries();
-        List<string> paths = new List<string>();
-        paths.Add(target.Path);
-        foreach (DbEntry e in sel)
-        {
-            if (e.Path != target.Path && !paths.Contains(e.Path)) paths.Add(e.Path);
-        }
-
-        Cursor = Cursors.WaitCursor;
-        List<string> lines = new List<string>(); string res = "";
-        string args = "-Dashboard -DashboardSysteme \"" + String.Join(";", paths.ToArray()) + "\"";
-        try { res = RunHelper(args, out lines); }
-        catch (Exception ex) { lines.Add("Dashboard-Aufruf fehlgeschlagen: " + ex.Message); }
-        Cursor = Cursors.Default;
-        if (res.Length > 0 && File.Exists(res)) OpenShell(res);
-        else
-        {
-            string dashPath = System.IO.Path.Combine(dataDir, "Berichte\\Dashboard.html");
-            if (File.Exists(dashPath)) OpenShell(dashPath);
-            else UI.Hinweis("Das Dashboard konnte nicht geöffnet werden.\r\n\r\n" + String.Join("\r\n", lines.ToArray()), "Leos Minibench", this);
-        }
+        DbEntry basis = DbMarkierte().Count > 0 ? DbMarkierte()[0] : CheckedEntries().Count == 1 ? CheckedEntries()[0] : null; if (basis == null) return;
+        List<DbEntry> l = new List<DbEntry>(); l.Add(basis); foreach (DbEntry e in CheckedEntries()) if (!l.Contains(e)) l.Add(e);
+        if (l.Count == 1) foreach (DbEntry e in NeuesteJeGeraet()) { if (l.Count >= 4) break; if (e.GeraetKey != basis.GeraetKey) l.Add(e); }
+        ZeigeVergleich(l);
     }
+    void VergleicheAuswahl() { List<DbEntry> l = CheckedEntries(); if (l.Count == 0) l.AddRange(DbMarkierte()); ZeigeVergleich(l); }
 
     void OpenEntry(DbEntry e)
     {
@@ -957,12 +940,6 @@ public partial class DiagGui
             if (Directory.Exists(dir)) { OpenShell(dir); return; }
         }
         OpenSelect(e.Path);
-    }
-
-    // Vergleichen (Klassisch): In v3.32 vollständig durch das interaktive Multi-System-Dashboard abgelöst
-    void CompareSelected()
-    {
-        OpenDashboard();
     }
 
     DbEntry GetSelectedDeviceTarget()
@@ -987,62 +964,33 @@ public partial class DiagGui
         return targets[0];
     }
 
+    // Verlauf eines Geräts im Fenster: sein neuester Lauf, Ansicht Verlauf
     public void OpenDeviceHistory(DbEntry specificTarget = null)
     {
-        DbEntry target = specificTarget != null ? specificTarget : GetSelectedDeviceTarget();
-        if (target == null) return;
-        string devKey = target.GeraetKey;
-        if (String.IsNullOrEmpty(devKey)) return;
-
-        List<DbEntry> runs = new List<DbEntry>();
-        foreach (DbEntry e in db)
-        {
-            if (!e.IsReference && e.GeraetKey == devKey) runs.Add(e);
-        }
-        runs.Sort(delegate(DbEntry a, DbEntry b) { return String.Compare(a.Datum, b.Datum, StringComparison.Ordinal); });
-        if (runs.Count == 0) return;
-
-        List<string> paths = new List<string>();
-        foreach (DbEntry e in runs) paths.Add(e.Path);
-
-        Cursor = Cursors.WaitCursor;
-        List<string> lines = new List<string>(); string res = "";
-        string args = "-Dashboard -DashboardModus Verlauf -DashboardSysteme \"" + String.Join(";", paths.ToArray()) + "\"";
-        try { res = RunHelper(args, out lines); }
-        catch (Exception ex) { lines.Add("Dashboard-Aufruf fehlgeschlagen: " + ex.Message); }
-        Cursor = Cursors.Default;
-        if (res.Length > 0 && File.Exists(res)) OpenShell(res);
-        else
-        {
-            string dashPath = System.IO.Path.Combine(dataDir, "Berichte\\Dashboard.html");
-            if (File.Exists(dashPath)) OpenShell(dashPath);
-            else UI.Hinweis("Das Dashboard konnte nicht geöffnet werden.\r\n\r\n" + String.Join("\r\n", lines.ToArray()), "Leos Minibench", this);
-        }
+        DbEntry target = specificTarget != null ? specificTarget : GetSelectedDeviceTarget(); if (target == null || String.IsNullOrEmpty(target.GeraetKey)) return;
+        List<DbEntry> l = LaeufeVon(target); ZeigeLauf(l.Count > 0 ? l[l.Count - 1] : target, ANS_VERLAUF);
     }
 
     void OpenDashboard()
     {
+        List<DbEntry> sel = CheckedEntries(); if (sel.Count == 0) sel.AddRange(DbMarkierte());
+        List<string> p = new List<string>(); foreach (DbEntry e in sel) p.Add(e.Path);
+        HtmlDashboard(p, false);
+    }
+
+    // HTML-Dashboard im Browser mit den Läufen in pfade (leer = alle), auf Wunsch als Verlauf
+    void HtmlDashboard(List<string> pfade, bool verlauf)
+    {
         Cursor = Cursors.WaitCursor;
-        List<string> lines = new List<string>(); string res = "";
-        List<DbEntry> sel = CheckedEntries();
-        if (sel.Count == 0) sel.AddRange(DbMarkierte());
-        string args = "-Dashboard";
-        if (sel.Count > 0)
-        {
-            List<string> paths = new List<string>();
-            foreach (DbEntry e in sel) paths.Add(e.Path);
-            args += " -DashboardSysteme \"" + String.Join(";", paths.ToArray()) + "\"";
-        }
+        List<string> lines = new List<string>(); string res = "", args = "-Dashboard" + (verlauf ? " -DashboardModus Verlauf" : "");
+        if (pfade.Count > 0) args += " -DashboardSysteme \"" + String.Join(";", pfade.ToArray()) + "\"";
         try { res = RunHelper(args, out lines); }
         catch (Exception ex) { lines.Add("Dashboard-Aufruf fehlgeschlagen: " + ex.Message); }
         Cursor = Cursors.Default;
-        if (res.Length > 0 && File.Exists(res)) OpenShell(res);
-        else
-        {
-            string dashPath = System.IO.Path.Combine(dataDir, "Berichte\\Dashboard.html");
-            if (File.Exists(dashPath)) OpenShell(dashPath);
-            else UI.Hinweis("Das Dashboard konnte nicht geöffnet werden.\r\n\r\n" + String.Join("\r\n", lines.ToArray()), "Leos Minibench", this);
-        }
+        if (res.Length > 0 && File.Exists(res)) { OpenShell(res); return; }
+        string alt = System.IO.Path.Combine(dataDir, "Berichte\\Dashboard.html");
+        if (File.Exists(alt)) OpenShell(alt);
+        else UI.Hinweis("Das Dashboard konnte nicht geöffnet werden.\r\n\r\n" + String.Join("\r\n", lines.ToArray()), "Leos Minibench", this);
     }
 
     // ab v4.14: Tasten der Datenbankliste. F2 benennt um (wie bisher). Entf entfernt die angehakten Läufe, ohne Haken die

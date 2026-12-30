@@ -101,6 +101,32 @@ Describe 'Gesamtlauf <Name>' -ForEach $global:LaufFaelle -Skip:$global:LaufSkip 
         $script:L.Bericht | Should -Match 'Standby-Sperre: aktiv'
         @($script:L.Ausgabe | Where-Object { $_ -match 'Standby-Sperre aufgehoben' }).Count | Should -Be 1
     }
+    It 'die Ergebnisseite kann den Bericht vollständig lesen (ab v4.19)' {
+        # Der Textbericht ist ein Vertrag: LaufBericht.cs liest Kopf, Befunde, Zeiten, Abschnitte und den Anhang
+        $u = Get-GuiUebersetzung; $u.Ok | Should -BeTrue
+        $aus = [string]$(if (Test-IstWindows) { & $u.Exe '-LiesBericht' $script:L.Ordner } else { & mono $u.Exe '-LiesBericht' $script:L.Ordner })
+        $k = @{}; foreach ($p in $aus.Split(';')) { $n, $v = $p.Split('=', 2); $k[$n] = $v }
+        $k.Version | Should -Be (Get-MinibenchVersion)
+        $k.Dauer | Should -Match '^\d\d:\d\d:\d\d$'
+        $k.Befunde | Should -Be $k.Gezaehlt -Because 'jeder gezählte Befund steht in der Liste'
+        [int]$k.Abschnitte | Should -BeGreaterThan 0
+        [int]$k.Zeiten | Should -BeGreaterThan 0
+        [int]$k.Tests | Should -BeGreaterThan 0
+        # genau so viele Messreihen, wie im Anhang stehen (im Zeitraffer endet eine kurze Last auch ohne Sensorwert)
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zeilen = @{ 'Benchmark.csv' = 0; 'Lasttest-Verlauf.csv' = 0 }
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $script:L.Ordner 'Anhang.zip'))
+        try {
+            foreach ($e in $zip.Entries) {
+                if (-not $zeilen.ContainsKey($e.Name)) { continue }
+                $r = New-Object IO.StreamReader($e.Open(), [Text.Encoding]::UTF8)
+                try { $zeilen[$e.Name] = [math]::Max(0, @($r.ReadToEnd().Trim() -split "`r?`n" | Where-Object { $_ }).Count - 1) } finally { $r.Dispose() }
+            }
+        } finally { $zip.Dispose() }
+        [int]$k.Lasttest | Should -Be $zeilen['Lasttest-Verlauf.csv'] -Because 'jede Zeile von Lasttest-Verlauf.csv ist ein Messpunkt'
+        [int]$k.Messwerte | Should -Be $zeilen['Benchmark.csv'] -Because 'jede Zeile von Benchmark.csv ist ein Messwert'
+        if ($Argumente[1] -match 'Benchmark') { [int]$k.Messwerte | Should -BeGreaterThan 0 }
+    }
     It 'HTML-Bericht entsteht' {
         $script:L.Html | Should -Match '<html'
         # ab v2.7: Benchmark mit eigenem Abschnitt Sensoren

@@ -99,7 +99,7 @@ public partial class DiagGui
     void SetAppTheme(bool dark) { WendeFarbschemaAn(dark, true); }
 
     // speichern = false: nur neu einfärben (Wechsel der Akzentfarbe). Wer das Farbschema nie gewählt hat, folgt weiter Windows.
-    void WendeFarbschemaAn(bool dark, bool speichern)
+    internal void WendeFarbschemaAn(bool dark, bool speichern)
     {
         UI.SetTheme(dark);
         try { SetPreferredAppMode(dark ? 2 : 0); } catch { }
@@ -128,6 +128,8 @@ public partial class DiagGui
             // ab v4.08: Zeile zur Referenz und die aufgebaute Ergebnisseite tragen eigene Farben (Warnung, Urteil): neu setzen
             UpdateRefState(); FuelleLetztesErgebnis();
             if (erg != null && ergebnisAufbauten > 0 && !ergVeraltet) FuelleErgebnis();
+            if (vglFlaeche != null) vglFlaeche.Neu();
+            SetzeSeitengrund();
             UpdateLoadEnabled(); ThemeLog();
             if (umzugRechne != null) umzugRechne();
             if (barAll != null && !done) barAll.Fill = UI.Accent;
@@ -181,6 +183,11 @@ public partial class DiagGui
             c.Invalidate();
         }
         else if (c is StatCard)
+        {
+            c.BackColor = UI.Bg;
+            c.Invalidate();
+        }
+        else if (c is Leinwand || c is ReiterLeiste)
         {
             c.BackColor = UI.Bg;
             c.Invalidate();

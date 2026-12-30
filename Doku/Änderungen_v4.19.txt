@@ -1,0 +1,84 @@
+﻿LEOS MINIBENCH 4.19 (VORABVERSION): ÄNDERUNGEN
+==============================================
+
+Auftrag vom Dezember 2026 (Idee 55): Nach einem Lauf öffnete der Browser, der Bericht sah anders aus und ließ sich anders
+bedienen als das Programm. Jetzt bleiben alle Ergebnisse im Hauptfenster; ein externer Bericht ist ein Angebot zum
+Weitergeben. Leonardo hat den Entwurf mit Reitern freigegeben. Der HTML-Bericht entsteht weiterhin bei jedem Lauf, alle
+älteren Läufe sind im Fenster zu öffnen, und die Version ist als Vorabversion gekennzeichnet. Dazu kam Idee 36 (Aufnahmen
+aller Seiten per Skript). Arbeitsprozess, Ereignisarten, Datenbankformat, Berichte, Änderungsprotokoll, Vorlagen und
+Messverfahren sind unverändert; Benchmark- und Lasttestwerte bleiben vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. ERGEBNISSEITE MIT SECHS ANSICHTEN
+  Bisher                      Die Seite zeigte Punktzahl, Kacheln und die wichtigsten Befunde. Alles Weitere stand im
+                              HTML-Bericht im Browser.
+  Übersicht                   Punktzahl gegen die Referenz, Veränderung zum letzten Lauf davor, Bild der Hauptplatine mit
+                              den vier Komponenten, Eignung (Gaming, Büro, Workstation), was zu tun ist, Temperatur.
+  Befunde                     Zeitachse der Ereignisse, Liste nach Dringlichkeit, daneben Einzelheiten und Schritte. Steht
+                              dabei "neu seit dem Lauf vom ...", gab es den Befund im letzten Lauf mit Diagnose nicht.
+  Messwerte                   Alle Werte je Komponente gegen Referenz und früheren Lauf, Platz unter allen Geräten, die
+                              letzten Läufe, Bildzeiten des Rendertests.
+  Sensoren                    Temperatur, Takt und Leistung während Lasttest und Benchmark, mit Zeiger über allen Kurven.
+  Verlauf                     Alle Läufe des Geräts mit Änderungen an Windows-Build, BIOS und Grafiktreiber.
+  Details                     Alle Abschnitte des Textberichts als Felder und Tabellen, auf Wunsch als Rohtext.
+
+2. ALLE LÄUFE IM FENSTER
+  Quelle                      Werte aus dem Datenbankeintrag, alles Übrige aus dem Berichtsordner: Diagnosebericht.txt und
+                              Anhang.zip (LaufBericht.cs). Fehlt der Textbericht, liest das Programm die KI-Datei; dort
+                              stehen Platzhalter statt Namen und Seriennummern, und die Ansicht sagt das.
+  Fehlende Daten              Die Ansicht nennt, was fehlt. Es wird nichts geschätzt.
+  Öffnen                      Doppelklick in der Datenbank, "Ergebnis ansehen", die Auswahl des Laufs oben auf der Seite
+                              oder ein Punkt im Verlauf. Läufe anderer Geräte markieren links "Datenbank".
+
+3. VERGLEICH IM FENSTER
+  Neu                         Eigene Seite für bis zu sechs Läufe, der erste ist die Basis. Mehr Läufe und die bisherige
+                              Darstellung zeigt weiter das HTML-Dashboard (Knopf auf der Seite, Kontextmenü).
+
+4. WEITERGEBEN
+  Neu                         Dialog mit vier Arten: Bericht (HTML), Bericht (Text), KI-Datei, Paket für ein anderes
+                              Minibench. Er nennt, ob persönliche Angaben enthalten sind, und was es für den Lauf nicht gibt.
+
+5. VORABVERSION
+  Kennzeichen                 $Vorabversion in src\Kern\Version.ps1. Steht dann in Titelzeile, Kopfzeile, auf der Seite
+                              Versionen, in Stand.txt, in der README und in der Commit-Nachricht.
+  Veröffentlichen             Veroeffentlichen.ps1 legt ein Pre-release an. Die Update-Funktion fragt nur das neueste volle
+                              Release ab und bietet die Vorabversion deshalb nicht an.
+
+6. TESTS UND WERKZEUGE
+  Selbsttest                  Neue Fälle für Textbericht, KI-Datei, Anhang, alle Ansichten, Laufauswahl, Vergleich,
+                              Weitergeben, Titel und Ratschläge der Befunde und das Vorab-Kennzeichen. Aufteilbar auf
+                              mehrere Prozesse (zweites Argument "2/4").
+  Vertrag                     Die Gesamtläufe prüfen, dass die Ergebnisseite jeden erzeugten Bericht vollständig liest.
+  Aufnahmen (Idee 36)         tests\Aufnahmen.ps1 nimmt alle Seiten hell und dunkel auf, mit -Pruefen öffnet es zusätzlich
+                              jeden Lauf eines Datenordners in jeder Ansicht.
+
+
+GEFUNDEN UND BEHOBEN
+  Schrift auf farbigen Flächen war fett und fransig: GDI glättet auf einem Bitmap gegen Schwarz. Gemalt wird jetzt in einen
+  Puffer mit echtem Gerätekontext.
+  "Leistungsgrenze statt Hitze" riet zur Kühlerreinigung, Notebooks mit fest eingebauter Grafik zum anderen Steckplatz,
+  Hintergrundlast beim Benchmark zur Kühlung. Eigene Regeln; ein Test prüft jede Warnung, die der Quelltext melden kann.
+  Läufen, die nur die KI-Datei haben, fehlte die Versionsnummer.
+  Ein 1-%-Low von 0,0 (zu wenige Bilder) stand als Messwert da, jetzt "n/v".
+  Laufwerke hatten keinen Vergleich mit früher, wenn der letzte Lauf sie nicht maß. Es gilt der letzte Lauf je Komponente.
+  Endete ein Lauf ohne HTML-Bericht, blieb die Ergebnisseite aus. Der Textbericht genügt jetzt.
+  Reichen die Läufe eines Geräts über einen Jahreswechsel, steht das Jahr am Datum.
+  Tabellen in den Details nannten englische Spalten und Werte (FriendlyName, Healthy, True).
+
+
+GRENZEN
+  Der Aufbau des Textberichts ist jetzt ein Vertrag: Wer Kopf, Trennlinien oder Tabellen ändert, muss LaufBericht.cs anpassen.
+  Skalierung 125 und 150 % ist für die gemalten Flächen mit simuliertem Maßstab geprüft, nicht auf einem Bildschirm mit
+  dieser Skalierung. Ein echter Lauf mit der Vorabversion auf einem Gerät steht noch aus.
+  Druck und PDF gibt es nur über den HTML-Bericht im Browser.
+  Die Schritte zu Befunden sind allgemeine Hinweise nach Art des Befunds, keine Untersuchung des einzelnen PCs.
+
+
+UMSTIEG
+  Nichts zu tun. Vorhandene Läufe und Einstellungen gelten weiter; ein Wechsel zurück auf 4.18 ist jederzeit möglich, weil
+  sich am Datenordner nichts ändert. Für den vollen Release $Vorabversion auf $false setzen und die Nummer erhöhen.
+
+
+QUELLEN
+  Freigegebener Entwurf mit Reitern, 52 Datenbankeinträge einer Kopie des Datenordners (alle in jeder Ansicht geöffnet),
+  Aufnahmen aller Seiten hell und dunkel, Deck-Karten 308 und 253.

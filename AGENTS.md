@@ -13,6 +13,7 @@ src                 Quelltext. Reihenfolge der Teile in src\Bauplan.txt. Kern in
                     mit den using-Zeilen, eine Datei je Seite (DiagGui_<Seite>.cs, Teilklasse DiagGui), Bewegung.cs,
                     DiagGui_Steuerelemente.cs (Klasse UI), Übersicht in Doku\Projektstand.md,
                     Versionshistorie in src\Oberflaeche\Versionen.cs, Sensoren in src\Kern\Sensoren.ps1 und .cs,
+                    Ergebnisseite mit LaufBericht.cs, BefundHilfe.cs, Leinwand.cs und Diagramme.cs (ab v4.19),
                     Datenpflege in src\Kern\Datenpflege.ps1, Softwarepakete (winget) in src\Kern\Softwarepakete.ps1,
                     Netzlaufwerk (Abgleich, Entfernen, Umbenennen von Läufen) in src\Kern\Ablage.ps1.
 Bauen.cmd           fügt src zu Aktueller Build\LeosMinibench.ps1 zusammen, führt die Tests aus, baut die .exe, schreibt
@@ -30,6 +31,7 @@ tests               Pester-Tests nach Fachgebieten (keine Dateien je Version): A
                     Auf ULB-PC10039 läuft Pester 6.2 (Benutzerprofil); die Tests müssen mit Pester 5 und 6 laufen.
                     Die Oberfläche wird je Testlauf einmal übersetzt (Get-GuiUebersetzung in tests\Hilfen.ps1) und mit
                     tests\Daten\Oberflaeche\GuiSelbsttest.cs geprüft; neue Verhaltensprüfungen der Oberfläche dort.
+                    Aufnahmen aller Seiten hell und dunkel: tests\Aufnahmen.ps1 (nach Änderungen an der Oberfläche ansehen).
                     Linux-Sandbox (Claude): pwsh -NoProfile -File tests/Sandbox_Testen.ps1 [-Files A.Tests.ps1,...] mit
                     dem Pester-Nachbau tests\Sandbox\PesterNachbau.ps1 (verhält sich bei Mock wie Pester 6), mcs/mono.
 Doku                Änderungen_vX.Y.txt, Versionshistorie.txt, Projektstand.md, Beispiele, Screenshots.
@@ -132,7 +134,8 @@ als Karten mit derselben Nummer im Titel; neue Ideen bekommen eine Nummer in Ide
    move ID "Liste" "Notiz" | add 5 "Liste" "Titel" "Text" "Label". Nach dem Verschieben mit lists 5 gegenprüfen.
 
 ## Abschluss jeder Version
-1. Version in src\Kern\Version.ps1 erhöhen.
+1. Version in src\Kern\Version.ps1 erhöhen; $Vorabversion = $true nur auf Wunsch von Leonardo (dann beginnt der Titel mit
+   "Vorabversion: " und Veroeffentlichen.ps1 legt ein Pre-release an).
 2. Eintrag oben in src\Oberflaeche\Versionen.cs, Doku\Versionshistorie.txt und CHANGELOG.md (Release.Tests.ps1 prüft alle drei).
 3. Doku\Änderungen_vX.Y.txt im Stil der bisherigen Dateien (Abschnitte, Gefunden und behoben, Grenzen, Umstieg, Quellen).
    Keine Testmatrix.

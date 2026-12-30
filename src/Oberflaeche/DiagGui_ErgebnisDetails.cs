@@ -1,0 +1,215 @@
+﻿// Ergebnisseite, Ansicht Details (Teilklasse DiagGui): alle Abschnitte des Berichts, lesbar aufbereitet, dazu der Rohtext
+public partial class DiagGui
+{
+    const int DetailZeilen = 40;            // Tabellen länger als das kürzt die Ansicht; der Rohtext zeigt alles
+
+    // Abschnitte des Berichts und als letzter Eintrag die Einzeltests (stehen nur in HTML-Bericht und KI-Datei)
+    int DetailAnzahl { get { return erg.Bericht.Abschnitte.Count + (erg.Bericht.Tests.Count > 0 ? 1 : 0); } }
+    string DetailTitel(int i) { return i < erg.Bericht.Abschnitte.Count ? erg.Bericht.Abschnitte[i].Titel : "Einzeltests"; }
+
+    static string DetailSymbol(string titel)
+    {
+        string[][] m = new string[][] {
+            new string[] { "Benchmark", UI.IcoSpeed }, new string[] { "Lasttest", UI.IcoFlame }, new string[] { "Test", UI.IcoCheck }, new string[] { "Einzeltests", UI.IcoCheck }, new string[] { "Sicherheit", UI.IcoShield }, new string[] { "Prozessor", Mal.SymCpu },
+            new string[] { "Arbeitsspeicher", Mal.SymRam }, new string[] { "Windows-Speicher", Mal.SymRam }, new string[] { "Grafik", Mal.SymGpu }, new string[] { "Datenträger", UI.IcoDisk }, new string[] { "SMART", UI.IcoDisk }, new string[] { "Sensoren", UI.IcoSens },
+            new string[] { "Netzwerk", UI.IcoWlan }, new string[] { "Geräte", UI.IcoGear }, new string[] { "Updates", UI.IcoRefresh }, new string[] { "Autostart", UI.IcoApp }, new string[] { "Installierte", UI.IcoApp }, new string[] { "Energie", UI.IcoBlitz }, new string[] { "Akku", UI.IcoBlitz },
+            new string[] { "Ereignis", UI.IcoBell }, new string[] { "Absturz", UI.IcoWarnung }, new string[] { "Reparatur", UI.IcoWartung }, new string[] { "Wartung", UI.IcoWartung }, new string[] { "Optimierung", UI.IcoOpt }, new string[] { "Rückstand", UI.IcoTrash } };
+        foreach (string[] x in m) if (titel.StartsWith(x[0], StringComparison.OrdinalIgnoreCase)) return x[1];
+        return UI.IcoDokument;
+    }
+
+    // Zeitbedarf je Modul aus den Zeiten der Abschnitte
+    internal static List<KeyValuePair<string, int>> ModulZeiten(LaufBericht b)
+    {
+        string[] n = new string[] { "Diagnose", "Benchmark", "Lasttest", "Wartung", "Optimierung", "Abschluss" }; int[] s = new int[n.Length]; int summe = 0;
+        foreach (KeyValuePair<string, int> z in b.Zeiten)
+        {
+            string t = z.Key; int i = t.StartsWith("Benchmark", StringComparison.Ordinal) ? 1 : t.StartsWith("Lasttest", StringComparison.Ordinal) ? 2 : t.StartsWith("Reparatur", StringComparison.Ordinal) || t.StartsWith("Wartung", StringComparison.Ordinal) ? 3 : t.StartsWith("Optimierung", StringComparison.Ordinal) ? 4 : t.StartsWith("Rückstand", StringComparison.Ordinal) ? 5 : 0;
+            s[i] += z.Value; summe += z.Value;
+        }
+        TimeSpan d; if (TimeSpan.TryParse(b.Dauer, CultureInfo.InvariantCulture, out d) && d.TotalSeconds > summe) s[5] += (int)d.TotalSeconds - summe;
+        List<KeyValuePair<string, int>> r = new List<KeyValuePair<string, int>>(); for (int i = 0; i < n.Length; i++) if (s[i] > 0) r.Add(new KeyValuePair<string, int>(n[i], s[i]));
+        return r;
+    }
+    static Color ModulFarbe(string m) { return m == "Diagnose" ? UI.Accent : m == "Benchmark" ? Mal.Reihe(0) : m == "Lasttest" ? Mal.Reihe(1) : m == "Wartung" ? Mal.Reihe(3) : m == "Optimierung" ? Mal.Reihe(2) : UI.Mix(UI.Panel, UI.Text, 0.55); }
+
+    int MaleDetails(Leinwand l, Graphics g, int w)
+    {
+        int gap = UI.S(14), y = 0; LaufBericht b = erg.Bericht;
+        if (DetailAnzahl == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(120)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Details", ""), erg.Ordner.Length == 0 ? "Der Berichtsordner dieses Laufs ist auf diesem Datenträger nicht vorhanden. Gezeigt werden kann nur, was in der Datenbank steht (Übersicht, Messwerte, Verlauf)." : "Im Berichtsordner liegt kein Textbericht und keine KI-Datei. Der HTML-Bericht ist über Weitergeben erreichbar."); return k.Bottom; }
+        List<KeyValuePair<string, int>> mz = ModulZeiten(b); if (b.Zeiten.Count > 0 && mz.Count > 0) y += MaleAblauf(l, g, w, mz) + gap;
+
+        int n = DetailAnzahl; ergAbschnitt = Math.Max(0, Math.Min(n - 1, ergAbschnitt)); int a = ergAbschnitt; string titel = DetailTitel(a);
+        int lw = Math.Max(UI.S(230), Math.Min(UI.S(310), w * 26 / 100)), rand = UI.S(8), zh = UI.S(36), hl = 2 * rand + n * zh, x0 = lw + gap, rw = w - x0, p = UI.S(20);
+        // rechte Seite zuerst messen: beide Karten bekommen dieselbe Höhe
+        int kopf = UI.S(58) + (b.AusKiDatei ? UI.S(24) : 0), inhalt; string roh = a < b.Abschnitte.Count ? b.Abschnitte[a].Rohtext : "";
+        if (ergRohtext && roh.Length == 0) ergRohtext = false;
+        if (ergRohtext) inhalt = Math.Max(UI.S(360), Math.Min(UI.S(640), hl - kopf - p));
+        else using (Leinwand z = new Leinwand()) using (Bitmap bm = new Bitmap(1, 1, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (Graphics gm = Graphics.FromImage(bm)) inhalt = MaleAbschnitt(z, gm, a, x0 + p, 0, rw - 2 * p);
+        int h = Math.Max(hl, kopf + inhalt + p); Rectangle links = new Rectangle(0, y, lw, h), rechts = new Rectangle(x0, y, rw, h); Mal.Karte(g, links); Mal.Karte(g, rechts);
+        for (int i = 0; i < n; i++)
+        {
+            Rectangle z = new Rectangle(rand, y + rand + i * zh, lw - 2 * rand, zh - UI.S(2)); bool an = i == a; string t = DetailTitel(i); if (an) Mal.Flaeche(g, z, UI.AccentSoft, 7);
+            Mal.Symbol(g, DetailSymbol(t), 10f, an ? UI.Accent : UI.Muted, new Rectangle(z.X + UI.S(10), z.Y, UI.S(18), z.Height)); Mal.Zeile(g, t, Mal.F(9.5f, an), an ? UI.Accent : UI.Text, new Rectangle(z.X + UI.S(38), z.Y, z.Width - UI.S(44), z.Height), -1);
+            int ziel = i; l.Treffer(z, "Abschnitt " + i, t, delegate { ergAbschnitt = ziel; OrdneErgebnis(true); });
+        }
+        int ty = y + UI.S(16), kb = 0;
+        if (roh.Length > 0) { string t = ergRohtext ? "Aufbereitet anzeigen" : "Rohtext anzeigen"; kb = Mal.Breite(g, t, Mal.F(9.75f, false)) + UI.S(30); Diagramm.Knopf(l, g, t, rechts.Right - p - kb, y + UI.S(12), false, "Rohtext", ergRohtext ? "Zeigt den Abschnitt wieder als Tabellen und Kacheln." : "Zeigt den Abschnitt als Text, wie er im Bericht steht, zum Markieren und Kopieren.", delegate { ergRohtext = !ergRohtext; OrdneErgebnis(true); }); }
+        Mal.Zeile(g, titel, Mal.F(12f, true), UI.Text, new Rectangle(x0 + p, ty, rw - 2 * p - kb - UI.S(10), UI.S(26)), -1);
+        if (b.AusKiDatei) Mal.Zeile(g, "Der Textbericht fehlt. Gezeigt wird die KI-Datei, sie enthält Platzhalter statt Namen und Seriennummern.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
+        if (ergRohtext)
+        {
+            ergRohPlatz = new Rectangle(x0 + p + UI.S(8), y + kopf + UI.S(8), rw - 2 * p - UI.S(16), h - kopf - p - UI.S(16)); Mal.Flaeche(g, new Rectangle(x0 + p, y + kopf, rw - 2 * p, h - kopf - p), Mal.Grund, 6);
+            string t = roh.Replace("\r\n", "\n").Replace("\n", "\r\n"); if (txtErgRoh.Text != t) { txtErgRoh.Text = t; txtErgRoh.Select(0, 0); }
+            if (txtErgRoh.IsHandleCreated) try { SetWindowTheme(txtErgRoh.Handle, UI.IsDark ? "DarkMode_Explorer" : "Explorer", null); } catch { }
+        }
+        else MaleAbschnitt(l, g, a, x0 + p, y + kopf, rw - 2 * p);
+        return y + h;
+    }
+
+    int MaleAblauf(Leinwand l, Graphics g, int w, List<KeyValuePair<string, int>> mz)
+    {
+        LaufBericht b = erg.Bericht; int summe = 0; foreach (KeyValuePair<string, int> m in mz) summe += m.Value; Rectangle k = new Rectangle(0, 0, w, UI.S(124));
+        Rectangle i = Mal.KarteMitTitel(g, k, "So lief die Messung", b.Start.Length > 10 ? b.Start.Substring(11) + " bis " + b.Ende + " Uhr, " + erg.Dauer : erg.Dauer);
+        // Kleine Anteile bleiben sichtbar (Mindestbreite), der Rest teilt sich maßstäblich auf
+        int ab = UI.S(3), min = UI.S(16), platz = i.Width - (mz.Count - 1) * ab, frei = platz, rest = 0; int[] br = new int[mz.Count]; for (int n = 0; n < mz.Count; n++) if ((double)mz[n].Value / summe * platz < min) { br[n] = min; frei -= min; } else rest += mz[n].Value;
+        for (int n = 0; n < mz.Count; n++) if (br[n] == 0) br[n] = (int)((double)mz[n].Value / Math.Max(1, rest) * frei);
+        int x = i.X, bh = UI.S(26); Font f = Mal.F(9f, false); StringBuilder kurz = new StringBuilder();
+        // Beschriftung nach Breite des Feldes: Reicht der Platz nicht, entfällt sie beim schmalsten Feld
+        string[] text = new string[mz.Count]; int[] tx = new int[mz.Count]; List<int> folge = new List<int>(); List<Rectangle> belegt = new List<Rectangle>(); bool[] steht = new bool[mz.Count];
+        for (int n = 0, fx = i.X; n < mz.Count; n++) { text[n] = mz[n].Key + " " + Mal.Dauer(mz[n].Value); tx[n] = Math.Min(fx, i.Right - Mal.Breite(g, text[n], f)); fx += br[n] + ab; folge.Add(n); }
+        folge.Sort(delegate(int a, int c) { return br[a] != br[c] ? br[c].CompareTo(br[a]) : a.CompareTo(c); });
+        foreach (int n in folge) { Rectangle t = new Rectangle(tx[n], 0, Mal.Breite(g, text[n], f) + UI.S(8), 10); steht[n] = true; foreach (Rectangle q in belegt) if (q.IntersectsWith(t)) steht[n] = false; if (steht[n]) belegt.Add(t); }
+        for (int n = 0; n < mz.Count; n++)
+        {
+            Rectangle r = new Rectangle(x, i.Y, n == mz.Count - 1 ? i.Right - x : br[n], bh); Mal.Flaeche(g, r, ModulFarbe(mz[n].Key), 5); string t = text[n];
+            if (steht[n]) Mal.Text(g, t, f, UI.Text, tx[n], r.Bottom + UI.S(6)); else kurz.Append(kurz.Length > 0 ? ", " : "").Append(t);
+            l.Treffer(r, "", t + " von insgesamt " + Mal.Dauer(summe) + (mz[n].Key == "Abschluss" ? " (Rückstandskontrolle, Bericht und Ablage)" : ""), null); x += br[n] + ab;
+        }
+        if (kurz.Length > 0) Mal.Zeile(g, "Schmale Felder: " + kurz, f, UI.Muted, new Rectangle(i.X, i.Y + bh + UI.S(6) + Mal.Zeilenhoehe(g, f), i.Width, Mal.Zeilenhoehe(g, f)), -1);
+        return k.Height;
+    }
+
+    // Malt einen Abschnitt ab (x, y) und liefert die Höhe
+    int MaleAbschnitt(Leinwand l, Graphics g, int index, int x, int y, int w)
+    {
+        int y0 = y; LaufBericht b = erg.Bericht;
+        if (index >= b.Abschnitte.Count) return MaleTests(l, g, x, y, w);
+        BerichtAbschnitt a = b.Abschnitte[index];
+        if (a.Titel.StartsWith("SMART", StringComparison.OrdinalIgnoreCase)) y += MaleSmart(l, g, a, x, y, w);
+        else if (a.Titel.StartsWith("Datenträger und Volumes", StringComparison.OrdinalIgnoreCase)) y += MaleVolumes(l, g, a, x, y, w);
+        if (a.Bloecke.Count == 0) return y - y0 + Diagramm.Leer(g, new Rectangle(x, y, w, UI.S(60)), "Dieser Abschnitt enthält keine Angaben.");
+        foreach (BerichtBlock k in a.Bloecke)
+        {
+            if (k.Titel.Length > 0) y += Mal.Absatz(g, k.Titel, Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(8);
+            if (k.IstTabelle) y += MaleTabelle(l, g, k, x, y, w);
+            else if (k.Zeilen.Count > 0) y += MaleFelder(l, g, k, x, y, w);
+            foreach (string t in k.Text) y += Mal.Absatz(g, t, Mal.F(9.5f, false), UI.Text, x, y, w, 0) + UI.S(4);
+            y += UI.S(14);
+        }
+        return y - y0;
+    }
+
+    // Wahrheitswerte stehen im Textbericht englisch, wie Windows sie liefert
+    static string JaNein(string s) { return s == "True" ? "ja" : s == "False" ? "nein" : s; }
+
+    // Name und Wert: kurze Angaben als Kacheln, sobald eine lang ist, als Zeilen
+    int MaleFelder(Leinwand l, Graphics g, BerichtBlock k, int x, int y, int w)
+    {
+        int y0 = y, mind = UI.S(190), lang = 0; Font fw = Mal.F(10f, true); List<string[]> kurz = new List<string[]>(), weit = new List<string[]>();
+        foreach (string[] z in k.Zeilen) { if (z[1].Length == 0) continue; int bw = Math.Max(Mal.Breite(g, z[1], fw), Mal.Breite(g, z[0], Mal.F(9f, false))); if (z[1].Length <= 34 && bw < UI.S(230)) { kurz.Add(new string[] { z[0], JaNein(z[1]) }); lang = Math.Max(lang, bw); } else weit.Add(z); }
+        if (kurz.Count < 3) { kurz.Clear(); weit.Clear(); foreach (string[] z in k.Zeilen) weit.Add(z); }
+        else y += Diagramm.Kacheln(l, g, kurz, x, y, w, Math.Max(mind, lang + UI.S(26))) + (weit.Count > 0 ? UI.S(12) : 0);
+        int nb = 0; foreach (string[] z in weit) nb = Math.Max(nb, Mal.Breite(g, z[0], Mal.F(9.5f, false))); nb = Math.Min(nb + UI.S(18), w * 38 / 100);
+        foreach (string[] z in weit)
+        {
+            string v = z[1].Length > 0 ? JaNein(z[1]) : "keine Angabe"; int hn = Mal.AbsatzHoehe(g, z[0], Mal.F(9.5f, false), nb - UI.S(10), 0), hv = Mal.AbsatzHoehe(g, v, Mal.F(9.5f, false), w - nb, 0);
+            Mal.Absatz(g, z[0], Mal.F(9.5f, false), UI.Muted, x, y, nb - UI.S(10), 0); Mal.Absatz(g, v, Mal.F(9.5f, false), z[1].Length > 0 ? UI.Text : UI.Muted, x + nb, y, w - nb, 0); y += Math.Max(hn, hv) + UI.S(6);
+        }
+        return y - y0;
+    }
+
+    // Spalten, die der Textbericht mit den englischen Namen der Windows-Abfragen führt
+    static readonly string[][] spaltenNamen = new string[][] {
+        new string[] { "DeviceId", "Nr." }, new string[] { "Number", "Nr." }, new string[] { "FriendlyName", "Laufwerk" }, new string[] { "SerialNumber", "Seriennummer" }, new string[] { "MediaType", "Art" }, new string[] { "BusType", "Anschluss" }, new string[] { "FirmwareVersion", "Firmware" },
+        new string[] { "HealthStatus", "Zustand" }, new string[] { "OperationalStatus", "Betrieb" }, new string[] { "PartitionStyle", "Schema" }, new string[] { "IsBoot", "Startlaufwerk" }, new string[] { "IsSystem", "System" }, new string[] { "IsOffline", "Offline" }, new string[] { "IsReadOnly", "Nur lesen" }, new string[] { "NumberOfPartitions", "Partitionen" },
+        new string[] { "DisplayName", "Name" }, new string[] { "DisplayVersion", "Version" }, new string[] { "Publisher", "Hersteller" }, new string[] { "DriverVersion", "Treiber" }, new string[] { "Status", "Status" } };
+    static string SpaltenName(string s) { foreach (string[] x in spaltenNamen) if (x[0] == s) return x[1]; return s; }
+    static string ZellText(string s) { return s == "Healthy" ? "in Ordnung" : s == "Warning" ? "Warnung" : s == "Unhealthy" ? "fehlerhaft" : s == "Fixed" ? "fest" : s == "Removable" ? "wechselbar" : JaNein(s); }
+
+    // Tabelle mit Spaltenbreiten nach Inhalt; passt sie nicht, geben die breitesten Spalten Platz ab. Der volle Text steht im Hinweis.
+    int MaleTabelle(Leinwand l, Graphics g, BerichtBlock k, int x, int y, int w)
+    {
+        int y0 = y, n = k.Kopf.Length, zh = UI.S(28), ab = UI.S(14); Font f = Mal.F(9f, false), fk = Mal.F(9f, true); int zeilen = Math.Min(DetailZeilen, k.Zeilen.Count);
+        List<int> sp = new List<int>(); int[] b = new int[n]; bool[] zahl = new bool[n];
+        for (int c = 0; c < n; c++)
+        {
+            bool voll = false, z = true; b[c] = Mal.Breite(g, SpaltenName(k.Kopf[c]), fk) + 2;
+            for (int i = 0; i < zeilen; i++) { string v = ZellText(k.Zeilen[i][c]); if (v.Length == 0) continue; voll = true; b[c] = Math.Max(b[c], Mal.Breite(g, v, f) + 2); if (z && double.IsNaN(LaufBericht.ZahlDe(v.Replace("%", "").Trim()))) z = false; }
+            zahl[c] = z && voll; if (voll) sp.Add(c);      // Spalten ganz ohne Werte entfallen
+        }
+        if (sp.Count == 0) return 0;
+        for (int runde = 0; runde < 400; runde++)
+        {
+            int summe = (sp.Count - 1) * ab, breit = sp[0]; foreach (int c in sp) { summe += b[c]; if (b[c] > b[breit]) breit = c; }
+            if (summe <= w || b[breit] <= UI.S(40)) break; b[breit] -= Math.Max(1, Math.Min(summe - w, UI.S(12)));
+        }
+        int px = x; foreach (int c in sp) { Mal.Zeile(g, SpaltenName(k.Kopf[c]), fk, UI.Muted, new Rectangle(px, y, b[c], zh), zahl[c] ? 1 : -1); px += b[c] + ab; } y += zh;
+        for (int i = 0; i < zeilen; i++)
+        {
+            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, x, y, x + w, y); px = x; StringBuilder tipp = new StringBuilder(); bool gekuerzt = false;
+            foreach (int c in sp)
+            {
+                string v = ZellText(k.Zeilen[i][c]); Mal.Zeile(g, v, f, UI.Text, new Rectangle(px, y, b[c], zh), zahl[c] ? 1 : -1); px += b[c] + ab; if (v.Length == 0) continue;
+                if (Mal.Breite(g, v, f) > b[c]) gekuerzt = true; tipp.Append(tipp.Length > 0 ? "\r\n" : "").Append(SpaltenName(k.Kopf[c])).Append(": ").Append(v);
+            }
+            if (gekuerzt) l.Treffer(new Rectangle(x, y, w, zh), "", tipp.ToString(), null); y += zh;
+        }
+        if (k.Zeilen.Count > zeilen) y += UI.S(6) + Mal.Absatz(g, String.Format("{0} von {1} Zeilen. Der Rohtext zeigt alle.", zeilen, k.Zeilen.Count), f, UI.Muted, x, y + UI.S(6), w, 1);
+        return y - y0;
+    }
+
+    int MaleTests(Leinwand l, Graphics g, int x, int y, int w)
+    {
+        int y0 = y, zh = UI.S(34); List<string[]> t = erg.Bericht.Tests; int ok = 0; foreach (string[] z in t) if (z[1] == "OK" || z[1].StartsWith("Bestanden", StringComparison.OrdinalIgnoreCase)) ok++;
+        y += Mal.Absatz(g, String.Format("{0} Prüfungen, davon {1} ohne Beanstandung.", t.Count, ok), Mal.F(9.5f, false), UI.Muted, x, y, w, 0) + UI.S(8); int wn = w * 34 / 100, wp = UI.S(130);
+        foreach (string[] z in t)
+        {
+            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, x, y, x + w, y); string s = z[1].ToUpperInvariant(), st = s == "OK" || s.StartsWith("BESTANDEN", StringComparison.Ordinal) ? "ok" : s.StartsWith("FEHL", StringComparison.Ordinal) || s.StartsWith("KRIT", StringComparison.Ordinal) ? "crit" : s.StartsWith("WARN", StringComparison.Ordinal) || s.StartsWith("AUFF", StringComparison.Ordinal) ? "warn" : "skip";
+            Mal.Zeile(g, z[0], Mal.F(9.5f, false), UI.Text, new Rectangle(x, y, wn - UI.S(10), zh), -1); Size m = Mal.PilleMass(g, z[1]); Mal.Pille(g, z[1], st, x + wn, y + (zh - m.Height) / 2); int xd = x + wn + Math.Max(wp, m.Width + UI.S(10));
+            Mal.Zeile(g, z[2], Mal.F(9f, false), UI.Muted, new Rectangle(xd, y, x + w - xd, zh), -1); l.Treffer(new Rectangle(x, y, w, zh), "", z[0] + ": " + z[1] + (z[2].Length > 0 ? ". " + z[2] : ""), null); y += zh;
+        }
+        return y - y0;
+    }
+
+    // Laufwerke mit Restleben als Bogen, dazu Temperatur und Zähler
+    int MaleSmart(Leinwand l, Graphics g, BerichtAbschnitt a, int x, int y, int w)
+    {
+        BerichtBlock t = a.Tabelle("Restleben %"); if (t == null) return 0; int gap = UI.S(12), sp = w >= UI.S(640) ? 2 : 1, kw = (w - (sp - 1) * gap) / sp, kh = UI.S(128); Color c = Mal.Komponente("Laufwerke");
+        for (int i = 0; i < t.Zeilen.Count; i++)
+        {
+            Rectangle r = new Rectangle(x + (i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Mal.Flaeche(g, r, Mal.Kachel, 8); double rl = LaufBericht.ErsteZahl(t.Zelle(i, "Restleben %")); int d = UI.S(92); RectangleF b = new RectangleF(r.X + UI.S(14), r.Y + (kh - d) / 2f + UI.S(4), d, d);
+            Mal.Bogen(g, b, d * 0.1f, double.IsNaN(rl) ? 0 : rl / 100, rl <= 10 ? UI.Crit : rl <= 30 ? UI.Warn : c, double.NaN); Mal.Zeile(g, double.IsNaN(rl) ? "n/v" : Mal.Zahl(rl, 0) + " %", Mal.F(13f, true), UI.Text, new Rectangle((int)b.X, (int)b.Y + UI.S(26), d, UI.S(26)), 0); Mal.Zeile(g, "Restleben", Mal.F(8.5f, false), UI.Muted, new Rectangle((int)b.X, (int)b.Y + UI.S(52), d, UI.S(16)), 0);
+            int tx = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - tx, h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(9f, false)) + UI.S(2), ty = r.Y + (kh - h1 - 4 * h2 - UI.S(2)) / 2; string name = t.Zelle(i, "Laufwerk"); int kl = name.IndexOf(" [", StringComparison.Ordinal); if (kl > 0) name = name.Substring(0, kl);
+            Mal.Zeile(g, name, Mal.F(9.5f, true), UI.Text, new Rectangle(tx, ty, tw, h1), -1); ty += h1 + UI.S(2);
+            string sm = t.Zelle(i, "SMART"); Color sf = sm == "OK" ? UI.Ok : sm.Length > 0 ? UI.Crit : UI.Muted; Mal.Zeile(g, (sm == "OK" ? "SMART in Ordnung" : sm.Length > 0 ? "SMART: " + sm : "SMART nicht lesbar") + (t.Zelle(i, "Größe").Length > 0 ? ", " + t.Zelle(i, "Größe") : ""), Mal.F(9f, false), sf, new Rectangle(tx, ty, tw, h2), -1); ty += h2;
+            foreach (string[] z in SmartKacheln(t, i)) if (z[0] == "Temperatur" || z[0] == "Betriebsstunden" || z[0] == "Geschrieben") { Mal.Zeile(g, z[0], Mal.F(9f, false), UI.Muted, new Rectangle(tx, ty, tw, h2), -1); Mal.Zeile(g, z[1], Mal.F(9f, true), UI.Text, new Rectangle(tx, ty, tw, h2), 1); ty += h2; }
+            string auf = t.Zelle(i, "Auffällig"); l.Treffer(r, "", name + (auf.Length > 0 ? ". Auffällig: " + auf : ". Keine auffälligen Werte."), null);
+        }
+        return ((t.Zeilen.Count + sp - 1) / sp) * (kh + gap) + UI.S(6);
+    }
+
+    // Belegung der Volumes als Balken
+    int MaleVolumes(Leinwand l, Graphics g, BerichtAbschnitt a, int x, int y, int w)
+    {
+        BerichtBlock t = a.Tabelle("Frei %"); if (t == null) return 0; int y0 = y, zh = UI.S(34), wn = Math.Min(UI.S(200), w / 4), wt = UI.S(190); Color c = Mal.Komponente("Laufwerke");
+        y += Mal.Absatz(g, "Belegung", Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(6);
+        for (int i = 0; i < t.Zeilen.Count; i++)
+        {
+            double frei = LaufBericht.ErsteZahl(t.Zelle(i, "Frei %")); if (double.IsNaN(frei)) continue; string lw = t.Zelle(i, "LW").Trim(':', ' '), name = (lw.Length > 0 ? lw + ":  " : "") + t.Zelle(i, "Bezeichnung");
+            Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(x, y, wn - UI.S(10), zh), -1); Mal.Balken(g, new Rectangle(x + wn, y + (zh - UI.S(10)) / 2, w - wn - wt, UI.S(10)), 1 - frei / 100, frei < 5 ? UI.Crit : frei < 12 ? UI.Warn : c, double.NaN);
+            Mal.Zeile(g, t.Zelle(i, "Frei") + " von " + t.Zelle(i, "Größe") + " frei", Mal.F(9f, false), UI.Text, new Rectangle(x + w - wt + UI.S(10), y, wt - UI.S(10), zh), 1); l.Treffer(new Rectangle(x, y, w, zh), "", name + ": " + Mal.Zahl(100 - frei, 1) + " % belegt, " + t.Zelle(i, "Dateisystem"), null); y += zh;
+        }
+        return y - y0 + UI.S(14);
+    }
+}

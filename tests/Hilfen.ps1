@@ -159,15 +159,15 @@ function Get-GuiUebersetzung {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     if (Test-IstWindows) {
         $res.Compiler = 'Add-Type (.NET Framework, Kindprozess)'
-        $code = 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.Web.Extensions; ' +
-            '$refs = @([Windows.Forms.Form].Assembly.Location, [Drawing.Color].Assembly.Location, [System.Web.Script.Serialization.JavaScriptSerializer].Assembly.Location); ' +
+        $code = 'Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.Web.Extensions, System.IO.Compression; ' +
+            '$refs = @([Windows.Forms.Form].Assembly.Location, [Drawing.Color].Assembly.Location, [System.Web.Script.Serialization.JavaScriptSerializer].Assembly.Location, [System.IO.Compression.ZipArchive].Assembly.Location); ' +
             ('$src = [IO.File]::ReadAllText(''{0}'', [Text.Encoding]::UTF8); ' -f $cs.Replace("'", "''")) +
             ('try {{ Add-Type -TypeDefinition $src -ReferencedAssemblies $refs -OutputAssembly ''{0}'' -OutputType ConsoleApplication -IgnoreWarnings -ErrorAction Stop; exit 0 }} catch {{ Write-Output $_.Exception.Message; exit 1 }}' -f $exe.Replace("'", "''"))
         $msg = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $code
         $res.Ok = ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $exe)); $res.Meldung = (@($msg) -join ' ')
     } elseif (Get-Command mcs -ErrorAction SilentlyContinue) {
         $res.Compiler = 'mcs -langversion:5'
-        $msg = & mcs -langversion:5 -target:exe -nowarn:414,169,649,0219,1635 -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll ('-out:' + $exe) $cs 2>&1
+        $msg = & mcs -langversion:5 -target:exe -nowarn:414,169,649,0219,1635 -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Web.Extensions.dll -r:System.IO.Compression.dll ('-out:' + $exe) $cs 2>&1
         $res.Ok = ($LASTEXITCODE -eq 0); $res.Meldung = (@($msg | Where-Object { "$_" -match 'error' }) -join ' ')
     } else {
         $res.Meldung = 'kein C#-Compiler verfügbar'

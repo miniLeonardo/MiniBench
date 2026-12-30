@@ -36,6 +36,8 @@ public partial class DiagGui : Form
     [DllImport("user32.dll")] static extern bool FlashWindow(IntPtr h, bool invert);
 
     string psExe, script, cpDir, dataDir, dbDir, version;
+    // ab v4.19: Vorabversion (Version.ps1, $Vorabversion). Steht dann in Titelzeile, Kopfzeile und auf der Seite Versionen.
+    public static bool Vorab = false;
     string[] disks;   // Nummer|Name|Bus|Medium|Größe|Buchstaben|USB
     Process proc;
     ConcurrentQueue<string> queue = new ConcurrentQueue<string>();
@@ -52,11 +54,10 @@ public partial class DiagGui : Form
 
     Panel setupView, runView, content, head, body, contentHost, mainArea;
     internal Panel resultDashboard;
+    Label lblDashTitle, lblDashMeta;
     TableLayoutPanel foot;
     PillButton pillPresetMin, pillPresetLeo, pillPresetAdv, pillPresetReset;
     FlowLayoutPanel pnlPresetPills, pnlCustomPresets;
-    Button btnDashOpenHtml, btnDashFolder, btnDashKi, btnDashVerlauf;
-    Label lblDashTitle, lblDashMeta;
 
     List<PillButton> optPresetPills = new List<PillButton>();
     Dictionary<string, CategoryPickerItem> optPickers = new Dictionary<string, CategoryPickerItem>();
@@ -133,7 +134,7 @@ public partial class DiagGui : Form
     public static string AvailableUpdateUrl = "";
     public static string AvailableUpdateSha256 = "";
     public static string AvailableUpdateBody = "";
-    Badge badgeUpdate;
+    Badge badgeUpdate; internal Badge badgeVorab;
     ComboBox cmbGpuSel, cmbLGpuSel;
     List<string> gpuSelValues = new List<string>();
     // Schneller Modus (ab v2.6): parallele Prüfungen der Diagnose
@@ -349,7 +350,7 @@ public partial class DiagGui : Form
         changeDir = this.dataDir.Length > 0 ? Path.Combine(this.dataDir, "Änderungen") : "";
         StartDbVorladen();
         ReadContract(contract ?? new string[0]);
-        Text = "Leos Minibench " + this.version;
+        Text = "Leos Minibench " + this.version + (Vorab ? " Vorabversion" : "");
         AutoScaleDimensions = new SizeF(96f, 96f); AutoScaleMode = AutoScaleMode.Dpi;
         bool isDark = LoadThemePreference();
         LoadPsuPreference();
@@ -394,6 +395,12 @@ public partial class DiagGui : Form
         btnThemeToggle.Click += delegate { ToggleTheme(); };
         Tip(btnThemeToggle, UI.IsDark ? "Zu hellem Farbschema wechseln." : "Zu dunklem Farbschema wechseln.");
         hr.Controls.Add(btnThemeToggle);
+        if (Vorab)
+        {
+            badgeVorab = new Badge("Vorabversion " + this.version, "info"); badgeVorab.Margin = new Padding(UI.S(6), UI.S(5), 0, 0);
+            Tip(badgeVorab, "Vorabversion zum Ausprobieren. Der volle Release folgt später und wird dann als Update angeboten.");
+            hr.Controls.Add(badgeVorab);
+        }
         badgeSensStatus = new Badge("", "ok");
         badgeSensStatus.Margin = new Padding(UI.S(6), UI.S(5), 0, 0);
         Tip(badgeSensStatus, "Aktiver Sensormodus für Hardware-Telemetrie und Systemwerte.");
@@ -607,7 +614,7 @@ public partial class DiagGui : Form
         navTools = ModNav("Tools", "Tools", "Portable Werkzeuge und Schnellstarter", UI.IcoTools); navTools.HasCheck = false; nav.Add(navTools);
         navSens = ModNav("Sensoren", "Sensoren live", "Temperatur, Takt, Lüfter, Leistung", UI.IcoSens); navSens.HasCheck = false; nav.Add(navSens);
         navUmzug = ModNav("Umzug", "System-Umzug", "Daten, Desktop & Programme für Neuinstallation sichern", UI.IcoBackup); navUmzug.HasCheck = false; nav.Add(navUmzug);
-        navDb = new NavItem("Datenbank", db.Count + " gespeicherte Systeme", UI.IcoDb); navDb.HasCheck = false; Tip(navDb, "Datenbank aller gespeicherten Systeme verwalten und im Dashboard vergleichen."); nav.Add(navDb);
+        navDb = new NavItem("Datenbank", db.Count + " gespeicherte Systeme", UI.IcoDb); navDb.HasCheck = false; Tip(navDb, "Datenbank aller gespeicherten Systeme verwalten, ihre Ergebnisse ansehen und vergleichen."); nav.Add(navDb);
         navChg = new NavItem("Änderungen", "Protokoll und Rückgängig", UI.IcoChg); navChg.HasCheck = false; Tip(navChg, "Änderungsprotokoll: was Leos Minibench an diesem PC verändert hat, mit Rückgängig."); nav.Add(navChg);
 
         left.Controls.Add(navStart);
@@ -616,7 +623,7 @@ public partial class DiagGui : Form
         // und den Modulen entsprechen.
         navErgebnis = new NavItem("Ergebnis", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true; navErgebnis.Visible = false;
         Tip(navErgebnis, "Ergebnis des letzten Laufs mit Urteil, Vergleich zur Referenz und den Hauptwerten je Komponente.");
-        navErgebnis.Picked += delegate { if (!running && erg != null && ergebnisPage >= 0) ShowPage(ergebnisPage); };
+        navErgebnis.Picked += delegate { ZeigeLetztesErgebnis(); };
         left.Controls.Add(navErgebnis);
         Label lm = SideHead("Ablauf"); lm.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lm);
         for (int i = 1; i < nav.Count; i++)
@@ -642,7 +649,7 @@ public partial class DiagGui : Form
         // ab v2.8 acht Einträge: bei kleinem Fenster mit senkrechter Bildlaufleiste schmaler statt waagerecht zu scrollen
         left.Layout += delegate { int w = left.ClientSize.Width - left.Padding.Horizontal - 2; if (w > UI.S(150)) { foreach (NavItem n in nav) if (n.Width != w) n.Width = w; if (navErgebnis.Width != w) navErgebnis.Width = w; } };
 
-        content = new Panel(); content.Dock = DockStyle.Fill; content.BackColor = UI.Panel; content.Padding = new Padding(UI.S(UI.Seitenrand), UI.S(UI.Seitenrand), UI.S(UI.Seitenrand), UI.S(20)); content.AutoScroll = true;
+        content = new InhaltPanel(); content.Dock = DockStyle.Fill; content.BackColor = UI.Panel; content.Padding = new Padding(UI.S(UI.Seitenrand), UI.S(UI.Seitenrand), UI.S(UI.Seitenrand), UI.S(20)); content.AutoScroll = true;
         contentHost = new Panel(); contentHost.Dock = DockStyle.Fill; contentHost.BackColor = UI.Line; contentHost.Padding = new Padding(1);
         contentHost.Controls.Add(content);
 
@@ -661,6 +668,7 @@ public partial class DiagGui : Form
         pages.Add(BuildChangePage()); SeitenZeit(sbSeiten, swSeite, "Änderungen");
         versionPage = pages.Count; pages.Add(BuildVersionPage()); SeitenZeit(sbSeiten, swSeite, "Versionen");
         resultDashboard = (Panel)BuildResultDashboard(); ergebnisPage = pages.Count; pages.Add(resultDashboard); SeitenZeit(sbSeiten, swSeite, "Ergebnis");
+        vergleichPage = pages.Count; pages.Add(BuildVergleichPage()); SeitenZeit(sbSeiten, swSeite, "Vergleich");
         seitenZeiten = sbSeiten.ToString();
         // ab v3.64 einheitlicher Seitenrand: Seiten ohne Dock stehen an der Position des Innenabstands (vorher bei 0,0,
         // dort wirkte der Innenabstand des Bildlaufbereichs nicht und der Titel klebte am Rahmen)
@@ -872,13 +880,13 @@ public partial class DiagGui : Form
         // Die Seite Versionen bleibt außen vor: Ihr Textfeld (RichTextBox) lässt sich nicht als Bild aufnehmen.
         Bitmap vorher = (i != curPage && content != null && i != versionPage && curPage != versionPage) ? Ueberblendung.Aufnahme(content) : null;
         curPage = i;
-        for (int k = 0; k < nav.Count; k++) nav[k].Selected = (k == i);
-        if (navErgebnis != null) navErgebnis.Selected = (i == ergebnisPage);
+        SetzeNavWahl(); SetzeSeitengrund();
         // Band "Zurück zum Ergebnis" der Seite Benchmark gilt nur bis zum nächsten Seitenwechsel
         if (bandErgGezeigt) VerbergeErgebnisBand();
         content.AutoScrollPosition = new Point(0, 0);
         for (int k = 0; k < pages.Count; k++) pages[k].Visible = (k == i);
         if (i == ergebnisPage) ErgebnisSeiteGezeigt();
+        if (i == vergleichPage) OrdneVergleich(false);
         if (i == versionPage) FuelleVersionen();
         // ab v4.0: Auf Werkzeugseiten (Tools bis Versionen) nur Ablaufzeile und Startknopf, ohne Vorlagen
         if (fo != null && foot != null) { bool modulSeite = i <= 5; fo.Visible = modulSeite; int fh = UI.S(modulSeite ? 76 : 62); if (foot.Height != fh) foot.Height = fh; }

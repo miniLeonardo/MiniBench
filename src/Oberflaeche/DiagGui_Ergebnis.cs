@@ -1,31 +1,23 @@
-﻿// Ergebnisseite nach einem Lauf (Teilklasse DiagGui)
+﻿// Ergebnisseite (Teilklasse DiagGui): Rahmen, Laufauswahl und Daten. Die Ansichten stehen in DiagGui_Ergebnis<Ansicht>.cs.
 public partial class DiagGui
 {
-    // ------------------------------------------------------------ Ergebnisseite (ab v3.9, neu in v4.01, Seite ab v4.08)
-    // Oben das Urteil mit den wichtigsten Befunden und der Vergleich mit der Referenz, darunter je Komponente ein
-    // Hauptwert mit Einordnung. Gezeigt wird nur, was der Lauf gemessen, gemeldet oder gespeichert hat; Details stehen
-    // im Bericht.
-    // ab v4.08 ist das Ergebnis eine Seite wie jede andere: Eintrag "Ergebnis" in der Seitenleiste unter Start, die
-    // Fußleiste bleibt, Wechsel weg und zurück ohne Neuaufbau. Nach einem Programmstart zeigt sie den letzten Lauf
-    // dieses PCs aus der Datenbank. Lage und Größe aller Teile setzt OrdneErgebnis selbst (keine verschachtelten
-    // Elemente mit AutoSize mehr: Daher kam die unten leere Kopfkarte unter Windows).
-    internal Label lblResVerdict;
-    Label lblResCounts, lblResScore, lblResScoreSub, lblResRef;
-    LinkLabel lnkResRef;
-    internal LinkLabel lnkResAll;
-    internal CardPanel cardResHero;
-    internal UmbruchPanel pnlDashPills;
-    internal ZeilenKarte kResFind, kResCmp;
-    internal Panel pnlResTiles;
-    Panel pnlResAct;
+    // ------------------------------------------------------------ Ergebnisseite (ab v3.9, Seite ab v4.08, Ansichten ab v4.19)
+    // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
+    // Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
+    // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus dem Berichtsordner (Textbericht,
+    // ersatzweise KI-Datei, dazu Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
+    // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
+    internal ReiterLeiste ergReiter;
+    internal Leinwand ergFlaeche;
+    internal Button btnErgLauf, btnErgWeiter;
     Button btnDashAgain;
-    // ab v4.07: Balken und Ringe, die beim Einblenden der Seite auf ihren Wert laufen, und die Punktzahl als Zahl
-    List<PercentBar> resBalken = new List<PercentBar>();
-    List<RingAnzeige> resRinge = new List<RingAnzeige>();
-    int resScore;
+    internal TextBox txtErgRoh;                                              // Rohtext der Ansicht Details, liegt auf der Leinwand
+    Rectangle ergRohPlatz = Rectangle.Empty;
+    internal const int ANS_UEBERSICHT = 0, ANS_BEFUNDE = 1, ANS_MESSWERTE = 2, ANS_SENSOREN = 3, ANS_VERLAUF = 4, ANS_DETAILS = 5;
 
     static readonly string[] resGruppen = new string[] { "CPU", "GPU", "RAM", "Laufwerke" };
     static readonly string[] resNamen = new string[] { "Prozessor", "Grafik", "Arbeitsspeicher", "Laufwerke" };
+    static string GruppenName(string g) { int i = Array.IndexOf(resGruppen, g); return i >= 0 ? resNamen[i] : g; }
 
     // Was die Ergebnisseite zeigt: Werte des eben beendeten Laufs (VomLauf) oder eines Datenbankeintrags
     internal class ErgebnisDaten
@@ -33,72 +25,82 @@ public partial class DiagGui
         public DbEntry Eintrag;
         public bool VomLauf;
         public int NK = -1, NW = -1, NI = -1;                                // -1: Zähler nicht gespeichert
-        public List<string[]> Befunde = new List<string[]>();                // Stufe, Bereich, Text (kritisch und Warnung)
+        public List<string[]> Befunde = new List<string[]>();                // Stufe, Bereich, Text
         public Dictionary<string, double> Pct = new Dictionary<string, double>();
         public bool HatVergleich;                                            // Prozentwerte je Gruppe liegen vor
-        public string RefName = "", Html = "", Ordner = "", Ki = "", Meta = "", Datum = "";
+        public string RefName = "", Html = "", Ordner = "", Ki = "", Datum = "", Dauer = "";
         public int Score;
+        // ab v4.19, erst beim Anzeigen gefüllt (Vervollstaendige)
+        public bool Voll;
+        public List<BefundInfo> Infos = new List<BefundInfo>();              // alle Befunde mit Erklärung, kritische zuerst
+        public List<DbEntry> Laeufe = new List<DbEntry>();                   // Läufe dieses Geräts, ältester zuerst
+        public DbEntry Vor, VorBench, VorDiagnose;                           // Lauf davor, letzter davor mit Benchmark, letzter davor mit Befunden
+        public Dictionary<string, bool> VorBefunde;                          // Schlüssel der Befunde des Laufs davor, null = unbekannt
+        LaufBericht bericht;
+        public LaufBericht Bericht { get { if (bericht == null) bericht = LaufBericht.Lade(Ordner); return bericht; } }
+        public string Name { get { return Eintrag != null ? Eintrag.DisplayName : Environment.MachineName; } }
+        public int Wichtig { get { int n = 0; foreach (BefundInfo b in Infos) if (b.Wichtig) n++; return n; } }
+        // Prozent der Referenz insgesamt: gewichtet wie die Punktzahl (Prozessor und Grafik doppelt, Arbeitsspeicher einfach)
+        public double Ganz
+        {
+            get
+            {
+                double s = 0, w = 0, p;
+                if (Pct.TryGetValue("CPU", out p)) { s += 2 * p; w += 2; }
+                if (Pct.TryGetValue("GPU", out p)) { s += 2 * p; w += 2; }
+                if (Pct.TryGetValue("RAM", out p)) { s += p; w += 1; }
+                return w > 0 ? s / w : double.NaN;
+            }
+        }
     }
-    internal ErgebnisDaten erg;
+    internal ErgebnisDaten erg;                                              // gezeigter Lauf
+    internal ErgebnisDaten ergEigen;                                         // letzter Lauf dieses PCs (Eintrag "Ergebnis" der Seitenleiste)
     internal int ergebnisPage = -1, ergebnisAufbauten;
     internal NavItem navErgebnis;
     // Zustand von Eintrag und Band für Tests: Visible eines Elements ist falsch, solange das Fenster nicht angezeigt wird
     internal bool ergebnisNavSichtbar, bandErgGezeigt;
     bool ergVeraltet, ergBewegung;
+    // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
+    internal int ergBefund, ergAbschnitt;
+    internal string ergKomponente = "CPU", ergLaufwerk = "";
+    internal bool ergSensorLast = true, ergRohtext;
 
     Control BuildResultDashboard()
     {
-        Panel p = new Panel(); p.BackColor = UI.Panel; p.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
+        Panel p = new Panel(); p.BackColor = UI.Bg; p.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
 
-        lblDashTitle = Lbl("Ergebnis", UI.SchriftTitel, true, UI.Text); lblDashTitle.Location = new Point(0, 0);
-        lblDashMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblDashMeta.AutoSize = false; lblDashMeta.AutoEllipsis = true;
-        p.Controls.Add(lblDashTitle); p.Controls.Add(lblDashMeta);
-
-        // 1. Urteil links, Punktzahl rechts, darunter die Hardware
-        cardResHero = new CardPanel(); cardResHero.AutoSize = false; cardResHero.Padding = new Padding(0);
-        lblResVerdict = Lbl("", 15f, true, UI.Text); lblResCounts = Lbl("", UI.SchriftText, false, UI.Muted);
-        lblResScore = Lbl("", 22f, true, UI.Accent); lblResScore.Tag = "accent"; lblResScore.AutoSize = false; lblResScore.TextAlign = ContentAlignment.MiddleRight;
-        lblResScoreSub = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblResScoreSub.AutoSize = false; lblResScoreSub.TextAlign = ContentAlignment.MiddleRight;
-        pnlDashPills = new UmbruchPanel();
-        cardResHero.Controls.Add(lblResVerdict); cardResHero.Controls.Add(lblResCounts); cardResHero.Controls.Add(lblResScore); cardResHero.Controls.Add(lblResScoreSub); cardResHero.Controls.Add(pnlDashPills);
-        p.Controls.Add(cardResHero);
-
-        // 2. Wichtigste Befunde und Vergleich mit der Referenz nebeneinander
-        kResFind = new ZeilenKarte("Was zu tun ist"); kResFind.Karte.Margin = new Padding(0);
-        lnkResAll = KartenVerweis("Alle Befunde im Bericht"); lnkResAll.Margin = new Padding(0, UI.S(6), 0, 0);
-        lnkResAll.LinkClicked += delegate { if (erg != null && File.Exists(erg.Html)) OpenShell(erg.Html); };
-        Tip(lnkResAll, "Öffnet den Bericht mit allen Befunden, Messwerten und Erklärungen.");
-        kResCmp = new ZeilenKarte("Leistung im Vergleich"); kResCmp.Karte.Margin = new Padding(0);
-        lblResRef = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblResRef.Margin = new Padding(0, 0, 0, UI.S(8));
-        // ab v4.03: Weg zur Wahl der Referenz direkt von der Ergebnisseite; ab v4.08 mit dem Band "Zurück zum Ergebnis"
-        lnkResRef = KartenVerweis("Referenz ändern"); lnkResRef.Margin = new Padding(0);
-        lnkResRef.LinkClicked += delegate { ZeigeReferenzwahl(); };
-        Tip(lnkResRef, "Öffnet die Seite Benchmark bei der Wahl der Referenz; von dort führt ein Band zurück zum Ergebnis. Eine andere Referenz gilt ab dem nächsten Lauf; im Dashboard lassen sich vorhandene Läufe gegen jede Referenz vergleichen.");
-        kResCmp.KopfRechts.Controls.Add(lnkResRef);
-        p.Controls.Add(kResFind.Karte); p.Controls.Add(kResCmp.Karte);
-
-        // 3. Komponenten: je ein Hauptwert mit Einordnung
-        pnlResTiles = new Panel(); pnlResTiles.BackColor = UI.Panel; p.Controls.Add(pnlResTiles);
-
-        // 4. Knöpfe: links erneut messen, rechts der Bericht als Hauptaktion
-        pnlResAct = new Panel(); pnlResAct.BackColor = UI.Panel;
+        lblDashTitle = Lbl("Ergebnis", UI.SchriftTitel, true, UI.Text);
+        lblDashMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblDashMeta.AutoSize = false; lblDashMeta.AutoEllipsis = true; lblDashMeta.TextAlign = ContentAlignment.MiddleLeft;
+        btnErgLauf = UI.Secondary("Lauf");
+        btnErgLauf.Click += delegate { ZeigeLaufwahl(); };
+        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Läufe anderer Geräte öffnet ein Doppelklick auf der Seite Datenbank.");
         btnDashAgain = UI.Secondary("Erneut messen");
         btnDashAgain.Click += delegate { ErneutMessen(); };
         Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
-        btnDashOpenHtml = UI.Primary("Bericht öffnen");
-        btnDashOpenHtml.Click += delegate { if (erg != null && File.Exists(erg.Html)) OpenShell(erg.Html); };
-        Tip(btnDashOpenHtml, "Öffnet den vollständigen Bericht im Browser.");
-        btnDashVerlauf = UI.Secondary("Verlauf");
-        btnDashVerlauf.Click += delegate { if (erg != null && erg.Eintrag != null) OpenDeviceHistory(erg.Eintrag); else OpenDeviceHistory(); };
-        Tip(btnDashVerlauf, "Vergleicht diesen Lauf im Dashboard mit früheren Läufen desselben Geräts.");
-        btnDashFolder = UI.Secondary("Berichtsordner");
-        btnDashFolder.Click += delegate { if (erg != null && Directory.Exists(erg.Ordner)) OpenShell(erg.Ordner); };
-        Tip(btnDashFolder, "Öffnet den Berichtsordner im Explorer.");
-        btnDashKi = UI.Secondary("KI-Datei");
-        btnDashKi.Click += delegate { if (erg != null && File.Exists(erg.Ki)) OpenSelect(erg.Ki); };
-        Tip(btnDashKi, "Zeigt die Datei für die KI-Auswertung im Explorer.");
-        foreach (Button b in new Button[] { btnDashAgain, btnDashKi, btnDashFolder, btnDashVerlauf, btnDashOpenHtml }) { b.Margin = new Padding(0); pnlResAct.Controls.Add(b); }
-        p.Controls.Add(pnlResAct);
+        btnErgWeiter = UI.Secondary("Weitergeben ...");
+        btnErgWeiter.Click += delegate { ZeigeWeitergeben(); };
+        Tip(btnErgWeiter, "Speichert diesen Lauf als Bericht (HTML oder Text), KI-Datei oder Minibench-Paket, oder öffnet den HTML-Bericht im Browser.");
+        foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
+
+        ergReiter = new ReiterLeiste(); ergReiter.BackColor = UI.Bg; ergReiter.Tipp = tip;
+        string[][] r = new string[][] {
+            new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Komponenten im Vergleich zur Referenz, wichtigste Befunde und Temperatur." },
+            new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieses Laufs mit Zeitpunkten und den nächsten Schritten." },
+            new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzten Lauf und andere Geräte." },
+            new string[] { "Sensoren", UI.IcoSens, "Temperatur, Takt und Leistung während Benchmark und Lasttest." },
+            new string[] { "Verlauf", UI.IcoRefresh, "Alle Läufe dieses Geräts im zeitlichen Verlauf." },
+            new string[] { "Details", UI.IcoDokument, "Alle Abschnitte des Berichts." } };
+        foreach (string[] x in r) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; ergReiter.Alle.Add(t); }
+        Tip(ergReiter, "Ansichten dieses Laufs. Mit den Pfeiltasten wechseln.");
+        ergReiter.Gewaehlt += delegate { if (ergFlaeche != null) { ergFlaeche.Anteil = 1; Bewegung.Stoppe(resultDashboard); } if (curPage == ergebnisPage) content.AutoScrollPosition = new Point(0, 0); OrdneErgebnis(true); };
+        p.Controls.Add(ergReiter);
+
+        ergFlaeche = new Leinwand(); ergFlaeche.BackColor = UI.Bg; ergFlaeche.Tipp = tip; ergFlaeche.AccessibleName = "Ergebnis"; ergFlaeche.Zeichner = MaleErgebnis;
+        Tip(ergFlaeche, "Werte des gezeigten Laufs. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
+        txtErgRoh = new TextBox(); txtErgRoh.Multiline = true; txtErgRoh.ReadOnly = true; txtErgRoh.WordWrap = false; txtErgRoh.ScrollBars = ScrollBars.Both; txtErgRoh.BorderStyle = BorderStyle.None; txtErgRoh.Font = new Font("Consolas", 9f); txtErgRoh.Visible = false;
+        Tip(txtErgRoh, "Text dieses Abschnitts, wie er im Bericht steht. Markieren und kopieren ist möglich.");
+        ergFlaeche.Controls.Add(txtErgRoh);
+        p.Controls.Add(ergFlaeche);
 
         if (content != null)
         {
@@ -108,90 +110,70 @@ public partial class DiagGui
         return p;
     }
 
-    // Lage und Größe aller Teile der Ergebnisseite für die Seitenbreite. Alle Höhen sind gemessen oder fest, nichts hängt
-    // von AutoSize verschachtelter Elemente ab.
-    // Gewollte Sichtbarkeit von Karte und Knöpfen: Visible eines Elements ist falsch, solange seine Seite nicht angezeigt
-    // wird, die Seite wird aber auch im Hintergrund geordnet (nach einem Lauf, vor dem ersten Öffnen).
-    Dictionary<Control, bool> ergSoll = new Dictionary<Control, bool>();
-    void ErgZeige(Control c, bool v) { ergSoll[c] = v; c.Visible = v; }
-    bool ErgSoll(Control c) { bool v; return !ergSoll.TryGetValue(c, out v) || v; }
+    int MaleErgebnis(Leinwand l, Graphics g, int w)
+    {
+        ergRohPlatz = Rectangle.Empty;
+        if (erg == null) return UI.S(60);
+        switch (ergReiter.Wahl)
+        {
+            case ANS_BEFUNDE: return MaleBefunde(l, g, w);
+            case ANS_MESSWERTE: return MaleMesswerte(l, g, w);
+            case ANS_SENSOREN: return MaleSensoren(l, g, w);
+            case ANS_VERLAUF: return MaleVerlauf(l, g, w);
+            case ANS_DETAILS: return MaleDetails(l, g, w);
+            default: return MaleUebersicht(l, g, w);
+        }
+    }
 
+    // Lage und Größe aller Teile der Ergebnisseite. neu = true: Inhalt hat sich geändert, sonst nur bei anderer Breite neu malen
     bool ordnetErgebnis;
-    void OrdneErgebnis()
+    void OrdneErgebnis() { OrdneErgebnis(false); }
+    internal void OrdneErgebnis(bool neu)
     {
         if (resultDashboard == null || ordnetErgebnis) return;
         ordnetErgebnis = true;
         try
         {
-            int w = SeitenBreite(), y = 0, gap = UI.S(UI.Abstand3);
-            y = lblDashTitle.PreferredSize.Height + UI.S(2);
-            int mh = TextRenderer.MeasureText("Äg", lblDashMeta.Font).Height + UI.S(2);
-            lblDashMeta.SetBounds(0, y, w, mh);
-            y += mh + UI.S(10);
-
-            // Kopfkarte
-            int px = UI.S(20), py = UI.S(16);
-            Size vs = lblResVerdict.PreferredSize, cs = lblResCounts.PreferredSize;
-            lblResVerdict.Location = new Point(px, py);
-            lblResCounts.Location = new Point(px, py + vs.Height + UI.S(2));
-            int links = py + vs.Height + UI.S(2) + cs.Height, rechts = py;
-            if (lblResScoreSub.Text.Length > 0)
+            // Die Höhe des Inhalts entscheidet über die Bildlaufleiste, die Leiste über die Breite: höchstens dreimal ordnen
+            for (int versuch = 0; versuch < 3; versuch++)
             {
-                string ziel = resScore > 0 ? resScore.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) : lblResScore.Text;
-                Size ss = TextRenderer.MeasureText(ziel, lblResScore.Font), us = TextRenderer.MeasureText(lblResScoreSub.Text, lblResScoreSub.Font);
-                int sw = Math.Max(ss.Width, us.Width) + UI.S(4);
-                lblResScore.SetBounds(w - px - sw, py - UI.S(4), sw, ss.Height);
-                lblResScoreSub.SetBounds(w - px - sw, py - UI.S(4) + ss.Height, sw, us.Height);
-                rechts = py - UI.S(4) + ss.Height + us.Height;
+                int w = SeitenBreite(), gap = UI.S(UI.Abstand3);
+                Size st = lblDashTitle.PreferredSize, sl = btnErgLauf.PreferredSize, sa = btnDashAgain.PreferredSize, sw = btnErgWeiter.PreferredSize;
+                int h = Math.Max(UI.S(36), Math.Max(st.Height, sl.Height)), rx = w;
+                lblDashTitle.Location = new Point(0, (h - st.Height) / 2);
+                btnErgWeiter.SetBounds(rx - sw.Width, (h - sw.Height) / 2, sw.Width, sw.Height); rx -= sw.Width + UI.S(8);
+                if (ErgSoll(btnDashAgain)) { btnDashAgain.SetBounds(rx - sa.Width, (h - sa.Height) / 2, sa.Width, sa.Height); rx -= sa.Width + UI.S(8); }
+                btnErgLauf.SetBounds(st.Width + UI.S(12), (h - sl.Height) / 2, sl.Width, sl.Height);
+                int mx = btnErgLauf.Right + UI.S(12); lblDashMeta.SetBounds(mx, 0, Math.Max(10, rx - mx - UI.S(4)), h);
+                int y = h + UI.S(10);
+                ergReiter.SetBounds(0, y, w, UI.S(46)); y += ergReiter.Height + gap;
+                bool breiter = ergFlaeche.Width != w; ergFlaeche.Location = new Point(0, y); if (breiter) ergFlaeche.Width = w;
+                if (neu || breiter) ergFlaeche.Neu();
+                neu = false;
+                bool roh = !ergRohPlatz.IsEmpty; if (roh) txtErgRoh.Bounds = ergRohPlatz; ErgZeige(txtErgRoh, roh);
+                Size s = new Size(w, y + ergFlaeche.Height + UI.S(4));
+                if (resultDashboard.Size != s) resultDashboard.Size = s;
+                if (SeitenBreite() == w) break;
             }
-            lblResScore.Visible = lblResScoreSub.Visible = lblResScoreSub.Text.Length > 0;
-            int top = Math.Max(links, rechts);
-            pnlDashPills.Location = new Point(px, top + gap);
-            pnlDashPills.Width = Math.Max(UI.S(200), w - 2 * px); pnlDashPills.Ordne();
-            int hh = (pnlDashPills.Controls.Count > 0 ? pnlDashPills.Bottom - UI.S(6) : top) + py;
-            cardResHero.SetBounds(0, y, w, hh);
-            y += hh + gap;
-
-            // Befunde und Vergleich, gleich hoch
-            bool cmp = ErgSoll(kResCmp.Karte);
-            int wl = cmp ? (w - gap) * 55 / 100 : w, wr = w - gap - wl;
-            kResFind.MinHoehe = 0; kResCmp.MinHoehe = 0;
-            kResFind.Breite(wl); if (cmp) kResCmp.Breite(wr);
-            // Balken im schmalen Fenster kürzer, damit Prozentzahl und Einordnung daneben in die Karte passen
-            int bw = Math.Max(UI.S(50), Math.Min(UI.S(120), kResCmp.Innenbreite - UI.S(120) - UI.S(10) - UI.S(155)));
-            foreach (PercentBar pb in resBalken) if (!pb.IsDisposed && pb.Width != bw) pb.Width = bw;
-            int kh = Math.Max(kResFind.InhaltHoehe, cmp ? kResCmp.InhaltHoehe : 0);
-            kResFind.MinHoehe = kh; kResCmp.MinHoehe = kh;
-            kResFind.Karte.Location = new Point(0, y); kResCmp.Karte.Location = new Point(wl + gap, y);
-            y += kh + gap;
-
-            // Kacheln gleich breit: vier nebeneinander, bei schmalem Fenster zwei
-            int n = pnlResTiles.Controls.Count;
-            pnlResTiles.Visible = n > 0;
-            if (n > 0)
-            {
-                int perRow = w >= UI.S(900) ? Math.Min(4, n) : Math.Min(2, n);
-                int tw = (w - (perRow - 1) * gap) / perRow, th = UI.S(150), zeilen = (n + perRow - 1) / perRow;
-                for (int i = 0; i < n; i++) pnlResTiles.Controls[i].SetBounds((i % perRow) * (tw + gap), (i / perRow) * (th + gap), tw, th);
-                pnlResTiles.SetBounds(0, y, w, zeilen * th + (zeilen - 1) * gap);
-                y += pnlResTiles.Height + gap;
-            }
-
-            // Knöpfe
-            int ah = 0; foreach (Control b in pnlResAct.Controls) ah = Math.Max(ah, b.PreferredSize.Height);
-            btnDashAgain.Size = btnDashAgain.PreferredSize; btnDashAgain.Location = new Point(0, (ah - btnDashAgain.Height) / 2);
-            int rx = w;
-            foreach (Button b in new Button[] { btnDashOpenHtml, btnDashVerlauf, btnDashFolder, btnDashKi })
-            {
-                if (!ErgSoll(b)) continue;
-                b.Size = b.PreferredSize; rx -= b.Width; b.Location = new Point(rx, (ah - b.Height) / 2); rx -= UI.S(8);
-            }
-            pnlResAct.SetBounds(0, y + UI.S(4), w, ah);
-            y += ah + UI.S(4) + UI.S(8);
-            Size s = new Size(w, y);
-            if (resultDashboard.Size != s) resultDashboard.Size = s;
         }
         finally { ordnetErgebnis = false; }
+    }
+
+    // Gewollte Sichtbarkeit: Visible eines Elements ist falsch, solange seine Seite nicht angezeigt wird, die Seite wird aber
+    // auch im Hintergrund geordnet (nach einem Lauf, vor dem ersten Öffnen).
+    Dictionary<Control, bool> ergSoll = new Dictionary<Control, bool>();
+    void ErgZeige(Control c, bool v) { ergSoll[c] = v; c.Visible = v; }
+    bool ErgSoll(Control c) { bool v; return !ergSoll.TryGetValue(c, out v) || v; }
+
+    // Grund hinter den Karten: Ergebnis und Vergleich liegen auf der Fensterfarbe, alle anderen Seiten auf einer Karte
+    void SetzeSeitengrund()
+    {
+        if (content == null || contentHost == null) return;
+        bool frei = curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage);
+        content.BackColor = frei ? UI.Bg : UI.Panel; contentHost.BackColor = frei ? UI.Bg : UI.Line;
+        foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
+        foreach (Button b in new Button[] { btnErgLauf, btnDashAgain, btnErgWeiter, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
+        if (txtErgRoh != null) { txtErgRoh.BackColor = Mal.Grund; txtErgRoh.ForeColor = UI.Text; }
     }
 
     // Einordnung gegenüber der Referenz, nicht gegenüber einem Durchschnitt: Die Referenz ist ein bestimmter PC
@@ -201,7 +183,6 @@ public partial class DiagGui
         if (pct >= 110) return "schneller"; if (pct >= 90) return "gleichauf"; if (pct >= 70) return "etwas langsamer";
         if (pct >= 45) return "langsamer"; return "deutlich langsamer";
     }
-    static string RatingLevel(double pct) { return pct >= 90 ? "ok" : pct >= 45 ? "info" : "skip"; }
 
     // Name der Referenz für "100 % = ...": der mit dem Lauf gespeicherte Name, sonst die geltende Auswahl im Benchmark
     // (bei "Gespeicherte Referenz" der Name der Referenzdatei; bis v4.07 stand dort nur der Text der Auswahl)
@@ -247,35 +228,6 @@ public partial class DiagGui
         double v; return Double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.GetCultureInfo("de-DE"), out v) || Double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : double.NaN;
     }
 
-    Control ResTile(string title, string icon, string main, string caption, string second, double pct)
-    {
-        CardPanel c = new CardPanel(); c.AutoSize = false; c.Height = UI.S(150); c.Padding = new Padding(UI.S(16), UI.S(12), UI.S(16), UI.S(12));
-        FlowLayoutPanel f = new FlowLayoutPanel(); f.Dock = DockStyle.Fill; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false; f.BackColor = UI.Panel;
-        FlowLayoutPanel head = new FlowLayoutPanel(); head.AutoSize = true; head.WrapContents = false; head.BackColor = UI.Panel; head.Margin = new Padding(0, 0, 0, UI.S(8));
-        Label li = new Label(); li.AutoSize = true; li.Text = icon; li.Font = UI.SymbolFont(10f); li.ForeColor = UI.Accent; li.Tag = "accent"; li.BackColor = Color.Transparent; li.Margin = new Padding(0, UI.S(2), UI.S(6), 0);
-        head.Controls.Add(li);
-        Label lt = Lbl(title, UI.SchriftText, true, UI.Muted); lt.Margin = new Padding(0); head.Controls.Add(lt);
-        f.Controls.Add(head);
-        Label lm = Lbl(main, 15f, true, UI.Text); lm.Margin = new Padding(0); f.Controls.Add(lm);
-        Label lc = Lbl(caption, UI.SchriftHinweis, false, UI.Muted); lc.Margin = new Padding(0, 0, 0, UI.S(8)); f.Controls.Add(lc);
-        if (!double.IsNaN(pct))
-        {
-            // ab v4.07 steht die Prozentzahl im Ring oben rechts, das Etikett nennt die Einordnung
-            Badge b = new Badge(RatingWord(pct), RatingLevel(pct)); b.Margin = new Padding(0, 0, 0, UI.S(6));
-            Tip(b, pct.ToString("0") + " % im Vergleich zum Referenz-PC (100 %): " + RefLabelText() + ".");
-            f.Controls.Add(b);
-            RingAnzeige ring = new RingAnzeige(); ring.Percent = pct; ring.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            Tip(ring, pct.ToString("0") + " % des Referenz-PCs. Voller Ring = 100 %: " + RefLabelText() + ".");
-            c.Controls.Add(ring); resRinge.Add(ring);
-            CardPanel karte = c;
-            EventHandler lage = delegate { ring.Location = new Point(karte.ClientSize.Width - karte.Padding.Right - ring.Width, karte.Padding.Top - UI.S(2)); };
-            c.Resize += lage; lage(c, EventArgs.Empty);
-        }
-        if (!String.IsNullOrEmpty(second)) { Label ls = Lbl(second, UI.SchriftHinweis, false, UI.Muted); ls.Margin = new Padding(0); f.Controls.Add(ls); }
-        c.Controls.Add(f);
-        return c;
-    }
-
     // Gehört der Datenbankeintrag zum Berichtsordner dieses Laufs? Einträge ohne Ordner (importiert, Referenz) passen nie.
     // Bis v4.06 passte ein leerer Ordner auf jeden Lauf (EndsWith("")); dann zeigte die Ergebnisseite den ersten Eintrag.
     public static bool ErgebnisOrdnerPasst(string outDir, string ordner)
@@ -294,25 +246,11 @@ public partial class DiagGui
         return new string[] { m.Groups[1].Value.Trim().ToUpperInvariant(), m.Groups[2].Value.Trim(), m.Groups[3].Value.Trim() };
     }
 
-    // Kritische Befunde zuerst, dann Warnungen, jeweils in der Reihenfolge des Laufs (Hinweise stehen nur im Bericht)
-    // Zeile eines Befunds (Ergebnisseite, "Was zu tun ist"): Text rechts vom Etikett, mit Abstand zum rechten Rand, höchstens
-    // BefundMaxZeilen Zeilen hoch. Was nicht passt, kürzt der Label selbst mit "…" (AutoEllipsis).
-    public const int BefundMaxZeilen = 3;
-    internal static void BefundzeileOrdnen(Panel r, Control bd, Label lt)
-    {
-        int tw = Math.Max(UI.S(120), r.ClientSize.Width - lt.Left - UI.S(4));
-        TextFormatFlags ff = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
-        int zeile = TextRenderer.MeasureText("Ag", lt.Font, new Size(tw, int.MaxValue), ff).Height;
-        int voll = TextRenderer.MeasureText(lt.Text, lt.Font, new Size(tw, int.MaxValue), ff).Height;
-        int th = Math.Max(bd.Height, Math.Min(voll, zeile * BefundMaxZeilen) + UI.S(2));
-        lt.Size = new Size(tw, th);
-        if (r.Height != th + UI.S(2)) r.Height = th + UI.S(2);
-    }
-
-    public static List<string[]> WichtigeBefunde(List<string[]> alle)
+    // Befunde nach Dringlichkeit: kritische, Warnungen, Hinweise, jeweils in der Reihenfolge des Laufs
+    public static List<string[]> NachDringlichkeit(List<string[]> alle)
     {
         List<string[]> r = new List<string[]>();
-        foreach (string stufe in new string[] { "KRITISCH", "WARNUNG" })
+        foreach (string stufe in new string[] { "KRITISCH", "WARNUNG", "INFO" })
             foreach (string[] b in alle) if (b != null && b.Length >= 3 && b[0] == stufe) r.Add(b);
         return r;
     }
@@ -331,25 +269,27 @@ public partial class DiagGui
         catch { return ""; }
     }
 
-    // Ergebnis aus einem Datenbankeintrag: nur, was dort gespeichert ist. Prozentwerte je Gruppe und der Name der
-    // Referenz stehen ab v4.08 im Feld Vergleich; bei älteren Läufen bleibt HatVergleich falsch.
+    // Ergebnis aus einem Datenbankeintrag. Prozentwerte je Gruppe und der Name der Referenz stehen ab v4.08 im Feld
+    // Vergleich; bei älteren Läufen holt Vervollstaendige sie aus dem Bericht.
     internal ErgebnisDaten ErgebnisAusEintrag(DbEntry e)
     {
         ErgebnisDaten d = new ErgebnisDaten();
         d.Eintrag = e; d.NK = e.NK; d.NW = e.NW; d.NI = e.NI; d.Score = (int)e.OverallScore; d.Datum = e.Datum;
         List<string[]> alle = new List<string[]>();
         foreach (string z in e.BefundListe) alle.Add(BefundTeile(z));
-        d.Befunde = WichtigeBefunde(alle);
+        d.Befunde = NachDringlichkeit(alle);
         foreach (KeyValuePair<string, double> kv in e.GruppenPct) d.Pct[kv.Key] = kv.Value;
         d.HatVergleich = e.GruppenPct.Count > 0; d.RefName = e.RefName;
         d.Ordner = EintragOrdner(e);
-        if (d.Ordner.Length > 0)
-        {
-            string html = System.IO.Path.Combine(d.Ordner, "Diagnosebericht.html"); if (File.Exists(html)) d.Html = html;
-            try { foreach (string k in Directory.GetFiles(d.Ordner, "KI-Analyse_*.txt")) if (k.IndexOf("Kurz", StringComparison.OrdinalIgnoreCase) < 0) { d.Ki = k; break; } } catch { }
-        }
-        d.Meta = String.Format("{0}  ·  Lauf vom {1}{2}", e.DisplayName, DatumKurz(e.Datum), e.Module.Length > 0 ? "  ·  " + e.Module : "");
+        SetzeErgebnisDateien(d);
         return d;
+    }
+
+    static void SetzeErgebnisDateien(ErgebnisDaten d)
+    {
+        if (d.Ordner.Length == 0 || !Directory.Exists(d.Ordner)) return;
+        string html = System.IO.Path.Combine(d.Ordner, "Diagnosebericht.html"); if (File.Exists(html)) d.Html = html;
+        try { foreach (string k in Directory.GetFiles(d.Ordner, "KI-Analyse_*.txt")) if (k.IndexOf("Kurz", StringComparison.OrdinalIgnoreCase) < 0) { d.Ki = k; break; } } catch { }
     }
 
     // Ergebnis des eben beendeten Laufs: Zähler, Befunde und Prozentwerte aus der Laufansicht, Hardware und Messwerte aus
@@ -363,15 +303,12 @@ public partial class DiagGui
         if (lvFind != null)
             foreach (ListViewItem it in lvFind.Items)
                 alle.Add(new string[] { it.SubItems[0].Text.ToUpperInvariant(), it.SubItems.Count > 1 ? it.SubItems[1].Text : "", it.SubItems.Count > 2 ? it.SubItems[2].Text : "" });
-        d.Befunde = WichtigeBefunde(alle);
+        d.Befunde = NachDringlichkeit(alle);
         foreach (string g in resGruppen) { double p = GroupRefPct(g); if (!double.IsNaN(p)) d.Pct[g] = p; }
         d.HatVergleich = d.Pct.Count > 0;
         d.RefName = e != null ? e.RefName : "";
-        d.Html = htmlPath; d.Ordner = outDir; d.Ki = kiPath;
-        d.Meta = String.Format("{0}  ·  Lauf vom {1}{2}{3}",
-            e != null ? e.DisplayName : Environment.MachineName, DatumKurz(d.Datum),
-            runStarted != DateTime.MinValue ? "  ·  Dauer " + LaufDauerText(DateTime.Now - runStarted) : "",
-            e != null && e.Module.Length > 0 ? "  ·  " + e.Module : "");
+        d.Html = htmlPath ?? ""; d.Ordner = outDir ?? ""; d.Ki = kiPath ?? "";
+        if (runStarted != DateTime.MinValue) d.Dauer = LaufDauerText(DateTime.Now - runStarted);
         return d;
     }
 
@@ -384,41 +321,175 @@ public partial class DiagGui
         return String.Format(inv, "{0:00}:{1:00} Min.", t.Minutes, t.Seconds);
     }
 
-    // Eintrag in der Seitenleiste: sichtbar, sobald es ein Ergebnis gibt, mit der Punktzahl als Pille
+    // Zeitpunkt eines Datenbankeintrags; MinValue, wenn er nicht lesbar ist
+    public static DateTime DatumVon(string datum)
+    {
+        DateTime t;
+        return DateTime.TryParseExact((datum ?? "").Trim(), new string[] { "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue;
+    }
+    // Tag und Monat; mit Jahr, sobald der Vergleichstag in einem anderen Jahr liegt
+    internal static string TagKurz(DateTime t, DateTime gegen) { return t.ToString(t.Year == gegen.Year ? "dd.MM." : "dd.MM.yy", CultureInfo.InvariantCulture); }
+    // Tag eines Laufs in einer nach Datum geordneten Reihe: alle mit Jahr, wenn die Reihe über einen Jahreswechsel geht
+    static string TagInReihe(List<DbEntry> reihe, int n) { DateTime a = DatumVon(reihe[0].Datum), z = DatumVon(reihe[reihe.Count - 1].Datum), t = DatumVon(reihe[n].Datum); return TagKurz(t, a.Year == z.Year ? t : t.Year == a.Year ? z : a); }
+    static string TagText(DateTime t) { return t.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture); }
+
+    // "Diagnose (schnell) + Benchmark (CPU, Disk) + Reparatur (Zeit), schneller Modus" -> "Diagnose, Benchmark, Wartung"
+    public static string ModuleKurz(string module)
+    {
+        List<string> r = new List<string>();
+        foreach (string teil in System.Text.RegularExpressions.Regex.Replace(module ?? "", @"\([^)]*\)", "").Split('+'))
+        {
+            string t = teil.Split(',')[0].Trim(); if (t == "Reparatur") t = "Wartung";
+            if (t.Length > 0 && !r.Contains(t)) r.Add(t);
+        }
+        return String.Join(", ", r.ToArray());
+    }
+
+    // Grafikchip ohne Hersteller und Schutzzeichen: "AMD Radeon RX 6800" -> "Radeon RX 6800"
+    public static string GpuKurz(string gpu)
+    {
+        string s = System.Text.RegularExpressions.Regex.Replace(gpu ?? "", @"\((R|TM|r|tm)\)", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\b(NVIDIA|AMD|Intel|Qualcomm)\b\s*", "");
+        return System.Text.RegularExpressions.Regex.Replace(s, @"\s+", " ").Trim();
+    }
+
+    // Läufe desselben Geräts, ältester zuerst. Referenzen und Einträge ohne Zuordnung stehen für sich allein.
+    List<DbEntry> LaeufeVon(DbEntry e)
+    {
+        List<DbEntry> r = new List<DbEntry>();
+        if (e == null) return r;
+        if (!e.IsReference && !String.IsNullOrEmpty(e.GeraetKey)) foreach (DbEntry x in db) if (!x.IsReference && x.GeraetKey == e.GeraetKey) r.Add(x);
+        if (!r.Contains(e)) r.Add(e);
+        r.Sort(delegate(DbEntry a, DbEntry b) { int c = String.Compare(a.Datum, b.Datum, StringComparison.Ordinal); return c != 0 ? c : String.Compare(a.Path, b.Path, StringComparison.Ordinal); });
+        return r;
+    }
+
+    // Füllt, was erst die Anzeige braucht: Bericht aus dem Ordner, alle Befunde mit Erklärung, Läufe des Geräts, Lauf davor
+    void Vervollstaendige(ErgebnisDaten d)
+    {
+        if (d == null || d.Voll) return;
+        d.Voll = true; LaufBericht b = d.Bericht;
+        if (d.Pct.Count == 0 && b.Gruppen.Count > 0) { foreach (KeyValuePair<string, double> kv in b.Gruppen) d.Pct[kv.Key] = kv.Value; d.HatVergleich = true; }
+        if (d.RefName.Length == 0) d.RefName = b.RefName;
+        if (d.NK < 0 && b.NK >= 0) { d.NK = b.NK; d.NW = b.NW; d.NI = b.NI; }
+        // Der Bericht nennt alle Befunde; der Datenbankeintrag älterer Läufe höchstens die wichtigsten. In der KI-Datei stehen
+        // Platzhalter statt Namen, dort gewinnt eine gleich lange Liste der Datenbank.
+        List<string[]> alle = d.Befunde;
+        if (b.Befunde.Count > alle.Count || (b.Befunde.Count == alle.Count && !b.AusKiDatei && !d.VomLauf)) alle = NachDringlichkeit(b.Befunde);
+        d.Befunde = alle; d.Infos.Clear();
+        foreach (string[] z in alle) d.Infos.Add(BefundHilfe.Erklaere(z[0], z[1], z[2]));
+        if (d.Dauer.Length == 0 && b.Dauer.Length > 0) { TimeSpan t; if (TimeSpan.TryParse(b.Dauer, CultureInfo.InvariantCulture, out t)) d.Dauer = LaufDauerText(t); }
+        d.Laeufe = LaeufeVon(d.Eintrag);
+        int i = d.Eintrag != null ? d.Laeufe.IndexOf(d.Eintrag) : -1;
+        d.Vor = i > 0 ? d.Laeufe[i - 1] : null; d.VorBench = null;
+        for (int k = i - 1; k >= 0; k--) if (d.Laeufe[k].OverallScore > 0) { d.VorBench = d.Laeufe[k]; break; }
+        // Befunde des letzten Laufs davor mit Diagnose: Nur dort lässt sich sagen, ob ein Befund neu ist
+        d.VorBefunde = null;
+        for (int k = i - 1; k >= 0; k--)
+        {
+            if (d.Laeufe[k].Module.IndexOf("Diagnose", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            List<string[]> vb = new List<string[]>(); foreach (string z in d.Laeufe[k].BefundListe) vb.Add(BefundTeile(z));
+            if (vb.Count == 0) { string o = EintragOrdner(d.Laeufe[k]); if (o.Length > 0) vb = LaufBericht.Lade(o).Befunde; }
+            if (vb.Count == 0) continue;
+            d.VorBefunde = new Dictionary<string, bool>(); d.VorDiagnose = d.Laeufe[k];
+            foreach (string[] z in vb) d.VorBefunde[BefundHilfe.Schluessel(z[1], z[2])] = true;
+            break;
+        }
+    }
+
+    // Eintrag in der Seitenleiste: sichtbar, sobald es ein Ergebnis dieses PCs gibt, mit der Punktzahl als Pille
     void SetzeErgebnisNav()
     {
         if (navErgebnis == null) return;
-        bool da = erg != null;
-        string h = da && erg.Score > 0 ? erg.Score.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) : "";
+        ErgebnisDaten d = ergEigen; bool da = d != null;
+        string h = da && d.Score > 0 ? d.Score.ToString("N0", Mal.De) : "";
         if (navErgebnis.Hint != h) { navErgebnis.Hint = h; navErgebnis.Invalidate(); }
         ergebnisNavSichtbar = da;
         navErgebnis.Visible = da;
-        if (da) Tip(navErgebnis, "Ergebnis: " + (erg.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(erg.Datum) + ") mit Urteil, Vergleich zur Referenz und den Hauptwerten je Komponente.");
+        if (da) Tip(navErgebnis, "Ergebnis: " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ") mit allen Befunden, Messwerten, Sensoren und dem Verlauf.");
     }
 
     // Letzter Lauf dieses PCs aus der Datenbank als Ergebnis (nach dem Programmstart, nach Änderungen an der Datenbank
-    // und nach einem Lauf ohne Ergebnisseite). Ein Ergebnis des eben beendeten Laufs bleibt stehen.
+    // und nach einem Lauf ohne Ergebnisseite). Ein Ergebnis des eben beendeten Laufs bleibt stehen, ebenso ein anderer
+    // Lauf, der gerade gezeigt wird, solange es ihn noch gibt.
     internal void LadeErgebnisAusDatenbank()
     {
-        if (running || (erg != null && erg.VomLauf)) return;
-        DbEntry e = GetCurrentPcLastRun();
-        erg = e != null ? ErgebnisAusEintrag(e) : null;
+        if (running) return;
+        bool eigenGezeigt = erg == null || Object.ReferenceEquals(erg, ergEigen);
+        if (ergEigen == null || !ergEigen.VomLauf)
+        {
+            DbEntry e = GetCurrentPcLastRun();
+            ergEigen = e != null ? ErgebnisAusEintrag(e) : null;
+        }
+        else if (ergEigen.Eintrag != null) { foreach (DbEntry x in db) if (x.Path == ergEigen.Eintrag.Path) { ergEigen.Eintrag = x; break; } ergEigen.Voll = false; }
+        if (!eigenGezeigt)
+        {
+            DbEntry neu = null; if (erg.Eintrag != null) foreach (DbEntry x in db) if (x.Path == erg.Eintrag.Path) { neu = x; break; }
+            erg = neu != null ? ErgebnisAusEintrag(neu) : ergEigen;
+        }
+        else erg = ergEigen;
         ergVeraltet = erg != null; ergBewegung = false;
         SetzeErgebnisNav();
         if (curPage == ergebnisPage && ergebnisPage >= 0)
         {
             if (erg == null) ShowPage(0);
-            else { FuelleErgebnis(); OrdneErgebnis(); }
+            else FuelleErgebnis();
         }
     }
 
-    // Öffnet die Ergebnisseite mit dem letzten Lauf (Karte "Letzter Lauf" der Startseite, Kasten auf der Seite Benchmark)
+    // Öffnet die Ergebnisseite mit dem letzten Lauf dieses PCs (Seitenleiste, Startseite, Kasten auf der Seite Benchmark)
     internal void ZeigeLetztesErgebnis()
     {
         if (running) return;
-        if (erg == null) LadeErgebnisAusDatenbank();
-        if (erg != null && ergebnisPage >= 0) ShowPage(ergebnisPage);
+        if (ergEigen == null) LadeErgebnisAusDatenbank();
+        if (ergEigen == null || ergebnisPage < 0) return;
+        if (!Object.ReferenceEquals(erg, ergEigen)) { WechsleLauf(ergEigen); ergReiter.Setze(ANS_UEBERSICHT); }
+        ShowPage(ergebnisPage);
     }
+
+    void WechsleLauf(ErgebnisDaten d)
+    {
+        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = 0; ergKomponente = "CPU"; ergLaufwerk = ""; ergSensorLast = true; ergRohtext = false;
+    }
+
+    // Öffnet einen beliebigen Lauf der Datenbank in der Ergebnisseite; ansicht < 0 behält den gewählten Reiter
+    internal void ZeigeLauf(DbEntry e, int ansicht)
+    {
+        if (running || e == null || ergebnisPage < 0) return;
+        if (erg == null || erg.Eintrag == null || erg.Eintrag.Path != e.Path)
+            WechsleLauf(ergEigen != null && ergEigen.Eintrag != null && ergEigen.Eintrag.Path == e.Path ? ergEigen : ErgebnisAusEintrag(e));
+        if (ansicht >= 0) { ergReiter.Setze(ansicht); ergVeraltet = true; }
+        if (curPage == ergebnisPage) { content.AutoScrollPosition = new Point(0, 0); FuelleErgebnis(); SetzeNavWahl(); }
+        else ShowPage(ergebnisPage);
+    }
+
+    // Eintrag der Seitenleiste zur Seite: der eigene letzte Lauf gehört zu "Ergebnis", jeder andere zur Datenbank
+    internal bool ErgFremd { get { return erg != null && !Object.ReferenceEquals(erg, ergEigen) && (ergEigen == null || ergEigen.Eintrag == null || erg.Eintrag == null || ergEigen.Eintrag.GeraetKey != erg.Eintrag.GeraetKey); } }
+    void SetzeNavWahl()
+    {
+        bool fremd = curPage == ergebnisPage && ErgFremd;
+        for (int k = 0; k < nav.Count; k++) nav[k].Selected = (k == curPage) || (k == 9 && (fremd || (curPage >= 0 && curPage == vergleichPage)));
+        if (navErgebnis != null) navErgebnis.Selected = curPage == ergebnisPage && !fremd;
+    }
+
+    // Auswahl eines Laufs desselben Geräts, neuester zuerst
+    internal ContextMenu LaufMenue()
+    {
+        ContextMenu m = new ContextMenu(); if (erg == null) return m;
+        List<DbEntry> l = erg.Laeufe; int n = 0;
+        for (int i = l.Count - 1; i >= 0 && n < 25; i--, n++)
+        {
+            DbEntry e = l[i]; string t = DatumKurz(e.Datum), k = ModuleKurz(e.Module);
+            if (e.OverallScore > 0) t += "   " + e.OverallScore.ToString("N0", Mal.De) + " Punkte";
+            if (k.Length > 0) t += "   " + k;
+            MenuItem mi = new MenuItem(t, delegate { ZeigeLauf(e, -1); }); mi.Checked = erg.Eintrag != null && e.Path == erg.Eintrag.Path; mi.RadioCheck = true; m.MenuItems.Add(mi);
+        }
+        if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere auf der Seite Datenbank ...", l.Count - n), delegate { ShowPage(9); }));
+        if (n > 0) m.MenuItems.Add(new MenuItem("-"));
+        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { ShowPage(9); }));
+        return m;
+    }
+    void ZeigeLaufwahl() { if (erg != null) LaufMenue().Show(btnErgLauf, new Point(0, btnErgLauf.Height + UI.S(2))); }
 
     // "Referenz ändern": Seite Benchmark bei der Wahl der Referenz, darüber das Band "Zurück zum Ergebnis". Das Band
     // verschwindet beim nächsten Seitenwechsel und beim Start eines Laufs.
@@ -459,8 +530,8 @@ public partial class DiagGui
         StartRun();
     }
 
-    // Zeigt die Ergebnisseite nach einem Lauf. Punktzahl, Balken und Ringe laufen dabei einmal auf ihren Wert (ab v4.07),
-    // bei jeder späteren Rückkehr steht sofort der Endstand (ab v4.08).
+    // Zeigt die Ergebnisseite nach einem Lauf. Bogen und Balken laufen dabei einmal auf ihren Wert (ab v4.07), bei jeder
+    // späteren Rückkehr steht sofort der Endstand (ab v4.08).
     void ZeigeErgebnis()
     {
         if (resultDashboard == null || ergebnisPage < 0) return;
@@ -471,21 +542,14 @@ public partial class DiagGui
     // Die Werte selbst stehen schon fest; ohne Bewegung (Einstellungen, Remotesitzung) erscheint sofort der Endstand.
     void StarteErgebnisBewegung()
     {
-        System.Globalization.CultureInfo de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-        int ziel = resScore;
-        Bewegung.Starte(resultDashboard, Bewegung.DauerErgebnis, delegate(double t) {
-            if (ziel > 0 && lblResScore != null) lblResScore.Text = ((int)Math.Round(ziel * t)).ToString("N0", de);
-            foreach (PercentBar pb in resBalken) if (!pb.IsDisposed) pb.Anteil = t;
-            foreach (RingAnzeige ra in resRinge) if (!ra.IsDisposed) ra.Anteil = t;
-        });
+        Bewegung.Starte(resultDashboard, Bewegung.DauerErgebnis, delegate(double t) { ergFlaeche.Anteil = t; ergFlaeche.NurMalen(); });
     }
 
     // Beim Wechsel auf die Seite (aus ShowPage): Inhalt nur aufbauen, wenn sich das Ergebnis geändert hat
     void ErgebnisSeiteGezeigt()
     {
         if (erg == null) return;
-        if (ergVeraltet) FuelleErgebnis();
-        OrdneErgebnis();
+        if (ergVeraltet) FuelleErgebnis(); else OrdneErgebnis();
         if (ergBewegung) { ergBewegung = false; StarteErgebnisBewegung(); }
     }
 
@@ -496,7 +560,8 @@ public partial class DiagGui
         DbEntry e = null;
         if (!String.IsNullOrEmpty(outDir))
             foreach (DbEntry dbe in db) { if (ErgebnisOrdnerPasst(outDir, dbe.Ordner)) { e = dbe; break; } }
-        erg = ErgebnisAusLauf(e);
+        ergEigen = ErgebnisAusLauf(e);
+        WechsleLauf(ergEigen); ergReiter.Setze(ANS_UEBERSICHT);
         FuelleErgebnis();
         ergBewegung = true;
         SetzeErgebnisNav();
@@ -507,137 +572,15 @@ public partial class DiagGui
     {
         if (erg == null || resultDashboard == null) return;
         ergVeraltet = false; ergebnisAufbauten++;
-        ErgebnisDaten d = erg; DbEntry e = d.Eintrag;
-        System.Globalization.CultureInfo de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-        resultDashboard.SuspendLayout();
-        lblDashMeta.Text = d.Meta;
-
-        // Urteil aus den Befunden des Laufs
-        if (d.NK < 0) { lblResVerdict.Text = "Befunde nicht gespeichert"; lblResVerdict.ForeColor = UI.Muted; lblResCounts.Text = "Dieser Eintrag trägt keine Befunde (Import oder älterer Lauf)."; }
-        else
-        {
-            if (d.NK > 0) { lblResVerdict.Text = d.NK == 1 ? "1 kritischer Befund" : d.NK + " kritische Befunde"; lblResVerdict.ForeColor = UI.Crit; }
-            else if (d.NW > 0) { lblResVerdict.Text = d.NW == 1 ? "1 Warnung" : d.NW + " Warnungen"; lblResVerdict.ForeColor = UI.Warn; }
-            else { lblResVerdict.Text = "Keine Auffälligkeiten"; lblResVerdict.ForeColor = UI.Ok; }
-            lblResCounts.Text = String.Format("{0} kritisch  ·  {1} Warnungen  ·  {2} Hinweise", d.NK, d.NW, d.NI);
-        }
-
-        resScore = d.Score; resBalken.Clear(); resRinge.Clear();
-        lblResScore.Text = d.Score > 0 ? d.Score.ToString("N0", de) : "";
-        lblResScoreSub.Text = d.Score > 0 ? "Punkte gesamt" : "";
-        lblResScore.ForeColor = UI.Accent;
-
-        pnlDashPills.SuspendLayout();
-        while (pnlDashPills.Controls.Count > 0) { Control c = pnlDashPills.Controls[0]; pnlDashPills.Controls.RemoveAt(0); c.Dispose(); }
-        if (e != null)
-        {
-            if (!String.IsNullOrEmpty(e.CpuDisplay)) pnlDashPills.Controls.Add(new PillLabel(e.CpuDisplay));
-            if (!String.IsNullOrEmpty(e.Gpu)) pnlDashPills.Controls.Add(new PillLabel(e.Gpu));
-            if (!String.IsNullOrEmpty(e.Ram)) pnlDashPills.Controls.Add(new PillLabel(e.Ram));
-            foreach (string dp in DiskPills(e.Disk)) { PillLabel pl = new PillLabel(dp); Tip(pl, e.Disk); pnlDashPills.Controls.Add(pl); }
-        }
-        pnlDashPills.ResumeLayout(false);
-
-        // Wichtigste Befunde: kritische zuerst, dann Warnungen, höchstens fünf; der Verweis auf den Bericht steht immer
-        // als letztes Element darunter (bis v4.07 konnte er über dem Text landen)
-        FlowLayoutPanel pf = kResFind.Inhalt;
-        kResFind.Leere(lnkResAll);
-        pf.SuspendLayout();
-        int shown = 0;
-        foreach (string[] b in d.Befunde)
-        {
-            if (shown >= 5) break;
-            Panel r = new Panel(); r.BackColor = UI.Panel; r.Margin = new Padding(0, 0, 0, UI.S(6));
-            Badge bd = new Badge(b[0] == "KRITISCH" ? "Kritisch" : "Warnung", b[0] == "KRITISCH" ? "crit" : "warn"); bd.Width = Math.Max(bd.Width, UI.S(72)); bd.Location = new Point(0, UI.S(1));
-            Label lt = Lbl(b[2], UI.SchriftHinweis, false, UI.Text); lt.AutoSize = false; lt.Location = new Point(bd.Width + UI.S(10), UI.S(1));
-            // ab v4.18 (Idee 28): höchstens drei Zeilen, ein längerer Befund endet mit "…"; der volle Text steht im Hinweis.
-            // Bis v4.17 endete ein langer Befund mitten im Wort ("(ausgefa").
-            lt.AutoEllipsis = true;
-            Tip(lt, (b[1].Length > 0 ? b[1] + ": " : "") + b[2]);
-            Tip(bd, (b[1].Length > 0 ? b[1] + ": " : "") + b[2]);
-            r.Controls.Add(bd); r.Controls.Add(lt);
-            // Text bricht an der Breite der Karte um, die Zeile wird so hoch wie der Text (höchstens drei Zeilen)
-            r.Resize += delegate { BefundzeileOrdnen(r, bd, lt); };
-            r.Height = bd.Height + UI.S(2);
-            kResFind.Zeile(r);
-            shown++;
-        }
-        string hinweis = "";
-        if (d.NK < 0) hinweis = "Die Befunde dieses Laufs sind nicht gespeichert.";
-        else if (shown == 0 && d.NK + d.NW > 0) hinweis = "Die Befunde dieses Laufs stehen im Bericht.";
-        else if (shown == 0) hinweis = d.NI > 0 ? "Keine kritischen Befunde und keine Warnungen. " + (d.NI == 1 ? "1 Hinweis steht" : d.NI + " Hinweise stehen") + " im Bericht." : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.";
-        else if (d.NK + d.NW > shown) hinweis = String.Format("und {0} weitere", d.NK + d.NW - shown);
-        if (hinweis.Length > 0) { Label l = Lbl(hinweis, shown == 0 ? UI.SchriftText : UI.SchriftHinweis, false, shown == 0 ? UI.Text : UI.Muted); l.Margin = new Padding(0, 0, 0, UI.S(2)); kResFind.Frei(l); }
-        lnkResAll.Visible = File.Exists(d.Html);
-        pf.Controls.Add(lnkResAll); pf.Controls.SetChildIndex(lnkResAll, pf.Controls.Count - 1);
-        pf.ResumeLayout(true);
-
-        // Vergleich mit der Referenz je Komponente (nur mit Benchmark in diesem Lauf)
-        FlowLayoutPanel pc = kResCmp.Inhalt;
-        kResCmp.Leere(lblResRef);
-        pc.SuspendLayout();
-        // Verweise der Seite folgen Farbschema und Akzent auch nach einem Wechsel
-        foreach (LinkLabel ll in new LinkLabel[] { lnkResRef, lnkResAll }) if (ll != null) { ll.LinkColor = UI.Accent; ll.ActiveLinkColor = UI.AccentHover; }
-        bool bench = e != null && e.HasBench;
-        if (d.HatVergleich)
-        {
-            lblResRef.Text = "100 % = " + RefLabelText(); lblResRef.ForeColor = UI.Muted;
-            kResCmp.Frei(lblResRef);
-            for (int g = 0; g < resGruppen.Length; g++)
-            {
-                double pct; bool hat = d.Pct.TryGetValue(resGruppen[g], out pct);
-                FlowLayoutPanel r = new FlowLayoutPanel(); r.AutoSize = true; r.WrapContents = false; r.BackColor = UI.Panel; r.Margin = new Padding(0, 0, 0, UI.S(6));
-                Label ln = Lbl(resNamen[g], UI.SchriftText, false, UI.Text); ln.AutoSize = false; ln.Size = new Size(UI.S(120), UI.S(20)); ln.Margin = new Padding(0);
-                r.Controls.Add(ln);
-                if (!hat)
-                {
-                    // Gruppe in diesem Lauf nicht gemessen (abgewählt oder übersprungen): Zeile bleibt, damit das Fehlen auffällt
-                    Label lx = Lbl("nicht gemessen", UI.SchriftText, false, UI.Muted); lx.Margin = new Padding(0);
-                    r.Controls.Add(lx); kResCmp.Frei(r);
-                    continue;
-                }
-                PercentBar pb = new PercentBar(); pb.Percent = pct; pb.Size = new Size(UI.S(120), UI.S(10)); pb.Margin = new Padding(0, UI.S(6), UI.S(10), 0);
-                Tip(pb, "Strich = Referenz (100 %). Langsamer als die Referenz heißt nicht defekt, nur langsamer als dieser PC.");
-                Label lv = Lbl(pct.ToString("0") + " %  " + RatingWord(pct), UI.SchriftText, true, UI.Text); lv.Margin = new Padding(0);
-                resBalken.Add(pb);
-                r.Controls.Add(pb); r.Controls.Add(lv);
-                kResCmp.Frei(r);
-            }
-        }
-        else if (bench)
-        {
-            // Lauf vor v4.08 oder ohne Referenz: nichts nachrechnen, sondern sagen, was fehlt (Vorgabe 11)
-            Label l = Lbl("Der Vergleich mit der Referenz ist bei diesem Lauf nicht gespeichert (Lauf vor Version 4.08 oder ohne Referenz). Die Prozentwerte stehen im Bericht; der nächste Lauf speichert sie mit.", UI.SchriftText, false, UI.Muted); l.Margin = new Padding(0, 0, 0, UI.S(4));
-            kResCmp.Frei(l);
-        }
-        pc.ResumeLayout(true);
-        ErgZeige(kResCmp.Karte, d.HatVergleich || bench);
-
-        // Komponenten: nur mit Messwerten
-        while (pnlResTiles.Controls.Count > 0) { Control c = pnlResTiles.Controls[0]; pnlResTiles.Controls.RemoveAt(0); c.Dispose(); }
-        if (e != null)
-        {
-            double mt = e.Get("CPU|MT"), st = e.Get("CPU|ST");
-            if (mt > 0) pnlResTiles.Controls.Add(ResTile("Prozessor", UI.IcoCpu, mt.ToString("N0", de), "Punkte, alle Kerne", st > 0 ? "Ein Kern: " + st.ToString("N0", de) + " Punkte" : "", ErgPct("CPU")));
-            double rend = e.Get("GPU|REND"), rend1 = e.Get("GPU|REND1"), vmb = e.Get("GPU|VMB");
-            if (rend > 0) pnlResTiles.Controls.Add(ResTile("Grafik", UI.IcoGpu, rend.ToString("N1", de) + " FPS", "Bilder je Sekunde im Rendertest", rend1 > 0 ? "1 % der langsamsten Bilder: " + rend1.ToString("N1", de) + " FPS" : "", ErgPct("GPU")));
-            else if (vmb > 0) pnlResTiles.Controls.Add(ResTile("Grafik", UI.IcoGpu, vmb.ToString("N1", de) + " GB/s", "Speicherdurchsatz", "", ErgPct("GPU")));
-            double rL = e.Get("RAM|Lesen"), rLat = e.Get("RAM|Latenz");
-            if (rL > 0) pnlResTiles.Controls.Add(ResTile("Arbeitsspeicher", UI.IcoRam, rL.ToString("N1", de) + " GB/s", "Lesen", rLat > 0 ? "Latenz: " + rLat.ToString("N0", de) + " ns" : "", ErgPct("RAM")));
-            double sr = 0, r1 = 0;
-            foreach (KeyValuePair<string, double> kv in e.Werte)
-            {
-                if (kv.Key.StartsWith("DISK|") && kv.Key.EndsWith("|SR") && kv.Value > sr) sr = kv.Value;
-                if (kv.Key.StartsWith("DISK|") && kv.Key.EndsWith("|R1") && kv.Value > r1) r1 = kv.Value;
-            }
-            if (sr > 0) pnlResTiles.Controls.Add(ResTile("Laufwerk", UI.IcoDisk, sr.ToString("N0", de) + " MB/s", "Lesen am Stück, schnellstes Laufwerk", r1 > 0 ? "4K-Zufallszugriff: " + r1.ToString("N0", de) + " IOPS" : "", ErgPct("Laufwerke")));
-        }
-        ErgZeige(btnDashVerlauf, e != null);
-        ErgZeige(btnDashKi, File.Exists(d.Ki));
-        ErgZeige(btnDashFolder, Directory.Exists(d.Ordner));
-        btnDashOpenHtml.Enabled = File.Exists(d.Html);
-        resultDashboard.ResumeLayout(false);
-        OrdneErgebnis();
+        Vervollstaendige(erg);
+        SetText(btnErgLauf, DatumKurz(erg.Datum) + "  \u25BE");
+        string m = ModuleKurz(erg.Eintrag != null ? erg.Eintrag.Module : erg.Bericht.Module);
+        SetText(lblDashMeta, erg.Name + (m.Length > 0 ? ", " + m : "") + (erg.Dauer.Length > 0 ? " in " + erg.Dauer : ""));
+        Tip(lblDashMeta, lblDashMeta.Text + (erg.Bericht.Version.Length > 0 ? ". Gemessen mit Version " + erg.Bericht.Version + "." : "."));
+        ErgZeige(btnDashAgain, !ErgFremd);
+        ReiterLeiste.Reiter rb = ergReiter.Alle[ANS_BEFUNDE]; int n = erg.Wichtig; rb.Zahl = n > 0 ? n.ToString(Mal.De) : ""; rb.Stufe = erg.NK > 0 ? "crit" : "warn"; ergReiter.Invalidate();
+        SetzeSeitengrund();
+        OrdneErgebnis(true);
     }
 
     // Prozent der Referenz für eine Gruppe des gezeigten Ergebnisses, sonst NaN

@@ -6,12 +6,12 @@
 
 **Portable Diagnose-, Benchmark-, Stresstest-, Reparatur- und Optimierungs-Suite für Windows 10 & 11.**
 
-[![Version](https://img.shields.io/badge/Version-4.18-0284c7.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-4.19%20Vorabversion-0284c7.svg)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/Changelog-MD-6366f1.svg)](CHANGELOG.md)
 [![Lizenz](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Plattform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078d4.svg)]()
 [![Laufzeit](https://img.shields.io/badge/PowerShell-5.1%20%7C%20C%23%205-1e293b.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-1250%2B%20bestanden-22c55e.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-1270%2B%20bestanden-22c55e.svg)](tests/)
 [![Portabel](https://img.shields.io/badge/USB-Zero--Footprint-f59e0b.svg)]()
 
 <br/>
@@ -27,7 +27,7 @@
 
 <br/><br/>
 
-<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.18 Oberfläche" width="850" />
+<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.19 Oberfläche" width="850" />
 
 <br/><br/>
 
@@ -80,6 +80,7 @@ Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\�
 * **Optimierung:** Über 160 praxisnahe Windows-Tuning-Optionen in 14 Kategorien (Datenschutz, Telemetrie, Gaming-Latenzen, Dienste und visuelle Effekte). Jede Maßnahme besitzt eine definierte Risikostufe, wird im Änderungsprotokoll erfasst und kann jederzeit einzeln oder als Gruppe wieder rückgängig gemacht werden.
 * **System-Umzug:** Transparente Sicherung persönlicher Daten, Bibliotheken, Desktop-Layout und Programme vor einer Windows-Neuinstallation auf Wechsellaufwerke oder Netzlaufwerke inklusive 1-Klick-Wiederherstellung. Sicherheitskritische Daten (wie Browser-Passwörter oder Zugangsdaten) werden aus Datenschutzgründen prinzipbedingt ausgeschlossen.
 * **Tools:** Portable Werkzeuge (CPU-Z, GPU-Z, MSI Afterburner, Revo Uninstaller, MiniTool Partition Wizard, WizTree), Windows-Schnellstarter (UEFI-Neustart, Datenträgerverwaltung, Geräte-Manager, Zuverlässigkeitsverlauf) und 28 Softwarepakete über winget, jede Installation mit Rückweg über die Seite *Änderungen*.
+* **Ergebnisse im Programmfenster (ab 4.19):** Übersicht, Befunde mit nächsten Schritten, Messwerte, Sensorkurven, Verlauf und alle Berichtsdetails jedes gespeicherten Laufs, dazu der Vergleich von bis zu sechs Läufen. Der HTML-Bericht entsteht weiterhin und lässt sich weitergeben.
 * **Interaktives HTML5-Dashboard:** 100 % offline-fähiges Fluent 2-Dashboard für flexible Multi-System-Vergleiche. Ermöglicht die synoptische Gegenüberstellung beliebiger Systeme aus der Datenbank gegen hinterlegte Referenzprofile (Desktop High-End, Mittelklasse, Notebook, Mini-PC), inklusive Bestwert-Hervorhebung, Canvas-Sensorverlaufskurven (mit Benchmark-Fallback) und physikalischem 230V-Netzteil-Effizienzkalkulator mit EU-Wirkungsgradkurven (80 PLUS).
 
 ---

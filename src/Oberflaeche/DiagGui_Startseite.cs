@@ -354,7 +354,7 @@ public partial class DiagGui
         toolRows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.4f));
 
         Control rowSensA = CreateToolItem(UI.IcoSens, "Sensoren live", "Temperatur, Takt, Lüfter laufend ansehen", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbA = CreateToolItem(UI.IcoDb, "Vergleichsdatenbank", db.Count + " Systeme, im Dashboard vergleichen", delegate { ShowPage(9); }, "Öffnet die Vergleichsdatenbank aller gespeicherten Messungen.");
+        Control rowDbA = CreateToolItem(UI.IcoDb, "Vergleichsdatenbank", db.Count + " Systeme ansehen und vergleichen", delegate { ShowPage(9); }, "Öffnet die Vergleichsdatenbank aller gespeicherten Messungen.");
         Control rowToolsA = CreateToolItem(UI.IcoTools, "Tools", "Portable Werkzeuge, Programme, BIOS-Neustart", delegate { ShowPage(6); }, "Öffnet die Werkzeugseite mit portablen Hilfsprogrammen und Windows-Schnellstartern.");
 
         toolRows.Controls.Add(rowSensA, 0, 0);
@@ -617,8 +617,8 @@ public partial class DiagGui
         pnlButtons.Margin = new Padding(0);
 
         Button btnOpenRep = new PrimaryButton();
-        // ab v4.08 kurz "Bericht": mit dem neuen Knopf "Ergebnis" passte die Zeile sonst nicht mehr neben die Befunde
-        btnOpenRep.Text = "Bericht";
+        // ab v4.19 zuerst das Ergebnis im Fenster, der HTML-Bericht steht als letzter Knopf
+        btnOpenRep.Text = "Ergebnis";
         btnOpenRep.FlatStyle = FlatStyle.Flat;
         btnOpenRep.FlatAppearance.BorderSize = 0;
         btnOpenRep.BackColor = UI.Accent;
@@ -632,14 +632,13 @@ public partial class DiagGui
         btnOpenRep.Cursor = Cursors.Hand;
         btnOpenRep.UseVisualStyleBackColor = false;
         btnOpenRep.Enabled = (lastRun != null);
-        Tip(btnOpenRep, "Öffnet den vollständigen HTML-Bericht des letzten Laufs.");
+        Tip(btnOpenRep, "Zeigt den letzten Lauf dieses PCs: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details.");
         DbEntry targetRun = lastRun;
-        btnOpenRep.Click += delegate { if (targetRun != null) OpenEntry(targetRun); };
+        btnOpenRep.Click += delegate { ZeigeLetztesErgebnis(); };
         pnlButtons.Controls.Add(btnOpenRep);
 
-        // ab v4.08: führt zur Ergebnisseite mit diesem Lauf (Urteil, Vergleich zur Referenz, Hauptwerte)
         Button btnErgebnis = new Button();
-        btnErgebnis.Text = "Ergebnis";
+        btnErgebnis.Text = "Verlauf";
         btnErgebnis.FlatStyle = FlatStyle.Flat;
         btnErgebnis.FlatAppearance.BorderColor = UI.Accent;
         btnErgebnis.FlatAppearance.BorderSize = 1;
@@ -655,12 +654,12 @@ public partial class DiagGui
         btnErgebnis.UseVisualStyleBackColor = false;
         btnErgebnis.MouseEnter += delegate { btnErgebnis.ForeColor = UI.OnAccent; };
         btnErgebnis.MouseLeave += delegate { btnErgebnis.ForeColor = UI.Accent; };
-        Tip(btnErgebnis, "Öffnet die Ergebnisseite mit dem letzten Lauf dieses PCs: Urteil, Vergleich zur Referenz und Hauptwerte je Komponente.");
-        btnErgebnis.Click += delegate { ZeigeLetztesErgebnis(); };
+        Tip(btnErgebnis, "Zeigt die Punkte und Messwerte dieses PCs über alle Läufe.");
+        btnErgebnis.Enabled = (lastRun != null); btnErgebnis.Click += delegate { if (targetRun != null) OpenDeviceHistory(targetRun); };
         pnlButtons.Controls.Add(btnErgebnis);
 
         Button btnDash = new Button();
-        btnDash.Text = "Dashboard";
+        btnDash.Text = "Vergleich";
         btnDash.FlatStyle = FlatStyle.Flat;
         btnDash.FlatAppearance.BorderColor = UI.Accent;
         btnDash.FlatAppearance.BorderSize = 1;
@@ -676,11 +675,11 @@ public partial class DiagGui
         btnDash.UseVisualStyleBackColor = false;
         btnDash.MouseEnter += delegate { btnDash.ForeColor = UI.OnAccent; };
         btnDash.MouseLeave += delegate { btnDash.ForeColor = UI.Accent; };
-        Tip(btnDash, "Öffnet das interaktive Dashboard zum grafischen Vergleich mit anderen Systemen.");
-        btnDash.Click += delegate { OpenDashboard(); };
+        Tip(btnDash, "Stellt diesen PC den zuletzt gemessenen Geräten der Datenbank gegenüber.");
+        btnDash.Click += delegate { ZeigeVergleich(new List<DbEntry>()); };
         pnlButtons.Controls.Add(btnDash);
         Button btnVerlauf = new Button();
-        btnVerlauf.Text = "Verlauf";
+        btnVerlauf.Text = "Bericht";
         btnVerlauf.FlatStyle = FlatStyle.Flat;
         btnVerlauf.FlatAppearance.BorderColor = UI.Accent;
         btnVerlauf.FlatAppearance.BorderSize = 1;
@@ -696,9 +695,8 @@ public partial class DiagGui
         btnVerlauf.UseVisualStyleBackColor = false;
         btnVerlauf.MouseEnter += delegate { btnVerlauf.ForeColor = UI.OnAccent; };
         btnVerlauf.MouseLeave += delegate { btnVerlauf.ForeColor = UI.Accent; };
-        Tip(btnVerlauf, "\u00D6ffnet das interaktive Dashboard im Verlaufsmodus f\u00FCr diesen PC.");
-        DbEntry devHistoryTarget = lastRun;
-        btnVerlauf.Click += delegate { if (devHistoryTarget != null) OpenDeviceHistory(devHistoryTarget); };
+        Tip(btnVerlauf, "Öffnet den HTML-Bericht des letzten Laufs im Browser.");
+        btnVerlauf.Enabled = (lastRun != null); btnVerlauf.Click += delegate { if (targetRun != null) OpenEntry(targetRun); };
         pnlButtons.Controls.Add(btnVerlauf);
         actGrid.Controls.Add(pnlButtons, 0, 0);
 
@@ -1577,7 +1575,7 @@ e.Result = items;
             string[][] steps = new string[][] {
                 new string[] { "1. Ablauf wählen", "Hake in der linken Leiste die gewünschten Module an (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Du kannst mehrere Module beliebig kombinieren." },
                 new string[] { "2. Starten", "Klicke unten rechts auf den Startknopf. Vor dem Start zeigt die Leiste die geschätzte Gesamtdauer aller gewählten Prüfungen an." },
-                new string[] { "3. Bericht lesen", "Nach Abschluss öffnet sich automatisch der detaillierte HTML-Bericht. Alle Befunde sind nach Dringlichkeit (Kritisch, Warnung, Hinweis) gegliedert." },
+                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Ältere Läufe öffnet die Auswahl neben dem Titel oder ein Doppelklick in der Datenbank. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
                 new string[] { "4. Änderungen rückgängig machen", "Wartungs- und Optimierungsmaßnahmen werden im Änderungsprotokoll erfasst und können auf der Seite Änderungen einzeln zurückgenommen werden." }
             };
 

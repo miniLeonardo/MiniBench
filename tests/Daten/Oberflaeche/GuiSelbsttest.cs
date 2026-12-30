@@ -9,7 +9,9 @@ public static class GuiSelbsttest
     [System.STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length > 1 && args[0] == "-LiesBericht") { System.Console.OutputEncoding = System.Text.Encoding.UTF8; return LiesBericht(args[1]); }
         root = args.Length > 0 ? args[0] : "";
+        if (args.Length > 1 && args[1].IndexOf('/') > 0) { fallTeil = int.Parse(args[1].Split('/')[0]); fallTeile = int.Parse(args[1].Split('/')[1]); }
         System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
         Fall("UI.Skalierung", UiSkalierung);
         Fall("UI.Farbschema", UiFarbschema);
@@ -100,7 +102,16 @@ public static class GuiSelbsttest
         Fall("Sensoren.ImLauf", SensorenImLauf);
         Fall("Einstellungen.SicherSchreiben", EinstellungenSicherSchreiben);
         Fall("Hintergrund.Startknopf", HintergrundStartknopf);
-        Fall("Ergebnis.LangerBefund", ErgebnisLangerBefund);
+        Fall("Befunde.Titel", BefundeTitel);
+        Fall("Befunde.Ratschlaege", BefundeRatschlaege);
+        Fall("Lauf.Textbericht", LaufTextbericht);
+        Fall("Lauf.KiDatei", LaufKiDatei);
+        Fall("Lauf.Anhang", LaufAnhang);
+        Fall("Ergebnis.Ansichten", ErgebnisAnsichten);
+        Fall("Ergebnis.Laufwahl", ErgebnisLaufwahl);
+        Fall("Vergleich.Seite", VergleichSeite);
+        Fall("Lauf.Weitergeben", LaufWeitergeben);
+        Fall("Vorabversion.Kennzeichen", VorabKennzeichen);
         Fall("Wartung.Schnellstart", WartungSchnellstart);
         Fall("Umzug.ScanHintergrund", UmzugScanHintergrund);
         foreach (string l in outLines) System.Console.WriteLine(l);
@@ -109,8 +120,11 @@ public static class GuiSelbsttest
 
     delegate void Pruefung();
     // ab v4.18 mit Dauer je Fall (Zeile ZEIT|Name|ms, Get-GuiSelbsttest legt sie in MinibenchGuiSelbsttestZeit ab)
+    // Zweites Argument "2/4": nur jeder vierte Fall ab dem zweiten, damit sich der Selbsttest auf Prozesse aufteilen lässt
+    static int fallNr, fallTeil = 1, fallTeile = 1;
     static void Fall(string name, Pruefung p)
     {
+        if (fallNr++ % fallTeile != fallTeil - 1) return;
         System.Diagnostics.Stopwatch uhr = System.Diagnostics.Stopwatch.StartNew();
         try { p(); outLines.Add("OK|" + name); }
         catch (System.Exception ex) { outLines.Add("FEHL|" + name + "|" + ex.Message.Replace("\r", " ").Replace("\n", " ")); }
@@ -1077,7 +1091,7 @@ public static class GuiSelbsttest
         b.Append("{\"Format\":\"PC-Diagnose-DB/2\",\"Name\":\"\",\"Computer\":\"").Append(pc).Append("\",\"Datum\":\"").Append(datum).Append("\",\"Quelle\":\"Lauf\",\"Module\":\"Diagnose + Benchmark\",");
         b.Append("\"Hardware\":{\"CPU\":\"AMD Ryzen 5 7600X\",\"Kerne\":6,\"Threads\":12,\"RAM\":\"32 GB DDR5-6000\",\"GPU\":\"Radeon RX 6800\",\"Datentraeger\":\"Samsung SSD 980 1TB (931,5 GB, NVMe, Healthy)\"},");
         b.Append(mitWerten ? "\"Werte\":{\"CPU|MT\":32433,\"CPU|ST\":3086,\"RAM|Lesen\":61.2,\"GPU|REND\":131.2}," : "\"Werte\":{},").Append("\"Ordner\":\"Berichte\\\\X_").Append(datum.Replace(" ", "_").Replace(":", "")).Append("\"");
-        if (mitBefunden) b.Append(",\"Befunde\":{\"Kritisch\":1,\"Warnungen\":1,\"Hinweise\":2,\"Liste\":[\"[HINWEIS] Start: Schnellstart ist aktiv.\",\"[WARNUNG] RAM: XMP inaktiv: 2133 statt 3200 MT/s.\",\"[KRITISCH] Laufwerk: SMART meldet Fehler.\",\"[HINWEIS] Treiber: alt.\"]}");
+        if (mitBefunden) b.Append(",\"Befunde\":{\"Kritisch\":1,\"Warnungen\":1,\"Hinweise\":2,\"Liste\":[\"[INFO] Start: Schnellstart ist aktiv.\",\"[WARNUNG] RAM: XMP inaktiv: 2133 statt 3200 MT/s.\",\"[KRITISCH] SMART: Samsung SSD 980 1TB: SMART-Gesamtstatus FAILED.\",\"[INFO] Treiber: alt.\"]}");
         if (mitVergleich) b.Append(",\"Vergleich\":{\"Referenz\":\"Median Desktop-PCs (7 Systeme)\",\"Stand\":\"2026-11-10\",\"Gruppen\":{\"CPU\":103,\"GPU\":237,\"RAM\":174}}");
         b.Append("}");
         System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.Combine(d, "Datenbank"), pc + "_" + datum.Replace("-", "").Replace(" ", "_").Replace(":", "") + ".json"), b.ToString(), new System.Text.UTF8Encoding(false));
@@ -1193,10 +1207,10 @@ public static class GuiSelbsttest
         Ist(DiagGui.DatumKurz("2026-11-10 14:20") == "10.11.2026 14:20" && DiagGui.DatumKurz("2026-11-10") == "10.11.2026" && DiagGui.DatumKurz("2026-11-10 14:20:33") == "10.11.2026 14:20", "Datum");
         Ist(DiagGui.DatumKurz("gestern") == "gestern" && DiagGui.DatumKurz(null) == "", "unbekannte Form bleibt");
         System.Collections.Generic.List<string[]> alle = new System.Collections.Generic.List<string[]>();
-        alle.Add(new string[] { "HINWEIS", "A", "h1" }); alle.Add(new string[] { "WARNUNG", "B", "w1" }); alle.Add(new string[] { "KRITISCH", "C", "k1" });
+        alle.Add(new string[] { "INFO", "A", "h1" }); alle.Add(new string[] { "WARNUNG", "B", "w1" }); alle.Add(new string[] { "KRITISCH", "C", "k1" });
         alle.Add(new string[] { "WARNUNG", "D", "w2" }); alle.Add(new string[] { "KRITISCH", "E", "k2" }); alle.Add(null);
-        System.Collections.Generic.List<string[]> w = DiagGui.WichtigeBefunde(alle);
-        Ist(w.Count == 4 && w[0][2] == "k1" && w[1][2] == "k2" && w[2][2] == "w1" && w[3][2] == "w2", "kritisch zuerst, sonst Reihenfolge des Laufs");
+        System.Collections.Generic.List<string[]> w = DiagGui.NachDringlichkeit(alle);
+        Ist(w.Count == 5 && w[0][2] == "k1" && w[1][2] == "k2" && w[2][2] == "w1" && w[3][2] == "w2" && w[4][2] == "h1", "kritisch, Warnung, Hinweis, sonst Reihenfolge des Laufs");
     }
 
     // Seite Benchmark: Schalter und Kontrollkästchen (Werte für Vorlagen und Start) bleiben gleich, Bereiche unter Grafik
@@ -1365,55 +1379,245 @@ public static class GuiSelbsttest
         finally { DiagGui.SchnellstartAusVorgabe = null; try { System.IO.Directory.Delete(d, true); } catch { } }
     }
 
-    // ab v4.18 (Idee 28): Ein langer Befund bleibt in der Karte, endet nach höchstens drei Zeilen mit "…" und zeigt den
-    // vollen Text beim Überfahren. Bis v4.17 endete er mitten im Wort ("(ausgefa").
-    static void ErgebnisLangerBefund()
+    // ab v4.19: Titel und Rest eines Befunds. Ein langer Text wird an einer sinnvollen Stelle geteilt, nie mitten im Wort;
+    // der volle Text bleibt erhalten.
+    static void BefundeTitel()
     {
-        string lang = "Datenträger 1 ist derzeit nicht vorhanden (ausgefallen, abgezogen oder USB). " +
-            "Windows meldet den Datenträger nicht mehr, obwohl er beim letzten Lauf noch vorhanden war; Kabel, Anschluss und Stromversorgung prüfen, " +
-            "danach die Diagnose wiederholen. Bleibt er aus, die Daten sichern, solange er noch erreichbar ist.";
-        using (Panel r = new Panel())
-        using (Badge bd = new Badge("Warnung", "warn"))
-        using (Label lt = new Label())
-        {
-            lt.Font = new Font("Segoe UI", UI.SchriftHinweis); lt.AutoSize = false; lt.Text = lang;
-            bd.Width = UI.S(72); lt.Location = new Point(bd.Width + UI.S(10), UI.S(1));
-            r.Controls.Add(bd); r.Controls.Add(lt);
-            r.Width = UI.S(380);
-            DiagGui.BefundzeileOrdnen(r, bd, lt);
-            int zeile = TextRenderer.MeasureText("Ag", lt.Font, new Size(lt.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-            Ist(lt.Right <= r.ClientSize.Width, "Text endet vor dem rechten Rand: " + lt.Right + " / " + r.ClientSize.Width);
-            Ist(lt.Height <= zeile * DiagGui.BefundMaxZeilen + UI.S(2), "höchstens drei Zeilen: " + lt.Height + " bei Zeilenhöhe " + zeile);
-            Ist(r.Height == lt.Height + UI.S(2), "Zeile so hoch wie der Text");
-            lt.Text = "kurz"; DiagGui.BefundzeileOrdnen(r, bd, lt);
-            Ist(lt.Height == System.Math.Max(bd.Height, zeile + UI.S(2)), "kurzer Befund: eine Zeile: " + lt.Height);
-        }
+        BefundInfo b = BefundHilfe.Erklaere("INFO", "SMART", "Samsung SSD 860 EVO 1TB [/dev/sdb]: ungewöhnlich viele Einschaltzyklen (137.869 bei 22.339 Betriebsstunden), meist durch Energiesparfunktionen des Notebooks.");
+        Ist(b.Titel == "Samsung SSD 860 EVO 1TB: ungewöhnlich viele Einschaltzyklen" && b.Rest == b.Text, "Titel ohne Gerätepfad, mit Inhalt: " + b.Titel);
+        b = BefundHilfe.Erklaere("WARNUNG", "Absturz", "Letzter Lauf endete während \"Reparatur: Dienste\": Der PC wurde ohne reguläres Herunterfahren neu gestartet, siehe Ereignisprotokoll und die Datei Checkpoint.log.");
+        Ist(b.Titel == "Letzter Lauf endete während \"Reparatur: Dienste\"", "Doppelpunkt in Anführungszeichen trennt nicht: " + b.Titel);
+        b = BefundHilfe.Erklaere("WARNUNG", "RAM", "XMP inaktiv."); Ist(b.Titel == "XMP inaktiv" && b.Rest == "", "kurzer Befund ganz im Titel: " + b.Titel + "|" + b.Rest);
+        b = BefundHilfe.Erklaere(null, null, null); Ist(b.Titel == "" && b.Schritte != null, "leer");
+        Ist(BefundHilfe.Schluessel("Datenträger", "NVMe Reset: 2x, zuletzt 10.11.2026 10:01.") == BefundHilfe.Schluessel("Datenträger", "NVMe Reset: 5x, zuletzt 15.11.2026 09:00."), "gleicher Befund trotz anderer Zahlen");
+    }
+
+    // ab v4.19: Die nächsten Schritte passen zum Befund. Geprüft sind die Fälle, in denen eine allgemeine Regel falsch riete.
+    static void BefundeRatschlaege()
+    {
+        string s = Rat("Lasttest", "CPU-Takt fällt unter Last um 21 % bei 71 °C: Leistungsgrenze statt Hitze.");
+        Ist(s.Contains("Kühlung ist nicht die Ursache") && !s.Contains("Staub"), "Leistungsgrenze: kein Rat zur Kühlerreinigung: " + s);
+        Ist(Rat("Lasttest", "Prozessor drosselt bei 100 °C.").Contains("Staub"), "Hitze: Kühler prüfen");
+        s = Rat("Leistung", "Beim Benchmark-Start lag bereits 34 % CPU-Last an."); Ist(s.Contains("Andere Programme") && !s.Contains("Kühl"), "Hintergrundlast: " + s);
+        s = Rat("Leistung", "GeForce MX150 Laptop GPU nur mit PCIe 3.0 x4 angebunden."); Ist(!s.Contains("x16-Steckplatz") && s.Contains("fest eingebaut"), "Notebook: kein Rat zum Steckplatz: " + s);
+        s = Rat("Leistung", "GPU Rendertest 0,1-%-Low: 19 % schlechter als bei früheren Läufen auf diesem PC."); Ist(!s.Contains("Steckplatz") && s.Contains("wiederholen"), "Rendertest: " + s);
+        Ist(!Rat("Grafik", "Grafiktreiber ist älter als 12 Monate.").Contains("DDU"), "alter Treiber: kein DDU");
+        // jede Warnung und jeder kritische Befund, den der Quelltext melden kann, hat mindestens einen Schritt
+        int n = 0; System.Text.StringBuilder ohne = new System.Text.StringBuilder();
+        foreach (string f in System.IO.Directory.GetFiles(System.IO.Path.Combine(root, "src"), "*.ps1", System.IO.SearchOption.AllDirectories))
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(f), @"Add-Finding (KRITISCH|WARNUNG) '([^']+)' \(?'((?:[^']|'')+)'"))
+            {
+                // zwei Texte bestehen fast nur aus Platzhaltern; für sie steht hier ein Beispiel
+                n++; string t = m.Groups[3].Value.StartsWith("{0} ({1}): {2}") ? "GeForce RTX 3060 (Grafikkarte): Bildratengrenze aktiv: 238 Bilder/s" : m.Groups[3].Value.StartsWith("{0} {1} in den") ? "2 Bedrohungserkennungen in den letzten 14 Tagen." : System.Text.RegularExpressions.Regex.Replace(m.Groups[3].Value.Replace("''", "'"), @"\{\d[^}]*\}", "1");
+                if (BefundHilfe.Erklaere(m.Groups[1].Value, m.Groups[2].Value, t).Schritte.Length == 0) ohne.Append(" [" + m.Groups[2].Value + ": " + t + "]");
+            }
+        Ist(n > 60 && ohne.Length == 0, n + " Befunde geprüft, ohne Schritt:" + ohne);
+    }
+    static string Rat(string bereich, string text) { return System.String.Join(" ", BefundHilfe.Erklaere("WARNUNG", bereich, text).Schritte); }
+
+    // Testlauf unter tests/Daten/Lauf/Ergebnisseite in den Berichtsordner eines Laufs legen. art: "txt" Textbericht und
+    // Anhang.zip, "ki" nur KI-Datei, "leer" leerer Ordner
+    static string SchreibeBericht(string d, string datum, string art)
+    {
+        string q = System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(root, "tests"), "Daten"), "Lauf"), "Ergebnisseite");
+        string z = System.IO.Path.Combine(System.IO.Path.Combine(d, "Berichte"), "X_" + datum.Replace(" ", "_").Replace(":", "")); System.IO.Directory.CreateDirectory(z);
+        if (art == "leer") return z;
+        System.IO.File.Copy(System.IO.Path.Combine(q, "KI-Analyse_20261110_1420.txt"), System.IO.Path.Combine(z, "KI-Analyse_20261110_1420.txt"), true);
+        if (art == "ki") return z;
+        System.IO.File.Copy(System.IO.Path.Combine(q, "Diagnosebericht.txt"), System.IO.Path.Combine(z, "Diagnosebericht.txt"), true);
+        using (System.IO.FileStream f = new System.IO.FileStream(System.IO.Path.Combine(z, "Anhang.zip"), System.IO.FileMode.Create))
+        using (System.IO.Compression.ZipArchive a = new System.IO.Compression.ZipArchive(f, System.IO.Compression.ZipArchiveMode.Create))
+            foreach (string c in System.IO.Directory.GetFiles(q, "*.csv")) { byte[] b = System.IO.File.ReadAllBytes(c); using (System.IO.Stream o = a.CreateEntry(System.IO.Path.GetFileName(c)).Open()) o.Write(b, 0, b.Length); }
+        return z;
+    }
+
+    // ab v4.19: Aufbau des Textberichts, den die Ergebnisseite liest (Vertrag mit Berichtshilfen.ps1)
+    static void LaufTextbericht()
+    {
         string d = NeuerDatenordner();
         try
         {
+            LaufBericht b = LaufBericht.Lade(SchreibeBericht(d, "2026-11-10 14:20", "txt"));
+            Ist(b.HatText && b.HatAnhang && !b.AusKiDatei && b.Version == "4.09" && b.Start == "10.11.2026 14:20" && b.Ende == "14:27" && b.Dauer == "00:07:28", "Kopf: " + b.Version + ", " + b.Start + ", " + b.Dauer);
+            Ist(b.Module.StartsWith("Diagnose (Vollständig)") && b.Zuverlaessigkeit.StartsWith("10,0 von 10"), "Module und Zuverlässigkeit: " + b.Module + ", " + b.Zuverlaessigkeit);
+            Ist(b.NK == 1 && b.NW == 2 && b.NI == 2 && b.Befunde.Count == 5, "Zähler und Befunde: " + b.Befunde.Count);
+            Ist(b.Befunde[1][0] == "WARNUNG" && b.Befunde[1][1] == "RAM" && b.Befunde[1][2] == "XMP inaktiv: 2133 statt 3200 MT/s.", "Befund in drei Teilen: " + System.String.Join("|", b.Befunde[1]));
+            Ist(b.Zeiten.Count == 5 && b.Zeiten[4].Value == 65, "Zeitbedarf: " + b.Zeiten.Count);
+            Ist(b.Abschnitte.Count == 5 && b.Abschnitte[1].Titel == "Sicherheit, TPM, Secure Boot, BitLocker", "Abschnitte mit lesbarem Titel: " + b.Abschnitte[1].Titel);
+            Ist(b.Abschnitt("System").Wert("Build") == "26300.9974", "Schlüsselzeile");
+            BerichtBlock t = b.Abschnitt("Datenträger").Tabelle("FriendlyName");
+            Ist(t != null && t.Zeilen.Count == 2 && t.Zelle(1, "FriendlyName") == "Samsung SSD 860 EVO 1TB" && t.Zelle(0, "Größe") == "931,5 GB" && t.Zelle(0, "HealthStatus") == "Healthy", "Tabelle: " + (t == null ? "fehlt" : t.Zelle(1, "FriendlyName") + "|" + t.Zelle(0, "Größe")));
+            t = b.Abschnitt("Datenträger").Tabelle("PartitionStyle"); Ist(t != null && t.Titel == "Partitionsschema" && t.Zelle(0, "IsBoot") == "True" && t.Zelle(1, "IsSystem") == "False", "rechtsbündige Spalten");
+            Ist(b.EreignisTage == 14 && b.Ereignisse.Count == 2 && b.Ereignisse[1].Zeit == new System.DateTime(2026, 11, 8, 10, 1, 12) && b.Ereignisse[1].Id == "129" && b.Ereignisse[1].Meldung.StartsWith("Ein Zurücksetzen"), "Ereignisse zeitlich geordnet: " + b.Ereignisse.Count);
+            Ist(b.RefName == "Median Desktop-PCs (7 Systeme)" && b.Gruppen["GPU"] == 237 && b.Gruppen.Count == 4, "Vergleich mit der Referenz aus dem Text: " + b.RefName);
+            string[] k = LaufBericht.Kurzdaten(b.Ordner); Ist(k[0] == "26300" && k[1] == "F33", "Windows-Build und BIOS für den Verlauf: " + System.String.Join("|", k));
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.19: Ohne Textbericht (Importe aus Sicherungen) liefert die KI-Datei dieselben Teile
+    static void LaufKiDatei()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            LaufBericht b = LaufBericht.Lade(SchreibeBericht(d, "2026-11-10 14:20", "ki"));
+            Ist(b.HatText && b.AusKiDatei && b.Version == "4.09" && b.Abschnitte.Count == 5 && b.Befunde.Count == 5 && b.NK == 1, "Kopf, Befunde, Abschnitte: " + b.Abschnitte.Count + ", " + b.Befunde.Count + ", v" + b.Version);
+            Ist(b.Abschnitt("System").Wert("Computername") == "<PC>", "Platzhalter bleiben stehen");
+            Ist(b.Tests.Count >= 2 && b.Tests[b.Tests.Count - 1][1] == "Hinweis", "Einzeltests: " + b.Tests.Count);
+            Ist(!b.HatAnhang && b.Messwerte.Count == 0 && b.VerlaufLasttest.Anzahl == 0 && b.Bildzeiten.Count == 0, "ohne Anhang keine Messreihen");
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.19: Messreihen aus Anhang.zip; beschädigte und fehlende Dateien ergeben leere Listen, keine Ausnahme
+    static void LaufAnhang()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            string o = SchreibeBericht(d, "2026-11-10 14:20", "txt"); LaufBericht b = LaufBericht.Lade(o);
+            BerichtMesswert m = b.Messwert("CPU", "Mehrkern"); Ist(b.Messwerte.Count == 7 && m != null && m.Wert == 32433 && m.Referenz == 103 && m.Hinweis == "12 Threads; \"Probe\"", "Messwert mit Referenz und maskiertem Hinweis: " + b.Messwerte.Count);
+            Ist(double.IsNaN(b.Messwert("GPU", "Rendertest 1-%-Low (Grafikkarte)").Referenz), "ohne Referenz: nicht 0 %");
+            Ist(b.Messwerte[5].Laufwerk == "Samsung SSD 980 1TB (C:)" && b.Messwerte[5].Art == "seq. lesen", "Laufwerk und Art getrennt: " + b.Messwerte[5].Laufwerk);
+            BerichtVerlauf v = b.VerlaufLasttest; Ist(v.Anzahl == 40 && v.Hat("CpuTemp") && v.Max("CpuTemp") == 74 && !v.Hat("Gibtesnicht") && double.IsNaN(v.Reihe("GpuTemp")[0]), "Lasttest: " + v.Anzahl + ", max " + v.Max("CpuTemp"));
+            v = b.VerlaufBenchmark; for (int i = 1; i < v.Anzahl; i++) Ist(v.T[i] > v.T[i - 1], "Abschnitte des Benchmarks folgen zeitlich aufeinander, Stelle " + i);
+            Ist(v.Anzahl == 16 && b.Bildzeiten.Count == 1 && b.Bildzeiten[0].Key == "Radeon RX 6800" && b.Bildzeiten[0].Value.Count == 120, "Bildzeiten");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Anhang.zip"), "kein Archiv"); System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.txt"), new string('=', 100) + "\n  A\n" + new string('=', 100));
+            b = LaufBericht.Lade(o); Ist(b.Messwerte.Count == 0 && b.VerlaufBenchmark.Anzahl == 0 && b.Bildzeiten.Count == 0 && b.Befunde.Count == 0 && b.NK == -1, "beschädigte Dateien: leer statt Ausnahme");
+            b = LaufBericht.Lade(System.IO.Path.Combine(d, "fehlt")); Ist(!b.HatText && !b.HatAnhang && b.Tests.Count == 0, "Ordner fehlt"); Ist(!LaufBericht.Lade(null).HatText, "ohne Ordner");
+        }
+        finally { Raeume(d); }
+    }
+
+    // Texte, die eine Ansicht malt; bricht ab, wenn die Zeichenroutine eine Ausnahme hatte
+    static string Gemalt(Leinwand l)
+    {
+        Mal.Mitschrift = new System.Collections.Generic.List<string>();
+        try { l.Neu(); Ist(l.FehlerText.Length == 0, "Ausnahme beim Malen: " + l.FehlerText.Replace("\r\n", " ")); return System.String.Join("\n", Mal.Mitschrift.ToArray()); }
+        finally { Mal.Mitschrift = null; }
+    }
+    static string Ansicht(DiagGui g, DbEntry e, int a) { g.ZeigeLauf(e, a); return Gemalt(g.ergFlaeche); }
+    static DbEntry Lauf(DiagGui g, string datum) { foreach (DbEntry e in g.db) if (e.Datum == datum) return e; throw new System.Exception("Lauf fehlt: " + datum); }
+
+    // ab v4.19 (Idee 55): Jeder Lauf öffnet in jeder Ansicht im Fenster, mit Textbericht, nur mit KI-Datei und ohne beides
+    static void ErgebnisAnsichten()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            SchreibeLauf(d, "2026-11-08 09:00", false, true); SchreibeBericht(d, "2026-11-08 09:00", "ki");
+            SchreibeLauf(d, "2026-10-21 17:36", false, false); SchreibeLauf(d, "2026-10-20 08:00", false, false, false);
             using (DiagGui g = NeueOberflaeche(d, null))
             {
-                SchreibeLauf(d, "2026-11-10 14:20", true, true);
-                g.ReloadDb(); g.ZeigeLetztesErgebnis();
-                int n = 0;
-                foreach (Control c in g.kResFind.Inhalt.Controls)
-                {
-                    bool befundzeile = false;
-                    foreach (Control k in c.Controls) if (k is Badge) befundzeile = true;
-                    if (!befundzeile) continue;
-                    foreach (Control k in c.Controls)
-                    {
-                        Label l = k as Label;
-                        if (l == null || l.Text.Length == 0) continue;
-                        n++;
-                        Ist(l.AutoEllipsis, "Befund kürzt mit Auslassungszeichen: " + l.Text);
-                        Ist(g.tip.GetToolTip(l).Replace("\r\n", " ").Replace("\n", " ").Contains(l.Text), "Hinweis zeigt den vollen Text: " + l.Text);
-                    }
-                }
-                Ist(n == 2, "zwei Befundzeilen: " + n);
+                DbEntry e = Lauf(g, "2026-11-10 14:20");
+                string t = Ansicht(g, e, 0);
+                Ist(t.Contains("32.433") && t.Contains("SMART-Gesamtstatus FAILED") && t.Contains("Temperatur im Lasttest") && t.Contains("103 %"), "Übersicht: Punkte, Befund, Temperatur, Prozent: " + t);
+                t = Ansicht(g, e, 1); Ist(t.Contains("Wann ist etwas passiert?") && t.Contains("Was tun") && t.Contains("Schnellstart ist aktiv"), "Befunde: Zeitachse, Schritte, auch Hinweise");
+                Ist(g.ergFlaeche.Klicke("Befund 1") && g.ergBefund == 1 && Gemalt(g.ergFlaeche).Contains("schon beim Lauf vom 08.11.2026"), "Klick wählt den Befund, schon im Lauf davor");
+                Ist(g.ergFlaeche.Klicke("Befund 2") && Gemalt(g.ergFlaeche).Contains("neu seit"), "neu gegenüber dem Lauf davor");
+                t = Ansicht(g, e, 2); Ist(t.Contains("Mehrkern") && t.Contains("Unter allen Geräten") && t.Contains("Gegen Referenz"), "Messwerte");
+                Ist(DiagGui.TagKurz(new DateTime(2026, 11, 8), new DateTime(2026, 12, 4)) == "08.11." && DiagGui.TagKurz(new DateTime(2020, 11, 8), new DateTime(2026, 12, 4)) == "08.11.20", "Tag mit Jahr, sobald die Läufe in verschiedenen Jahren liegen"); string felder = ""; foreach (Leinwand.Feld f in g.ergFlaeche.Felder) felder += f.Name + (f.Klick != null ? "*" : "") + ","; Ist(g.ergFlaeche.Klicke("Komponente GPU") && g.ergKomponente == "GPU", "Klick wählt die Komponente: " + felder); t = Gemalt(g.ergFlaeche); Ist(t.Contains("131,2 FPS") && t.Contains("n/v") && !t.Contains("0,0 FPS"), "Grafik: fehlender 1-%-Low-Wert ist nicht 0");
+                t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count > 0 && t.Contains("74 °C"), "Sensoren: Kurven und Höchstwert");
+                t = Ansicht(g, e, 4); Ist(t.Contains("Geändert seit dem Lauf davor") && t.Contains("21.10.2026 17:36"), "Verlauf: alle Läufe");
+                t = Ansicht(g, e, 5); Ist(t.Contains("Computername") && t.Contains("PC-MUSTER") && g.ergFlaeche.Klicke("Abschnitt 2"), "Details"); t = Gemalt(g.ergFlaeche);
+                Ist(t.Contains("Seriennummer") && t.Contains("in Ordnung") && !t.Contains("FriendlyName") && !t.Contains("Healthy"), "Tabellen mit deutschen Spalten und Werten");
+                Ist(g.ergebnisAufbauten > 0 && g.erg.Ordner.Length > 0 && g.erg.Html.Length == 0, "kein HTML-Bericht nötig");
+                e = Lauf(g, "2026-11-08 09:00"); for (int a = 0; a < 6; a++) t = Ansicht(g, e, a);
+                Ist(t.Contains("KI-Datei"), "Details nennen die Quelle");
+                foreach (string datum in new string[] { "2026-10-21 17:36", "2026-10-20 08:00" }) { e = Lauf(g, datum); for (int a = 0; a < 6; a++) Ansicht(g, e, a); }
+                t = Ansicht(g, e, 1); Ist(!t.Contains("SMART") && t.Trim().Length > 0, "Lauf ohne Befunde sagt, was fehlt: " + t);
+                t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count == 0 && t.Trim().Length > 0, "ohne Anhang keine Kurven, aber ein Text: " + t);
+                foreach (int breite in new int[] { 620, 900, 1600 }) { g.ergFlaeche.Width = breite; e = Lauf(g, "2026-11-10 14:20"); for (int a = 0; a < 6; a++) Ansicht(g, e, a); }
             }
         }
-        finally { try { System.IO.Directory.Delete(d, true); } catch { } }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.19: Auswahl eines älteren Laufs, Lauf eines anderen Geräts, Reiter mit der Tastatur
+    static void ErgebnisLaufwahl()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-02 19:05", false, true);
+            string db = System.IO.Path.Combine(d, "Datenbank"), pc = System.Environment.MachineName;
+            foreach (string f in System.IO.Directory.GetFiles(db, "*20261102*.json")) System.IO.File.WriteAllText(System.IO.Path.Combine(db, "FREMD_20261101_1000.json"), System.IO.File.ReadAllText(f).Replace("\"" + pc + "\"", "\"FREMD\"").Replace("2026-11-02 19:05", "2026-11-01 10:00").Replace("Ryzen 5 7600X", "Ryzen 9 3900X"));
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.ZeigeLetztesErgebnis(); Ist(g.erg.Datum == "2026-11-10 14:20" && g.btnErgLauf.Text.StartsWith("10.11.2026 14:20"), "zuerst der letzte Lauf");
+                using (ContextMenu m = g.LaufMenue()) { Ist(m.MenuItems.Count == 4 && m.MenuItems[0].Checked && m.MenuItems[1].Text.StartsWith("02.11.2026 19:05"), "Auswahl: zwei Läufe, Trenner, anderes Gerät: " + m.MenuItems.Count); m.MenuItems[1].PerformClick(); }
+                Ist(g.erg.Datum == "2026-11-02 19:05" && g.navErgebnis.Selected && !g.ErgFremd, "älterer Lauf dieses PCs bleibt unter Ergebnis");
+                g.ZeigeLetztesErgebnis(); Ist(g.erg.Datum == "2026-11-10 14:20", "Eintrag Ergebnis führt zum letzten Lauf zurück");
+                g.ZeigeLauf(Lauf(g, "2026-11-01 10:00"), 0); Ist(g.ErgFremd && !g.navErgebnis.Selected && g.nav[9].Selected, "Lauf eines anderen Geräts gehört zur Datenbank");
+                g.ReloadDb(); Ist(g.erg.Datum == "2026-11-01 10:00", "Neuladen der Datenbank behält den gezeigten Lauf");
+                g.ergReiter.Waehle(4); Ist(g.ergReiter.Wahl == 4 && g.ergFlaeche.FehlerText.Length == 0, "Reiter gewechselt"); g.ergReiter.Waehle(9); Ist(g.ergReiter.Wahl == 4, "ungültiger Reiter ohne Wirkung");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.19: Vergleich im Fenster, höchstens sechs Läufe; ein einzelner Lauf wird ergänzt
+    static void VergleichSeite()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            for (int i = 1; i <= 8; i++) SchreibeLauf(d, "2026-11-0" + i + " 10:00", i % 2 == 0, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                System.Collections.Generic.List<DbEntry> l = new System.Collections.Generic.List<DbEntry>(); l.Add(Lauf(g, "2026-11-02 10:00")); g.ZeigeVergleich(l);
+                Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.nav[9].Selected, "ein Lauf: der letzte dieses PCs kommt dazu: " + g.vglLaeufe.Count);
+                string t = Gemalt(g.vglFlaeche); Ist(t.Contains("Prozessor") && t.Contains("Weitere Messwerte") && t.Contains("nicht gemessen"), "Vergleich gemalt, fehlende Laufwerkswerte benannt");
+                l.Clear(); foreach (DbEntry e in g.db) if (!e.IsReference) l.Add(e); g.ZeigeVergleich(l);
+                Ist(g.vglLaeufe.Count == 6 && Mal.ReihenMax == 6, "höchstens sechs: " + g.vglLaeufe.Count); Gemalt(g.vglFlaeche);
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.19: Dialog Weitergeben nennt nur, was es für den Lauf gibt
+    static void LaufWeitergeben()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); string o = SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.ZeigeLetztesErgebnis(); System.Collections.Generic.List<DiagGui.WeitergabeArt> w = g.Weitergaben();
+                Ist(w.Count == 4 && !w[0].Da && w[1].Da && w[2].Da && w[3].Da, "ohne HTML-Datei: Text, KI-Datei und Paket");
+                foreach (DiagGui.WeitergabeArt a in w) Ist(a.Vorschlag.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0 && a.Vorschlag.Length > 4, "Dateiname: " + a.Vorschlag);
+                using (Form f = g.BaueWeitergeben())
+                {
+                    Leinwand l = null; foreach (Control c in f.Controls) if (c is Leinwand) l = (Leinwand)c;
+                    Ist(l != null && !l.HatFeld("gibt es nicht") && Gemalt(l).Contains("nicht vorhanden"), "fehlende Art benannt");
+                    foreach (Control c in f.Controls) if (c is Button) Ist(c.Bottom <= f.ClientSize.Height && c.Top >= l.Bottom && g.tip.GetToolTip(c).Length > 0, "Knopf liegt frei und hat einen Hinweis: " + c.Text);
+                }
+                System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.html"), "<html></html>"); g.ReloadDb(); g.ZeigeLetztesErgebnis(); Ist(g.Weitergaben()[0].Da, "mit HTML-Bericht");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.19: Vorabversion steht in Titelzeile und Kopfzeile, sonst nirgends ein Kennzeichen
+    static void VorabKennzeichen()
+    {
+        string d = NeuerDatenordner(); bool alt = DiagGui.Vorab;
+        try
+        {
+            DiagGui.Vorab = true; using (DiagGui g = NeueOberflaeche(d, null)) Ist(g.Text.EndsWith("4.10 Vorabversion") && g.badgeVorab != null && g.badgeVorab.Text == "Vorabversion 4.10" && g.tip.GetToolTip(g.badgeVorab).Length > 0, "Kennzeichen: " + g.Text);
+            DiagGui.Vorab = false; using (DiagGui g = NeueOberflaeche(d, null)) Ist(g.Text.EndsWith("4.10") && g.badgeVorab == null, "voller Release ohne Kennzeichen: " + g.Text);
+        }
+        finally { DiagGui.Vorab = alt; Raeume(d); }
+    }
+
+    // Aufruf mit -LiesBericht <Ordner>: Kennzahlen eines echten Berichts für die Gesamtläufe (tests/Lauf.Tests.ps1)
+    static int LiesBericht(string ordner)
+    {
+        LaufBericht b = LaufBericht.Lade(ordner); System.Console.WriteLine("Version=" + b.Version + ";Dauer=" + b.Dauer + ";Befunde=" + b.Befunde.Count + ";Gezaehlt=" + (b.NK + b.NW + b.NI) + ";Abschnitte=" + b.Abschnitte.Count + ";Zeiten=" + b.Zeiten.Count +
+            ";Messwerte=" + b.Messwerte.Count + ";Lasttest=" + b.VerlaufLasttest.Anzahl + ";Tests=" + b.Tests.Count); return 0;
     }
 
     static void ErgebnisDatenbank()
@@ -1427,28 +1631,24 @@ public static class GuiSelbsttest
                 g.ReloadDb(); g.ZeigeLetztesErgebnis();
                 Ist(g.erg.HatVergleich && g.erg.Pct.Count == 3 && g.erg.Pct["CPU"] == 103 && g.erg.Pct["GPU"] == 237 && g.erg.Pct["RAM"] == 174, "Prozent je Gruppe wie gespeichert");
                 Ist(g.erg.RefName == "Median Desktop-PCs (7 Systeme)", "Name der Referenz: " + g.erg.RefName);
-                Ist(g.erg.NK == 1 && g.erg.NW == 1 && g.erg.NI == 2 && g.erg.Befunde.Count == 2 && g.erg.Befunde[0][0] == "KRITISCH" && g.erg.Befunde[1][1] == "RAM", "Befunde: kritisch zuerst, Hinweise nicht in der Liste");
-                Ist(g.lblResVerdict.Text == "1 kritischer Befund", g.lblResVerdict.Text);
-                Ist(HatText(g.kResCmp.Karte, "100 % = Median Desktop-PCs (7 Systeme)") && HatText(g.kResCmp.Karte, "103 %") && HatText(g.kResCmp.Karte, "nicht gemessen"), "Vergleich mit Referenz, Werten und der nicht gemessenen Gruppe");
-                Ist(HatText(g.kResFind.Karte, "SMART meldet Fehler") && HatText(g.kResFind.Karte, "XMP inaktiv"), "Befunde stehen in der Karte");
-                Control letzter = g.kResFind.Inhalt.Controls[g.kResFind.Inhalt.Controls.Count - 1];
-                Ist(letzter == g.lnkResAll, "der Verweis auf den Bericht steht unter den Befunden");
-                Ist(g.pnlResTiles.Controls.Count == 3, "Kacheln nur für gemessene Komponenten: " + g.pnlResTiles.Controls.Count);
-                Ist(g.pnlDashPills.Controls.Count == 4 && g.pnlDashPills.Height > 0 && g.cardResHero.Height < UI.S(160), "Kopfkarte ohne Leerraum: " + g.cardResHero.Height);
-                Ist(g.resultDashboard.Height > g.pnlResTiles.Bottom, "Seite reicht bis unter die Knöpfe");
+                Ist(g.erg.NK == 1 && g.erg.NW == 1 && g.erg.NI == 2 && g.erg.Befunde.Count == 4 && g.erg.Befunde[0][0] == "KRITISCH" && g.erg.Befunde[1][1] == "RAM" && g.erg.Wichtig == 2, "Befunde: kritisch zuerst, Hinweise am Ende");
+                string t = Gemalt(g.ergFlaeche);
+                Ist(t.Contains("103 %") && t.Contains("SMART-Gesamtstatus FAILED") && t.Contains("XMP inaktiv"), "Übersicht zeigt Prozent und wichtige Befunde");
+                Ist(g.ergReiter.Alle[1].Zahl == "2" && g.ergReiter.Alle[1].Stufe == "crit", "Reiter Befunde nennt die wichtigen: " + g.ergReiter.Alle[1].Zahl);
+                Ist(System.Math.Abs(g.erg.Ganz - (2 * 103 + 2 * 237 + 174) / 5.0) < 0.01, "Prozent insgesamt gewichtet wie die Punktzahl: " + g.erg.Ganz);
+                Ist(g.resultDashboard.Height >= g.ergFlaeche.Bottom && g.ergFlaeche.Top >= g.ergReiter.Bottom, "Kopf, Reiter und Fläche untereinander");
 
                 // Lauf vor 4.08: Befunde gespeichert, Vergleich nicht
                 SchreibeLauf(d, "2026-11-11 08:00", false, true);
                 g.ReloadDb();
-                Ist(!g.erg.HatVergleich && g.erg.Pct.Count == 0 && g.erg.RefName == "", "ohne Feld Vergleich keine Prozentwerte");
-                Ist(HatText(g.kResCmp.Karte, "nicht gespeichert") && HatText(g.kResCmp.Karte, "Bericht") && !HatText(g.kResCmp.Karte, "100 % ="), "statt Zahlen steht, was fehlt");
-                Ist(g.erg.Befunde.Count == 2 && g.pnlResTiles.Controls.Count == 3, "Befunde und Kacheln bleiben");
+                Ist(!g.erg.HatVergleich && g.erg.Pct.Count == 0 && double.IsNaN(g.erg.Ganz), "ohne Feld Vergleich keine Prozentwerte");
+                Ist(!Gemalt(g.ergFlaeche).Contains("103 %") && g.erg.Befunde.Count == 4, "keine Prozentzahl eines anderen Laufs, Befunde bleiben");
 
                 // Eintrag ohne Befunde (Import): nichts erfinden
                 SchreibeLauf(d, "2026-11-12 08:00", false, false);
                 g.ReloadDb();
-                Ist(g.erg.NK < 0 && g.erg.Befunde.Count == 0 && g.lblResVerdict.Text == "Befunde nicht gespeichert", "ohne Befunde: " + g.lblResVerdict.Text);
-                Ist(HatText(g.kResFind.Karte, "nicht gespeichert"), "Karte nennt das Fehlen");
+                Ist(g.erg.NK < 0 && g.erg.Befunde.Count == 0 && g.ergReiter.Alle[1].Zahl == "", "ohne Befunde");
+                Ist(Gemalt(g.ergFlaeche).Contains("nicht gespeichert"), "Übersicht nennt das Fehlen");
             }
             // Lesen der Datenbank selbst: alte Einträge bleiben vollständig, neue Felder sind optional
             SchreibeLauf(d, "2026-11-09 08:00", true, true);
@@ -1867,13 +2067,13 @@ public static class GuiSelbsttest
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
                 Ist(g.lvDb.Zeilen.Count == 4 && DbLauf(g, 0).E.Datum == "2026-11-10 14:20" && DbLauf(g, 1).E.Datum == "2026-11-02 19:05", "aufgeklappt folgen alle Läufe, auch der neueste");
                 g.lvDb.LoeseHaken(DbErste(g, true)); g.lvDb.LoeseHaken(DbLauf(g, 1));
-                Ist(g.dbHaken.Count == 2 && g.dbSeite.BandSichtbar && g.btnDashboard.Enabled && g.btnDashboard.Text == "Im Dashboard vergleichen (2)" && g.dbSeite.BandText.Text == "2 Läufe angehakt", "Band: " + g.dbSeite.BandText.Text + " / " + g.btnDashboard.Text);
+                Ist(g.dbHaken.Count == 2 && g.dbSeite.BandSichtbar && g.btnDashboard.Enabled && g.btnDashboard.Text == "Vergleichen (2)" && g.dbSeite.BandText.Text == "2 Läufe angehakt", "Band: " + g.dbSeite.BandText.Text + " / " + g.btnDashboard.Text);
                 g.lvDb.Markiere(DbLauf(g, 1), true);
                 Ist(g.SelectedDbEntry() != null && g.SelectedDbEntry().Datum == "2026-11-02 19:05" && g.DbMarkierte().Count == 1, "Markierung liefert den Lauf");
                 // die Seite steht im Hintergrund (Visible der Kinder ist falsch): Die Aktionen gelten trotzdem als sichtbar und werden geordnet
                 Ist(g.DbSoll(g.btnOpenReport) && g.DbSoll(g.btnVerlauf) && g.DbSoll(g.lnkDbName) && g.DbSoll(g.lnkDbDelete) && g.btnOpenReport.Top > 60, "Aktionen des markierten Laufs: " + g.btnOpenReport.Top);
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
-                Ist(g.lvDb.Zeilen.Count == 1 && g.dbHaken.Count == 1 && g.btnDashboard.Text == "Im Dashboard vergleichen (1)", "zugeklappt entfällt der Haken des älteren Laufs");
+                Ist(g.lvDb.Zeilen.Count == 1 && g.dbHaken.Count == 1 && g.btnDashboard.Text == "Vergleichen (1)", "zugeklappt entfällt der Haken des älteren Laufs");
                 g.lvDb.Markiere(DbErste(g, true), true);
                 Ist(g.SelectedDbEntry() == null && g.DbMarkierte().Count == 0 && g.DbMarkiertesGeraet() != null, "Zeile des Geräts ist kein Lauf");
                 Ist(g.DbSoll(g.btnVerlauf) && g.DbSoll(g.lnkDbName) && !g.DbSoll(g.btnOpenReport) && !g.DbSoll(g.lnkDbExport) && !g.DbSoll(g.lnkDbRef), "Gerät markiert: Verlauf und Name ändern, keine Aktionen eines Laufs");
@@ -2091,7 +2291,7 @@ public static class GuiSelbsttest
                 Ist(kopf.Hinweis.Contains("zuletzt") && kopf.Hinweis.Contains("Messwerte aus dem Lauf vom"), "Hinweis nennt, woher die Werte stammen: " + kopf.Hinweis);
                 Ist(DiagGui.DbGeraetWert(new List<DbEntry> { kopf.Neu, kopf.Bench }, 1) == kopf.Neu && DiagGui.DbGeraetWert(new List<DbEntry> { kopf.Neu, kopf.Bench }, 6) == kopf.Bench, "Datum vom neuesten Lauf, CPU-Wert vom Lauf mit Benchmark");
                 g.lvDb.LoeseHaken(kopf);
-                Ist(g.dbHaken.Count == 1 && g.btnDashboard.Enabled && g.btnDashboard.Text == "Im Dashboard vergleichen (1)", "Haken am Gerät: " + g.btnDashboard.Text);
+                Ist(g.dbHaken.Count == 1 && g.btnDashboard.Enabled && g.btnDashboard.Text == "Vergleichen (1)", "Haken am Gerät: " + g.btnDashboard.Text);
                 Ist(g.dbHaken.Contains(kopf.Bench.Path), "der Haken gilt dem Lauf mit den Messwerten");
                 g.lvDb.Markiere(DbErste(g, true), true);
                 g.OrdneDbDetail();
@@ -2119,7 +2319,7 @@ public static class GuiSelbsttest
                 g.lvDb.Markiere(g.lvDb.Zeilen[0], true);
                 Ist(!g.DbTaste(Keys.Space) && g.dbHaken.Count == 0, "eine markierte Zeile: Leertaste bleibt bei der Liste");
                 g.lvDb.MarkiereMehrere(new List<ListenZeile>(g.lvDb.Zeilen));
-                Ist(g.DbTaste(Keys.Space) && g.dbHaken.Count == 3 && g.btnDashboard.Text == "Im Dashboard vergleichen (3)", "Leertaste hakt alle drei an: " + g.dbHaken.Count);
+                Ist(g.DbTaste(Keys.Space) && g.dbHaken.Count == 3 && g.btnDashboard.Text == "Vergleichen (3)", "Leertaste hakt alle drei an: " + g.dbHaken.Count);
                 Ist(g.DbMarkierte().Count == 3, "Markierung bleibt nach dem Neuaufbau");
                 Ist(g.DbTaste(Keys.Space) && g.dbHaken.Count == 0, "zweimal: alle Haken entfallen");
                 g.lvDb.LoeseHaken(g.lvDb.Zeilen[1]);

@@ -11,6 +11,14 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.19", "31.12.2026", "Vorabversion: Ergebnisse vollständig im Hauptfenster",
+            "• Neu, Ergebnis: Der ganze Bericht eines Laufs steht im Hauptfenster, in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Nach einem Lauf öffnet kein Browser mehr.\r\n" +
+            "• Neu: Jeder Lauf der Datenbank lässt sich im Fenster öffnen, auch ältere (Doppelklick in der Datenbank oder Auswahl des Laufs oben auf der Seite). Fehlt der Textbericht, liest das Programm die KI-Datei; fehlen Messreihen, steht das da.\r\n" +
+            "• Neu, Befunde: Zu jedem Befund stehen Zeitpunkte aus den Windows-Protokollen, die nächsten Schritte und ob er seit dem letzten Lauf neu ist.\r\n" +
+            "• Neu, Vergleich: bis zu sechs Läufe nebeneinander im Fenster. Das HTML-Dashboard bleibt über einen Knopf erreichbar.\r\n" +
+            "• Neu, Weitergeben: Bericht (HTML oder Text), KI-Datei oder Paket des gezeigten Laufs speichern.\r\n" +
+            "• Der HTML-Bericht entsteht weiterhin bei jedem Lauf und liegt im Berichtsordner.\r\n" +
+            "• Vorabversion: gekennzeichnet in Titelzeile, Kopfzeile und auf dieser Seite. Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.18", "12.12.2026", "Befunde vom 07.12.2026, Schnell-Scan im Hintergrund, schnellere Tests",
             "• Behoben, Diagnose: falscher kritischer Befund „Verschleiß 100 %“ (ADATA SP920SS). Liefern die SMART-Daten für dasselbe Laufwerk einen anderen Wert, gilt SMART; der Windows-Wert steht als Hinweis da. Ohne SMART-Daten bleibt es bei Warnung ab 70 % und kritisch ab 90 %. Eine unplausible geschriebene Menge (5 GB nach 3.600 Betriebsstunden) zeigt der Bericht als „Einheit unklar“.\r\n" +
             "• Behoben, Diagnose: Die Zuverlässigkeitszähler der Datenträger haben eine Frist von 15 s und bleiben auf einem PC aus, auf dem sie nicht antworten (wie bei den Sensoren). Bisher stand „Datenträger und Volumes“ dort 39 s still.\r\n" +

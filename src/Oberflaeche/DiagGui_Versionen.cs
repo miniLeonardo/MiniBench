@@ -4,7 +4,7 @@ public partial class DiagGui
     Control BuildVersionPage()
     {
         Panel f = new Panel(); f.Dock = DockStyle.Fill; f.BackColor = UI.Panel;
-        FlowLayoutPanel top = Page("Info und Versionen", "Leos Minibench " + this.version + " auf " + Environment.MachineName + ", " + OsName() + ". Darunter, was sich von Version zu Version geändert hat, neueste zuerst; ausführlich in den Änderungsdateien im Ordner Doku des Projekts (Änderungen_vX.Y.txt).", -1);
+        FlowLayoutPanel top = Page("Info und Versionen", "Leos Minibench " + this.version + (Vorab ? " (Vorabversion)" : "") + " auf " + Environment.MachineName + ", " + OsName() + ". Darunter, was sich von Version zu Version geändert hat, neueste zuerst; ausführlich in den Änderungsdateien im Ordner Doku des Projekts (Änderungen_vX.Y.txt).", -1);
         top.Dock = DockStyle.Top;
         top.AutoSize = true;
         top.Padding = new Padding(0, 0, 0, UI.S(10));
@@ -36,7 +36,7 @@ public partial class DiagGui
         foreach (Versionshistorie.Eintrag e in Versionshistorie.Liste)
         {
             rt.SelectionFont = fh; rt.SelectionColor = UI.Text;
-            rt.AppendText("Version " + e.Version + (e.Version == this.version ? "  (diese Version)" : "") + "\r\n");
+            rt.AppendText("Version " + e.Version + (e.Version == this.version ? (Vorab ? "  (diese Version, Vorabversion)" : "  (diese Version)") : "") + "\r\n");
             rt.SelectionFont = fd; rt.SelectionColor = UI.Muted;
             rt.AppendText(e.Datum + "   \u00B7   " + e.Titel + "\r\n\r\n");
             rt.SelectionFont = fb; rt.SelectionColor = UI.Text;

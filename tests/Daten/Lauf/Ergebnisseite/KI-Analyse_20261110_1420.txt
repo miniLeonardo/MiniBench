@@ -1,0 +1,81 @@
+﻿####################################################################################################
+#  LEOS MINIBENCH 4.09: AUFTRAG UND DATEN
+####################################################################################################
+Bitte auswerten.
+
+####################################################################################################
+#  ÜBERBLICK
+####################################################################################################
+Erstellt              : 10.11.2026 14:20 bis 14:27 Uhr (Dauer 00:07:28)
+Module                : Diagnose + Benchmark
+Ergebnis: 1 kritisch, 2 Warnungen, 2 Hinweise
+
+####################################################################################################
+#  BEFUNDE (automatische Bewertung)
+####################################################################################################
+[KRITISCH] SMART: Samsung SSD 980 1TB: SMART-Gesamtstatus FAILED.
+[WARNUNG] RAM: XMP inaktiv: 2133 statt 3200 MT/s.
+[WARNUNG] Datenträger: NVMe Controllerfehler/Reset (stornvme): 2x, zuletzt 08.11.2026 10:01.
+[INFO] Start: Schnellstart ist aktiv.
+[INFO] Treiber: 1 unsignierte Treiber gefunden.
+
+####################################################################################################
+#  TESTERGEBNISSE
+####################################################################################################
+Test | Ergebnis | Details
+Internetverbindung | bestanden | 12 ms
+Dateisystem C: | Hinweis | nicht geprüft
+
+####################################################################################################
+#  VOLLSTÄNDIGER BERICHT (alle Abschnitte)
+####################################################################################################
+====================================================================================================
+  SYSTEM UND BETRIEBSSYSTEM
+====================================================================================================
+Computername      : <PC>
+Hersteller        : Musterwerk
+Mainboard         : Musterwerk M1
+BIOS/UEFI         : Musterwerk F33 vom 12.03.2025
+Betriebssystem    : Microsoft Windows 11 Pro 26H2
+Build             : 26300.9974
+Letzter Start     : 10.11.2026 09:34:24
+
+====================================================================================================
+  SICHERHEIT, TPM, SECURE BOOT, BITLOCKER
+====================================================================================================
+Secure Boot       : aktiv
+
+====================================================================================================
+  DATENTRÄGER UND VOLUMES
+====================================================================================================
+DeviceId FriendlyName            SerialNumber MediaType BusType Größe    FirmwareVersion HealthStatus OperationalStatus
+-------- ------------            ------------ --------- ------- -----    --------------- ------------ -----------------
+0        Samsung SSD 980 1TB     MUSTER0001   SSD       NVMe    931,5 GB GXA7401Q        Healthy      OK               
+1        Samsung SSD 860 EVO 1TB MUSTER0002   SSD       SATA    931,5 GB RVT04B6Q        Healthy      OK               
+
+--- Partitionsschema -------------------------------------------------------------------------------
+Number FriendlyName            PartitionStyle Größe    IsBoot IsSystem
+------ ------------            -------------- -----    ------ --------
+     0 Samsung SSD 980 1TB     GPT            931,5 GB   True     True
+     1 Samsung SSD 860 EVO 1TB GPT            931,5 GB  False    False
+
+====================================================================================================
+  EREIGNISPROTOKOLLE (LETZTE 14 TAGE)
+====================================================================================================
+Prüfung                                      Anzahl Zuletzt            
+--------                                      ------ -------            
+Bluescreens (BugCheck 1001)                       0                    
+NVMe Controllerfehler/Reset (stornvme)            2 08.11.2026 10:01:12
+
+--- NVMe Controllerfehler/Reset (stornvme) ---------------------------------------------------------
+TimeCreated         Id  ProviderName Meldung                                                         
+-----------         --  ------------ -------                                                         
+08.11.2026 10:01:12 129 stornvme     Ein Zurücksetzen auf Gerät "\Device\RaidPort3" wurde ausgegeben.
+06.11.2026 10:42:53 129 stornvme     Ein Zurücksetzen auf Gerät "\Device\RaidPort3" wurde ausgegeben.
+
+====================================================================================================
+  BENCHMARK: AUSWERTUNG UND VERGLEICH
+====================================================================================================
+Im Vergleich zur Referenz Median Desktop-PCs (7 Systeme): CPU 103 %, RAM 174 %, GPU 237 %, Laufwerke 96 %
+
+

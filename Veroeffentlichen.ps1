@@ -7,7 +7,9 @@
 #      Release-Tags vX.Y, die auf GitHub fehlen, sofern sie auf einen Commit von main zeigen,
 #   3. installiert bei Bedarf die GitHub CLI (winget) und meldet sie an (Browser, einmalig),
 #   4. erstellt oder aktualisiert das GitHub-Release mit Aktueller Build\LMB.exe und der Zeile
-#      "SHA-256 (LMB.exe): <Prüfsumme>". Beides braucht die Update-Funktion von Leos Minibench.
+#      "SHA-256 (LMB.exe): <Prüfsumme>". Beides braucht die Update-Funktion von Leos Minibench. Ab v4.19: Steht in
+#      src\Kern\Version.ps1 $Vorabversion = $true, entsteht eine GitHub-Vorabversion (Pre-release); die Update-Funktion
+#      fragt nur das neueste volle Release ab und bietet sie deshalb nicht an.
 # Aufruf im Projektordner: powershell -ExecutionPolicy Bypass -File .\Veroeffentlichen.ps1 [-Entwurf] [-OhnePush] [-OhneWindowsTests]
 param([switch]$Entwurf, [switch]$OhnePush, [switch]$OhneWindowsTests)
 # Continue statt Stop: Windows PowerShell 5.1 macht aus Ausgaben von git und gh auf stderr sonst Abbrüche.
@@ -40,12 +42,18 @@ function Get-ExeSkriptSha([string]$Exe) {
 function Test-StandWindowsTests([string]$StandText) {
     return ([string]$StandText -match ('(?m)^Tests\s*:\s*[1-9]\d* bestanden, 0 fehlgeschlagen, \d+ ' + [char]0x00FC + 'bersprungen \(Pester \d+(\.\d+)*, PowerShell \d+(\.\d+)*\)'))
 }
+# ab v4.19: Schalter für gh und Beschriftung, je nachdem ob Version.ps1 eine Vorabversion nennt
+function Get-ReleaseArt([bool]$Vorab) {
+    if ($Vorab) { return [pscustomobject]@{ Neu = @('--prerelease', '--latest=false'); Aendern = @('--prerelease', '--latest=false'); Zusatz = ' (Vorabversion)' } }
+    return [pscustomobject]@{ Neu = @('--latest'); Aendern = @('--prerelease=false', '--latest'); Zusatz = '' }
+}
 
 . (Join-Path $root 'src\Kern\Version.ps1')
 $tag = 'v' + $ScriptVersion
+$art = Get-ReleaseArt ([bool]$Vorabversion)
 $exe = Join-Path $root 'Aktueller Build\LMB.exe'
 Write-Host ''
-Write-Host ('Leos Minibench {0} veröffentlichen' -f $ScriptVersion) -ForegroundColor White
+Write-Host ('Leos Minibench {0}{1} veröffentlichen' -f $ScriptVersion, $art.Zusatz) -ForegroundColor White
 
 # 1. Stand prüfen (alles vor dem ersten Push; jede Prüfung bricht mit einer Meldung ab)
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'git fehlt.' }
@@ -143,10 +151,11 @@ $titel = [regex]::Match($vcs, ('new Eintrag\("{0}", "[^"]*", "([^"]+)"' -f [rege
 $cl = [IO.File]::ReadAllText((Join-Path $root 'CHANGELOG.md'), [Text.Encoding]::UTF8)
 $m = [regex]::Match($cl, ('(?ms)^## {0} [^\r\n]*\r?\n(.*?)(?=^## v|\z)' -f [regex]::Escape($tag)))
 $text = $(if ($m.Success) { $m.Groups[1].Value.Trim() } else { 'Änderungen: Doku\Änderungen_' + $tag + '.txt' })
-$notes = $text + "`n`n**Download:** LMB.exe herunterladen und starten (Administratorrechte). Ältere Versionen aktualisieren sich über den Hinweis oben rechts im Programm.`n`nSHA-256 (LMB.exe): " + $sha + "`n"
+$notes = $text + "`n`n**Download:** LMB.exe herunterladen und starten (Administratorrechte). $($(if ($Vorabversion) { 'Vorabversion zum Ausprobieren; die Update-Funktion bietet sie nicht an.' } else { 'Ältere Versionen aktualisieren sich über den Hinweis oben rechts im Programm.' }))`n`nSHA-256 (LMB.exe): " + $sha + "`n"
 $nf = Join-Path ([IO.Path]::GetTempPath()) ('Release_' + $tag + '.md')
 [IO.File]::WriteAllText($nf, $notes, (New-Object Text.UTF8Encoding($false)))
-$name = $(if ($titel) { '{0}: {1}' -f $tag, $titel } else { $tag })
+$titel = $titel -replace '^Vorabversion: ', ''      # die Beschriftung kommt aus $art
+$name = $(if ($titel) { '{0}{2}: {1}' -f $tag, $titel, $art.Zusatz } else { $tag + $art.Zusatz })
 # ab v4.06: Prüfsumme zusätzlich als Anhang LMB.exe.sha256. Die Update-Prüfung liest sie, wenn die GitHub-API nicht
 # antwortet (Grenze von 60 Abfragen je Stunde) oder der Text des Releases keine SHA-256-Zeile enthält.
 $shaDir = Join-Path ([IO.Path]::GetTempPath()) ('Minibench_' + $tag)
@@ -157,9 +166,9 @@ $shaFile = Join-Path $shaDir 'LMB.exe.sha256'
 & gh release view $tag --repo $repo *> $null
 if ($LASTEXITCODE -eq 0) {
     & gh release upload $tag $exe $shaFile --repo $repo --clobber
-    if ($LASTEXITCODE -eq 0) { & gh release edit $tag --repo $repo --title $name --notes-file $nf --latest }
+    if ($LASTEXITCODE -eq 0) { & gh release edit $tag --repo $repo --title $name --notes-file $nf @($art.Aendern) }
 } else {
-    $a = @('release', 'create', $tag, $exe, $shaFile, '--repo', $repo, '--title', $name, '--notes-file', $nf, '--latest', '--verify-tag')
+    $a = @('release', 'create', $tag, $exe, $shaFile, '--repo', $repo, '--title', $name, '--notes-file', $nf, '--verify-tag') + $art.Neu
     if ($Entwurf) { $a += '--draft' }
     & gh @a
 }
