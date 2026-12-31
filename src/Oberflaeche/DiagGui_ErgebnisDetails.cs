@@ -3,14 +3,14 @@ public partial class DiagGui
 {
     const int DetailZeilen = 40;            // Tabellen länger als das kürzt die Ansicht; der Rohtext zeigt alles
 
-    // Abschnitte des Berichts und als letzter Eintrag die Einzeltests (stehen nur in HTML-Bericht und KI-Datei)
-    int DetailAnzahl { get { return erg.Bericht.Abschnitte.Count + (erg.Bericht.Tests.Count > 0 ? 1 : 0); } }
-    string DetailTitel(int i) { return i < erg.Bericht.Abschnitte.Count ? erg.Bericht.Abschnitte[i].Titel : "Einzeltests"; }
+    // Abschnitte des Berichts, danach der Zeitbedarf (ab v4.20) und die Einzeltests (stehen nur in HTML-Bericht und KI-Datei)
+    int DetailAnzahl { get { return erg.Bericht.Abschnitte.Count + (erg.Bericht.Zeiten.Count > 0 ? 1 : 0) + (erg.Bericht.Tests.Count > 0 ? 1 : 0); } }
+    string DetailTitel(int i) { int n = erg.Bericht.Abschnitte.Count; return i < n ? erg.Bericht.Abschnitte[i].Titel : i == n && erg.Bericht.Zeiten.Count > 0 ? "Zeitbedarf" : "Einzeltests"; }
 
     static string DetailSymbol(string titel)
     {
         string[][] m = new string[][] {
-            new string[] { "Benchmark", UI.IcoSpeed }, new string[] { "Lasttest", UI.IcoFlame }, new string[] { "Test", UI.IcoCheck }, new string[] { "Einzeltests", UI.IcoCheck }, new string[] { "Sicherheit", UI.IcoShield }, new string[] { "Prozessor", Mal.SymCpu },
+            new string[] { "Benchmark", UI.IcoSpeed }, new string[] { "Lasttest", UI.IcoFlame }, new string[] { "Test", UI.IcoCheck }, new string[] { "Einzeltests", UI.IcoCheck }, new string[] { "Zeitbedarf", UI.IcoRefresh }, new string[] { "Sicherheit", UI.IcoShield }, new string[] { "Prozessor", Mal.SymCpu },
             new string[] { "Arbeitsspeicher", Mal.SymRam }, new string[] { "Windows-Speicher", Mal.SymRam }, new string[] { "Grafik", Mal.SymGpu }, new string[] { "Datenträger", UI.IcoDisk }, new string[] { "SMART", UI.IcoDisk }, new string[] { "Sensoren", UI.IcoSens },
             new string[] { "Netzwerk", UI.IcoWlan }, new string[] { "Geräte", UI.IcoGear }, new string[] { "Updates", UI.IcoRefresh }, new string[] { "Autostart", UI.IcoApp }, new string[] { "Installierte", UI.IcoApp }, new string[] { "Energie", UI.IcoBlitz }, new string[] { "Akku", UI.IcoBlitz },
             new string[] { "Ereignis", UI.IcoBell }, new string[] { "Absturz", UI.IcoWarnung }, new string[] { "Reparatur", UI.IcoWartung }, new string[] { "Wartung", UI.IcoWartung }, new string[] { "Optimierung", UI.IcoOpt }, new string[] { "Rückstand", UI.IcoTrash } };
@@ -94,13 +94,15 @@ public partial class DiagGui
     int MaleAbschnitt(Leinwand l, Graphics g, int index, int x, int y, int w)
     {
         int y0 = y; LaufBericht b = erg.Bericht;
-        if (index >= b.Abschnitte.Count) return MaleTests(l, g, x, y, w);
+        if (index >= b.Abschnitte.Count) return DetailTitel(index) == "Zeitbedarf" ? MaleZeitbedarf(l, g, x, y, w) : MaleTests(l, g, x, y, w);
         BerichtAbschnitt a = b.Abschnitte[index];
         if (a.Titel.StartsWith("SMART", StringComparison.OrdinalIgnoreCase)) y += MaleSmart(l, g, a, x, y, w);
         else if (a.Titel.StartsWith("Datenträger und Volumes", StringComparison.OrdinalIgnoreCase)) y += MaleVolumes(l, g, a, x, y, w);
         if (a.Bloecke.Count == 0) return y - y0 + Diagramm.Leer(g, new Rectangle(x, y, w, UI.S(60)), "Dieser Abschnitt enthält keine Angaben.");
         foreach (BerichtBlock k in a.Bloecke)
         {
+            // Die Grafik ersetzt die Einzelwerte; der Wortlaut steht unter „Rohtext anzeigen“
+            if (k.Titel == "System-Startzeit" && b.Systemstart.Da) { y += MaleSystemstart(l, g, x, y, w) + UI.S(18); continue; }
             if (k.Titel.Length > 0) y += Mal.Absatz(g, k.Titel, Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(8);
             if (k.IstTabelle) y += MaleTabelle(l, g, k, x, y, w);
             else if (k.Zeilen.Count > 0) y += MaleFelder(l, g, k, x, y, w);
@@ -108,6 +110,46 @@ public partial class DiagGui
             y += UI.S(14);
         }
         return y - y0;
+    }
+
+    // Phasen des Systemstarts als ein Balken, darunter die Programme, die ihn verzögern (ab v4.20)
+    int MaleSystemstart(Leinwand l, Graphics g, int x, int y, int w)
+    {
+        BerichtStart s = erg.Bericht.Systemstart; int y0 = y; Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f); y += Mal.Absatz(g, "Systemstart: " + Mal.Zahl(s.Gesamt, 1) + " s bis zur Bereitschaft", Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(8);
+        double[] t = new double[] { s.Bios, s.Kernel, s.Desktop }; string[] n = new string[] { "BIOS", "Windows-Kern", "Desktop und Autostart" }; double summe = 0; foreach (double v in t) if (v > 0) summe += v; int bx = x, bh = UI.S(22), lx = x; double lauf = 0;
+        if (summe > 0)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (!(t[i] > 0)) continue; lauf += t[i]; int bis = x + (int)Math.Round(lauf / summe * w); Rectangle r = new Rectangle(bx, y, Math.Max(UI.S(3), bis - bx - UI.S(2)), bh); Mal.Flaeche(g, r, Mal.Reihe(i), 3); l.Treffer(r, "", n[i] + ": " + Mal.Zahl(t[i], 1) + " s", null); bx = bis;
+                Mal.Flaeche(g, new Rectangle(lx, y + bh + UI.S(8) + (fh - UI.S(10)) / 2, UI.S(10), UI.S(10)), Mal.Reihe(i), 2); lx += UI.S(16) + Mal.Text(g, n[i] + " " + Mal.Zahl(t[i], 1) + " s", f, UI.Text, lx + UI.S(16), y + bh + UI.S(8)) + UI.S(18);
+            }
+            y += bh + UI.S(8) + fh + UI.S(12);
+        }
+        if (s.Bremsen.Count > 0)
+        {
+            y += Mal.Absatz(g, "Programme mit langem Start", Mal.F(9.5f, true), UI.Text, x, y, w, 1) + UI.S(6); List<KeyValuePair<string, double>> z = s.Bremsen.GetRange(0, Math.Min(12, s.Bremsen.Count)); y += MaleZeitBalken(l, g, x, y, w, z, UI.Accent, delegate(double v) { return Mal.Zahl(v, 1) + " s"; });
+        }
+        return y - y0;
+    }
+
+    // Zeilen mit Name, Balken und Wert; der längste Balken füllt die Breite
+    static int MaleZeitBalken(Leinwand l, Graphics g, int x, int y, int w, List<KeyValuePair<string, double>> z, Color c, Func<double, string> text)
+    {
+        double max = 0; foreach (KeyValuePair<string, double> k in z) max = Math.Max(max, k.Value); int zh = UI.S(26), wn = Math.Min(UI.S(300), w * 42 / 100), wv = UI.S(76); Font f = Mal.F(9.5f, false);
+        for (int i = 0; i < z.Count; i++)
+        {
+            int zy = y + i * zh; Mal.Zeile(g, z[i].Key, f, UI.Text, new Rectangle(x, zy, wn - UI.S(10), zh), -1); if (max > 0 && z[i].Value > 0) Mal.Balken(g, new Rectangle(x + wn, zy + (zh - UI.S(8)) / 2, w - wn - wv, UI.S(8)), z[i].Value / max, c, double.NaN);
+            Mal.Zeile(g, text(z[i].Value), f, UI.Text, new Rectangle(x + w - wv, zy, wv, zh), 1); l.Treffer(new Rectangle(x, zy, w, zh), "", z[i].Key + ": " + text(z[i].Value), null);
+        }
+        return z.Count * zh;
+    }
+
+    // Dauer jedes Abschnitts in der Reihenfolge des Laufs
+    int MaleZeitbedarf(Leinwand l, Graphics g, int x, int y, int w)
+    {
+        List<KeyValuePair<string, double>> z = new List<KeyValuePair<string, double>>(); int kurz = 0; foreach (KeyValuePair<string, int> k in erg.Bericht.Zeiten) if (k.Value > 0) z.Add(new KeyValuePair<string, double>(k.Key, k.Value)); else kurz++;
+        int h = MaleZeitBalken(l, g, x, y, w, z, UI.Accent, delegate(double v) { return Mal.Dauer((int)v); }); if (kurz > 0) h += UI.S(8) + Mal.Absatz(g, (kurz == 1 ? "1 weiterer Abschnitt dauerte" : kurz + " weitere Abschnitte dauerten") + " weniger als eine Sekunde.", Mal.F(9f, false), UI.Muted, x, y + h + UI.S(8), w, 0); return h;
     }
 
     // Wahrheitswerte stehen im Textbericht englisch, wie Windows sie liefert

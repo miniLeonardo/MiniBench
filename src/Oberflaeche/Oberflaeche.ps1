@@ -93,11 +93,14 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisBefunde.cs
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisMesswerte.cs
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisSensoren.cs
+#>> EINBINDEN Oberflaeche\DiagGui_ErgebnisEnergie.cs
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisVerlauf.cs
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisDetails.cs
 #>> EINBINDEN Oberflaeche\DiagGui_Systemvergleich.cs
+#>> EINBINDEN Oberflaeche\DiagGui_SystemvergleichAnsichten.cs
 #>> EINBINDEN Oberflaeche\DiagGui_Weitergeben.cs
 #>> EINBINDEN Oberflaeche\LaufBericht.cs
+#>> EINBINDEN Oberflaeche\Verbrauch.cs
 #>> EINBINDEN Oberflaeche\BefundHilfe.cs
 #>> EINBINDEN Oberflaeche\Leinwand.cs
 #>> EINBINDEN Oberflaeche\Diagramme.cs

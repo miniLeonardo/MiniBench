@@ -244,8 +244,9 @@ Invoke-Section 'Arbeitsspeicher' {
             'Bauform'       = $ffMap[[int]$_.FormFactor]
             'Nenntakt'      = $_.Speed
             'Betriebstakt'  = $_.ConfiguredClockSpeed
-            'Hersteller'    = $_.Manufacturer
+            'Hersteller'    = Get-RamHersteller $_.Manufacturer $_.PartNumber
             'Teilenummer'   = ($_.PartNumber -as [string]).Trim()
+            'Latenz'        = Get-RamLatenzLautTeil $_.PartNumber
             'Seriennummer'  = $_.SerialNumber
         }
     } | Out-Report
@@ -254,8 +255,10 @@ Invoke-Section 'Arbeitsspeicher' {
         $m0 = $mods[0]
         $typ0 = $(if ($typeMap.ContainsKey([int]$m0.SMBIOSMemoryType)) { $typeMap[[int]$m0.SMBIOSMemoryType] } else { '' })
         $script:Facts['Arbeitsspeicher'] = ('{0} ({1}x {2} {3}, {4} MT/s)' -f (Format-Size $total), $mods.Count, (Format-Size $m0.Capacity), $typ0, $m0.ConfiguredClockSpeed)
+        $script:Facts['RAM-Module'] = Get-RamModulText $mods
     }
     Add-Line
+    Add-Line '  Takt in MT/s. Latenz (CL): Angabe des Herstellers in der Teilenummer, gültig mit aktivem XMP- oder EXPO-Profil.'
     Add-Line ('  Installiert: {0} in {1} von {2} Steckplätzen, maximal unterstützt: {3}' -f (Format-Size $total), $mods.Count, $arr.MemoryDevices, (Format-Size ([double]$arr.MaxCapacityEx * 1KB)))
     $usedPct = 100 - ($os.FreePhysicalMemory / $os.TotalVisibleMemorySize * 100)
     Add-Line ('  Nutzbar: {0}, frei: {1}, belegt: {2:N0} %' -f (Format-Size ($os.TotalVisibleMemorySize * 1KB)), (Format-Size ($os.FreePhysicalMemory * 1KB)), $usedPct)
@@ -570,6 +573,14 @@ Invoke-Section 'Sensoren (Momentaufnahme)' {
         Add-Sub 'Grenzwerte laut Hersteller (keine Messwerte)'
         $limits | ForEach-Object { [pscustomobject][ordered]@{ Gruppe = $_.Gruppe; Gerät = $_.Geraet; Grenzwert = $_.Name; Wert = (& $fmtV $_.Wert $_.Einheit) } } | Out-Report
         Add-Line '  Warn- und Abschalttemperaturen sind Vorgaben des Herstellers, keine gemessenen Temperaturen.'
+    }
+    # ab v4.20: Timings der RAM-Module; die Bibliothek liest sie beim Öffnen aus dem SPD-Chip
+    $spdZeiten = @(); try { $spdZeiten = @(ConvertTo-RamTimings ([DiagSensors]::SpdZeiten())) } catch { }
+    if ($spdZeiten.Count) {
+        Add-Sub 'Speichertimings laut SPD-Chip'
+        $spdZeiten | ForEach-Object { [pscustomobject][ordered]@{ Modul = $_.Modul; 'Grundprofil MT/s' = $_.MTs; CL = $_.CL; tRCD = $_.tRCD; tRP = $_.tRP; tRAS = $_.tRAS } } | Out-Report
+        Add-Line '  Grundprofil nach JEDEC in Takten. Mit XMP oder EXPO laufen die Module mit den Timings dieses Profils; die gerade eingestellten Werte gibt Windows nicht preis (CPU-Z zeigt sie).'
+        $script:Facts['RAM-Timings'] = ((@($spdZeiten | ForEach-Object { 'JEDEC {0} MT/s: {1}' -f $_.MTs, $_.Text }) | Select-Object -Unique) -join '; ')
     }
     $bad = @($rd | Where-Object { $_.Status -eq 'unplausibel' })
     foreach ($b in $bad) { Add-Line ('  Verworfen: {0} {1}: {2}' -f $b.Geraet, $b.Name, $b.Hinweis) }

@@ -2,8 +2,8 @@
 public partial class DiagGui
 {
     // ------------------------------------------------------------ Ergebnisseite (ab v3.9, Seite ab v4.08, Ansichten ab v4.19)
-    // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
-    // Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
+    // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
+    // Energie (ab v4.20), Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
     // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus dem Berichtsordner (Textbericht,
     // ersatzweise KI-Datei, dazu Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
     // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
@@ -13,7 +13,7 @@ public partial class DiagGui
     Button btnDashAgain;
     internal TextBox txtErgRoh;                                              // Rohtext der Ansicht Details, liegt auf der Leinwand
     Rectangle ergRohPlatz = Rectangle.Empty;
-    internal const int ANS_UEBERSICHT = 0, ANS_BEFUNDE = 1, ANS_MESSWERTE = 2, ANS_SENSOREN = 3, ANS_VERLAUF = 4, ANS_DETAILS = 5;
+    internal const int ANS_UEBERSICHT = 0, ANS_BEFUNDE = 1, ANS_MESSWERTE = 2, ANS_SENSOREN = 3, ANS_ENERGIE = 4, ANS_VERLAUF = 5, ANS_DETAILS = 6;
 
     static readonly string[] resGruppen = new string[] { "CPU", "GPU", "RAM", "Laufwerke" };
     static readonly string[] resNamen = new string[] { "Prozessor", "Grafik", "Arbeitsspeicher", "Laufwerke" };
@@ -62,7 +62,7 @@ public partial class DiagGui
     bool ergVeraltet, ergBewegung;
     // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
     internal int ergBefund, ergAbschnitt;
-    internal string ergKomponente = "CPU", ergLaufwerk = "";
+    internal string ergKomponente = "CPU", ergLaufwerk = "", ergFilter = "";
     internal bool ergSensorLast = true, ergRohtext;
 
     Control BuildResultDashboard()
@@ -88,6 +88,7 @@ public partial class DiagGui
             new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieses Laufs mit Zeitpunkten und den nächsten Schritten." },
             new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzten Lauf und andere Geräte." },
             new string[] { "Sensoren", UI.IcoSens, "Temperatur, Takt und Leistung während Benchmark und Lasttest." },
+            new string[] { "Energie", UI.IcoBlitz, "Geschätzter Verbrauch, Netzteil, Stromkosten im Jahr, Effizienz und Akku." },
             new string[] { "Verlauf", UI.IcoRefresh, "Alle Läufe dieses Geräts im zeitlichen Verlauf." },
             new string[] { "Details", UI.IcoDokument, "Alle Abschnitte des Berichts." } };
         foreach (string[] x in r) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; ergReiter.Alle.Add(t); }
@@ -99,7 +100,7 @@ public partial class DiagGui
         Tip(ergFlaeche, "Werte des gezeigten Laufs. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
         txtErgRoh = new TextBox(); txtErgRoh.Multiline = true; txtErgRoh.ReadOnly = true; txtErgRoh.WordWrap = false; txtErgRoh.ScrollBars = ScrollBars.Both; txtErgRoh.BorderStyle = BorderStyle.None; txtErgRoh.Font = new Font("Consolas", 9f); txtErgRoh.Visible = false;
         Tip(txtErgRoh, "Text dieses Abschnitts, wie er im Bericht steht. Markieren und kopieren ist möglich.");
-        ergFlaeche.Controls.Add(txtErgRoh);
+        ergFlaeche.Controls.Add(txtErgRoh); BaueEnergieFelder();
         p.Controls.Add(ergFlaeche);
 
         if (content != null)
@@ -112,13 +113,14 @@ public partial class DiagGui
 
     int MaleErgebnis(Leinwand l, Graphics g, int w)
     {
-        ergRohPlatz = Rectangle.Empty;
+        ergRohPlatz = Rectangle.Empty; ergPlaetze.Clear();
         if (erg == null) return UI.S(60);
         switch (ergReiter.Wahl)
         {
             case ANS_BEFUNDE: return MaleBefunde(l, g, w);
             case ANS_MESSWERTE: return MaleMesswerte(l, g, w);
             case ANS_SENSOREN: return MaleSensoren(l, g, w);
+            case ANS_ENERGIE: return MaleEnergie(l, g, w);
             case ANS_VERLAUF: return MaleVerlauf(l, g, w);
             case ANS_DETAILS: return MaleDetails(l, g, w);
             default: return MaleUebersicht(l, g, w);
@@ -151,6 +153,7 @@ public partial class DiagGui
                 if (neu || breiter) ergFlaeche.Neu();
                 neu = false;
                 bool roh = !ergRohPlatz.IsEmpty; if (roh) txtErgRoh.Bounds = ergRohPlatz; ErgZeige(txtErgRoh, roh);
+                foreach (Control c in new Control[] { txtWatt, cmbKlasse, txtStdLeer, txtStdVoll, txtPreis }) { Rectangle ep; bool da = ergPlaetze.TryGetValue(c, out ep); if (da && c.Bounds != ep) c.Bounds = ep; ErgZeige(c, da); }
                 Size s = new Size(w, y + ergFlaeche.Height + UI.S(4));
                 if (resultDashboard.Size != s) resultDashboard.Size = s;
                 if (SeitenBreite() == w) break;
@@ -171,9 +174,11 @@ public partial class DiagGui
         if (content == null || contentHost == null) return;
         bool frei = curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage);
         content.BackColor = frei ? UI.Bg : UI.Panel; contentHost.BackColor = frei ? UI.Bg : UI.Line;
-        foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
-        foreach (Button b in new Button[] { btnErgLauf, btnDashAgain, btnErgWeiter, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
+        foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglReiter, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
+        foreach (Button b in new Button[] { btnErgLauf, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
         if (txtErgRoh != null) { txtErgRoh.BackColor = Mal.Grund; txtErgRoh.ForeColor = UI.Text; }
+        foreach (TextBox t in new TextBox[] { txtWatt, txtStdLeer, txtStdVoll, txtPreis }) if (t != null) { t.BackColor = Mal.Grund; t.ForeColor = UI.Text; }
+        if (cmbKlasse != null) { cmbKlasse.BackColor = UI.Panel; cmbKlasse.ForeColor = UI.Text; }
     }
 
     // Einordnung gegenüber der Referenz, nicht gegenüber einem Durchschnitt: Die Referenz ist ein bestimmter PC
@@ -449,7 +454,7 @@ public partial class DiagGui
 
     void WechsleLauf(ErgebnisDaten d)
     {
-        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = 0; ergKomponente = "CPU"; ergLaufwerk = ""; ergSensorLast = true; ergRohtext = false;
+        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = 0; ergKomponente = "CPU"; ergLaufwerk = ""; ergFilter = ""; ergSensorLast = true; ergRohtext = false;
     }
 
     // Öffnet einen beliebigen Lauf der Datenbank in der Ergebnisseite; ansicht < 0 behält den gewählten Reiter

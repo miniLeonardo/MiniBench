@@ -33,6 +33,7 @@ Diagnose\SMART_Auswertungen.ps1
 Bericht\KI-Datei.ps1
 Kern\Datenbank.ps1
 Diagnose\Hilfsfunktionen.ps1
+Diagnose\Speicherangaben.ps1
 Kern\Smartmontools.ps1
 Kern\Sensoren.ps1
 Kern\Grafiktest.ps1

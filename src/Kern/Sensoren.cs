@@ -438,6 +438,22 @@ public static class DiagSensors
         return res.ToArray();
     }
 
+    // Zeiten aus dem SPD-Chip der RAM-Module (ab v4.20). Feste Angaben des Moduls, keine Messwerte: Sie stehen deshalb nicht
+    // unter den Sensoren, sondern einmal je Modul in SpdZeiten ("Modul|Name" -> Wert).
+    static readonly Dictionary<string, double> spd = new Dictionary<string, double>();
+    static void MerkeSpd(object hw, string geraet, object s)
+    {
+        object v = pSValue.GetValue(s, null); if (v == null) return;
+        double d = Convert.ToDouble(v, CultureInfo.InvariantCulture); if (Double.IsNaN(d) || d <= 0) return;
+        lock (spd) spd[geraet + "|" + Convert.ToString(pSName.GetValue(s, null))] = d;
+    }
+    public static SensorReading[] SpdZeiten()
+    {
+        List<SensorReading> r = new List<SensorReading>();
+        lock (spd) foreach (KeyValuePair<string, double> k in spd) { int i = k.Key.LastIndexOf('|'); SensorReading s = new SensorReading(); s.Quelle = "LHM"; s.Gruppe = "RAM"; s.Geraet = k.Key.Substring(0, i); s.Name = k.Key.Substring(i + 1); s.Wert = k.Value; r.Add(s); }
+        return r.ToArray();
+    }
+
     static void ReadHardware(object hw, string parentName, List<SensorReading> res, int depth, bool update)
     {
         if (hw == null || depth > 3 || IsBlocked(hw)) return;
@@ -456,7 +472,8 @@ public static class DiagSensors
                 {
                     try
                     {
-                        string unit; string kind = Kind(Convert.ToString(pSType.GetValue(s, null)), out unit);
+                        string unit, art = Convert.ToString(pSType.GetValue(s, null)); string kind = Kind(art, out unit);
+                        if (art == "Timing" && grp == "RAM") MerkeSpd(hw, name, s);
                         if (kind.Length == 0) continue;
                         object v = pSValue.GetValue(s, null);
                         SensorReading r = new SensorReading();

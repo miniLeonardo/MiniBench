@@ -152,6 +152,52 @@ Describe 'XMP/EXPO-Erkennung (Test-RamProfile)' {
     }
 }
 
+Describe 'Angaben zu RAM-Modulen (ab v4.20)' {
+    BeforeAll { Import-MinibenchTestModule -Functions 'Get-RamHersteller', 'Get-RamLatenzLautTeil', 'Get-RamModulText', 'ConvertTo-RamTimings' }
+
+    It 'nennt den Hersteller statt der Kennung: <Name> / <Teil>' -ForEach @(
+        @{ Name = 'CORSAIR'; Teil = 'CMH32GX5M2D6000C36'; Soll = 'Corsair' }
+        @{ Name = 'Unknown'; Teil = 'F4-3200C16-8GIS'; Soll = 'G.Skill' }
+        @{ Name = '0420'; Teil = 'F4-3200C14-8GVR'; Soll = 'G.Skill' }
+        @{ Name = '80CE000080CE'; Teil = 'M471A1K43CB1-CTD'; Soll = 'Samsung' }
+        @{ Name = 'Micron Technology'; Teil = 'MTC8C1084S1SC56BD1'; Soll = 'Micron' }
+        @{ Name = '008000000080'; Teil = ''; Soll = 'unbekannt (Kennung 008000000080)' }
+        @{ Name = 'Unknown'; Teil = ''; Soll = 'unbekannt' }
+        @{ Name = 'Team Group Inc'; Teil = 'XYZ'; Soll = 'Team Group Inc' }
+    ) { MinibenchTest\Get-RamHersteller $Name $Teil | Should -Be $Soll }
+
+    It 'liest die Latenz aus der Teilenummer: <Teil>' -ForEach @(
+        @{ Teil = 'F4-3200C16-8GVKB'; Soll = 'CL16' }, @{ Teil = 'F5-6000J3038F16G'; Soll = 'CL30-38' }, @{ Teil = 'CMH32GX5M2D6000C36'; Soll = 'CL36' }
+        @{ Teil = 'KF432C16BB/16'; Soll = 'CL16' }, @{ Teil = 'KF560S40IB-16'; Soll = 'CL40' }, @{ Teil = 'CT16G56C46S5'; Soll = 'CL46' }, @{ Teil = 'TF3D416G3200HC16F'; Soll = 'CL16' }
+        @{ Teil = 'AX4U320016G16A'; Soll = 'CL16' }, @{ Teil = 'M471A1K43CB1-CTD'; Soll = '' }, @{ Teil = ''; Soll = '' }
+    ) { MinibenchTest\Get-RamLatenzLautTeil $Teil | Should -Be $Soll }
+
+    It 'fasst gleiche Module zusammen' {
+        $m = [pscustomobject]@{ PartNumber = 'CMH32GX5M2D6000C36 '; Manufacturer = 'CORSAIR'; Capacity = 16GB }
+        MinibenchTest\Get-RamModulText @($m, $m) | Should -Be '2x 16 GB Corsair CMH32GX5M2D6000C36 (CL36)'
+        MinibenchTest\Get-RamModulText @($m, [pscustomobject]@{ PartNumber = ''; Manufacturer = ''; Capacity = 8GB }) | Should -Be '1x 16 GB Corsair CMH32GX5M2D6000C36 (CL36); 1x 8 GB unbekannt ohne Teilenummer'
+    }
+
+    It 'rechnet Zeiten aus dem SPD-Chip in Takte um: <Fall>' -ForEach @(
+        @{ Fall = 'DDR4-3200 in ns'; Z = 0.625, 13.75, 13.75, 13.75, 32; MTs = 3200; Text = '22-22-22-52' }
+        @{ Fall = 'DDR4-2666 in ns'; Z = 0.75, 13.75, 13.75, 13.75, 32; MTs = 2666; Text = '19-19-19-43' }
+        @{ Fall = 'DDR5-4800 in ps'; Z = 416, 16640, 16640, 16640, 32000; MTs = 4800; Text = '40-40-40-77' }
+        @{ Fall = 'DDR5-5600 in ns'; Z = 0.357, 16.428, 16.428, 16.428, 32; MTs = 5600; Text = '46-46-46-90' }
+    ) {
+        $i = 0; $zeilen = @(foreach ($n in 'tCKAVGmin (Minimum Cycle Time)', 'tAA (CAS Latency Time)', 'tRCD (RAS to CAS Delay Time)', 'tRP (Row Precharge Delay Time)', 'tRAS (Active to Precharge Delay Time)') { [pscustomobject]@{ Geraet = 'DIMM #0'; Name = $n; Wert = $Z[$i] }; $i++ })
+        $r = @(MinibenchTest\ConvertTo-RamTimings $zeilen)
+        $r.Count | Should -Be 1
+        $r[0].MTs | Should -Be $MTs
+        $r[0].Text | Should -Be $Text
+    }
+
+    It 'verwirft fehlende und unplausible Werte' {
+        @(MinibenchTest\ConvertTo-RamTimings @()).Count | Should -Be 0
+        @(MinibenchTest\ConvertTo-RamTimings @([pscustomobject]@{ Geraet = 'A'; Name = 'tAA (CAS Latency Time)'; Wert = 13.75 })).Count | Should -Be 0
+        @(MinibenchTest\ConvertTo-RamTimings @([pscustomobject]@{ Geraet = 'A'; Name = 'tAA (CAS)'; Wert = 13.75 }, [pscustomobject]@{ Geraet = 'A'; Name = 'tCKAVGmin (x)'; Wert = 9 })).Count | Should -Be 0
+    }
+}
+
 Describe 'Bildschirm- und Grafikanschluss-Diagnose (Get-DisplayDiagnostics)' {
     BeforeAll {
         Import-MinibenchTestModule -Functions 'Get-DisplayDiagnostics' `

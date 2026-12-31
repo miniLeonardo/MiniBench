@@ -123,6 +123,10 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Ergebnis.Ansichten' }
         @{ Fall = 'Ergebnis.Laufwahl' }
         @{ Fall = 'Vergleich.Seite' }
+        @{ Fall = 'Vergleich.Ansichten' }
+        @{ Fall = 'Verbrauch.Modell' }
+        @{ Fall = 'Ergebnis.Energie' }
+        @{ Fall = 'Lauf.StartUndAkku' }
         @{ Fall = 'Lauf.Weitergeben' }
         @{ Fall = 'Vorabversion.Kennzeichen' }
         @{ Fall = 'Wartung.Schnellstart' }
@@ -335,7 +339,7 @@ Describe 'Eine Datei je Seite, Startzeit, Akzentfarbe und Bewegung (ab v4.07)' {
         foreach ($n in 'DiagGui_Startseite.cs', 'DiagGui_Diagnose.cs', 'DiagGui_Benchmark.cs', 'DiagGui_Lasttest.cs', 'DiagGui_Wartung.cs', 'DiagGui_Optimierung.cs',
             'DiagGui_Tools.cs', 'DiagGui_Sensoren.cs', 'DiagGui_Umzug.cs', 'DiagGui_Vergleich.cs', 'DiagGui_Aenderungen.cs', 'DiagGui_Versionen.cs',
             'DiagGui_Einstellungen.cs', 'DiagGui_Ergebnis.cs', 'DiagGui_ErgebnisUebersicht.cs', 'DiagGui_ErgebnisBefunde.cs', 'DiagGui_ErgebnisMesswerte.cs',
-            'DiagGui_ErgebnisSensoren.cs', 'DiagGui_ErgebnisVerlauf.cs', 'DiagGui_ErgebnisDetails.cs', 'DiagGui_Systemvergleich.cs', 'DiagGui_Weitergeben.cs', 'DiagGui_Lauf.cs', 'Bewegung.cs') { $namen | Should -Contain $n }
+            'DiagGui_ErgebnisSensoren.cs', 'DiagGui_ErgebnisEnergie.cs', 'DiagGui_ErgebnisVerlauf.cs', 'DiagGui_ErgebnisDetails.cs', 'DiagGui_Systemvergleich.cs', 'DiagGui_SystemvergleichAnsichten.cs', 'DiagGui_Weitergeben.cs', 'DiagGui_Lauf.cs', 'Bewegung.cs') { $namen | Should -Contain $n }
         $namen | Should -Not -Contain 'DiagGui_Seiten.cs'
         foreach ($f in Get-GuiQuellen) {
             if ([IO.Path]::GetFileName($f) -eq 'DiagGui_Steuerelemente.cs') { continue }

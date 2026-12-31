@@ -49,7 +49,7 @@ try {
     # 3. Je Farbschema ein Prozess für die Seiten und einer für die Ansichten, dazu bis zu drei für -Pruefen
     $auftraege = @(foreach ($s in $Schema.Split(',')) {
             if ($Liste -ne 'alle') { , @($s.Trim(), $Liste) }
-            else { , @($s.Trim(), 'alle'); , @($s.Trim(), 'letzter:0;letzter:1;letzter:2:CPU;letzter:2:GPU;letzter:3;letzter:4;letzter:5;Vergleich:letzte;Weitergeben:letzter') }
+            else { , @($s.Trim(), 'alle'); , @($s.Trim(), 'letzter:0;letzter:1;letzter:2:CPU;letzter:2:GPU;letzter:3;letzter:4;letzter:5;letzter:6;Vergleich:letzte;Vergleich:letzte:1;Vergleich:letzte:2;Vergleich:letzte:3;Vergleich:letzte:4;Weitergeben:letzter') }
         })
     if ($Pruefen) { foreach ($i in 1..3) { $auftraege += , @('dunkel', ('pruefe:{0}/3' -f $i)) } }
     $laufend = New-Object System.Collections.Generic.List[object]; $nr = 0

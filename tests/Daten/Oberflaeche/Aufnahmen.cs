@@ -1,8 +1,8 @@
 ﻿// Aufnahmen aller Seiten der Oberfläche als PNG (ab v4.19, Aufruf über tests\Aufnahmen.ps1). Baut die echte Oberfläche mit
 // einem Datenordner auf, außerhalb des Bildschirms und ohne sie zu aktivieren; es laufen weder Skript noch Updateprüfung.
 // Aufruf: Aufnahmen.exe <Datenordner> <Zielordner> <Breite> <Höhe> hell|dunkel <Maßstab in Prozent> <Liste> [<Version> [vorab]]
-// Liste: "alle" oder Einträge mit ";" getrennt: Seite0 bis Seite12 | <Eintrag der Datenbank>:<Ansicht 0 bis 5>[:<Zusatz>] |
-// Vergleich:<Eintrag>,<Eintrag> | Weitergeben:<Eintrag> | pruefe:<Teil>/<Teile> (alle Läufe in allen Ansichten ohne Bilder). Zusatz: CPU, GPU, RAM, Laufwerke, b<n> Befund, a<n> Abschnitt, bench.
+// Liste: "alle" oder Einträge mit ";" getrennt: Seite0 bis Seite12 | <Eintrag der Datenbank>:<Ansicht 0 bis 6>[:<Zusatz>] |
+// Vergleich:<Eintrag>,<Eintrag>[:<Ansicht 0 bis 4>] | Weitergeben:<Eintrag> | pruefe:<Teil>/<Teile> (alle Läufe in allen Ansichten ohne Bilder). Zusatz: CPU, GPU, RAM, Laufwerke, b<n> Befund, a<n> Abschnitt, bench.
 public static class Aufnahmen
 {
     class Kamera : DiagGui
@@ -27,8 +27,11 @@ public static class Aufnahmen
             g.ZeigeLauf(e, 1); for (int b = 0; b < g.erg.Befunde.Count; b++) { g.ergBefund = b; g.OrdneErgebnis(true); melde("Befund " + b); }
             g.ZeigeLauf(e, 2); foreach (string k in new string[] { "CPU", "GPU", "RAM", "Laufwerke" }) { g.ergKomponente = k; g.OrdneErgebnis(true); melde("Messwerte " + k); }
             g.ZeigeLauf(e, 3); foreach (bool l in new bool[] { true, false }) { g.ergSensorLast = l; g.OrdneErgebnis(true); melde("Sensoren"); }
-            g.ZeigeLauf(e, 4); melde("Verlauf");
-            g.ZeigeLauf(e, 5); for (int a = 0; a <= g.erg.Bericht.Abschnitte.Count; a++) { g.ergAbschnitt = a; g.OrdneErgebnis(true); melde("Abschnitt " + a); }
+            g.ZeigeLauf(e, 4); melde("Energie"); g.ZeigeLauf(e, 5); melde("Verlauf");
+            g.ZeigeLauf(e, 6); for (int a = 0; a <= g.erg.Bericht.Abschnitte.Count + 1; a++) { g.ergAbschnitt = a; g.OrdneErgebnis(true); melde("Abschnitt " + a); }
+            // Vergleich mit den nächsten Läufen der Datenbank, jede Ansicht
+            if (!e.HasBench) continue; List<DbEntry> v = new List<DbEntry>(); for (int q = 0; q < g.db.Count && v.Count < 2 + i % 5; q++) { DbEntry x = g.db[(i + q) % g.db.Count]; if (x.HasBench) v.Add(x); } g.ZeigeVergleich(v);
+            for (int a = 0; a < 5; a++) { g.vglReiter.Setze(a); foreach (bool b in new bool[] { true, false }) { g.vglSensorLast = b; g.vglNurAbweichung = b; g.vglMitHinweisen = b; g.vglFlaeche.Neu(); g.ergFlaeche.FehlerText = g.vglFlaeche.FehlerText; g.vglFlaeche.FehlerText = ""; melde("Vergleich " + a); } }
         }
         Console.WriteLine(n + " Ansichten geprüft, " + fehler + " Fehler, längster Aufbau " + lang + " ms (" + langName + ")"); return fehler;
     }
@@ -53,7 +56,7 @@ public static class Aufnahmen
                     string[] t = s.Split(':'); string datei = Path.Combine(ziel, s.Replace(':', '_').Replace(',', '+') + "_" + a[4] + ".png");
                     if (t[0] == "pruefe") { string[] p = t[1].Split('/'); fehler += Pruefe(g, int.Parse(p[0]), int.Parse(p[1])); continue; }
                     if (t[0].StartsWith("Seite", StringComparison.Ordinal)) { g.ShowPage(int.Parse(t[0].Substring(5))); Bild(g, datei); }
-                    else if (t[0] == "Vergleich") { List<DbEntry> l = new List<DbEntry>(); if (t[1] == "letzte") l.Add(Suche(g, "letzter")); else foreach (string n in t[1].Split(',')) l.Add(Suche(g, n)); g.ZeigeVergleich(l); Bild(g, datei); Ganz(g.vglFlaeche, datei.Replace(".png", "_ganz.png")); }
+                    else if (t[0] == "Vergleich") { List<DbEntry> l = new List<DbEntry>(); if (t[1] == "letzte") l.Add(Suche(g, "letzter")); else foreach (string n in t[1].Split(',')) l.Add(Suche(g, n)); g.ZeigeVergleich(l); if (t.Length > 2) g.vglReiter.Waehle(int.Parse(t[2])); Bild(g, datei); if (g.vglFlaeche.FehlerText.Length > 0) { fehler++; Console.WriteLine("FEHLER im Vergleich: " + g.vglFlaeche.FehlerText); } Ganz(g.vglFlaeche, datei.Replace(".png", "_ganz.png")); }
                     else if (t[0] == "Weitergeben") { g.ZeigeLauf(Suche(g, t[1]), 0); using (Form f = g.BaueWeitergeben()) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-9000, 0); f.CreateControl(); f.Show(); Bild(f, datei); f.Hide(); } }
                     else
                     {

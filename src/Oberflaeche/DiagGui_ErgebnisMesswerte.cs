@@ -125,7 +125,7 @@ public partial class DiagGui
         List<string> lws = new List<string>(); foreach (BerichtMesswert m in werte) if (m.Laufwerk.Length > 0 && !lws.Contains(m.Laufwerk)) lws.Add(m.Laufwerk);
         if (lws.Count > 0 && !lws.Contains(ergLaufwerk)) { ergLaufwerk = lws[0]; foreach (string s in lws) if (s == hw.Geraet) ergLaufwerk = s; }
         List<BerichtMesswert> z = new List<BerichtMesswert>(); foreach (BerichtMesswert m in werte) if (m.Laufwerk.Length == 0 || m.Laufwerk == ergLaufwerk) z.Add(m);
-        int zh = UI.S(38), p = UI.S(18), wahl = 0;
+        bool zusatz = false; foreach (BerichtMesswert m in z) zusatz |= m.Hinweis.Length > 0 || m.Vergleich.Length > 0; int zh = UI.S(zusatz ? 48 : 38), p = UI.S(18), wahl = 0;
         // Höhe der Laufwerksauswahl vorab bestimmen (Zeilen mit Umbruch)
         Font fw = Mal.F(9.5f, true); List<Rectangle> kn = new List<Rectangle>();
         if (lws.Count > 1) { int x = r.X + p, y0 = 0, h = Mal.Zeilenhoehe(g, fw) + UI.S(14); foreach (string s in lws) { int kb = Mal.Breite(g, s, fw) + UI.S(26); if (x + kb > r.Right - p && x > r.X + p) { x = r.X + p; y0 += h + UI.S(6); } kn.Add(new Rectangle(x, y0, kb, h)); x += kb + UI.S(6); } wahl = y0 + h + UI.S(12); }
@@ -146,7 +146,18 @@ public partial class DiagGui
             string name = m.Messung; foreach (string[] a in diskArten) if (m.Art == a[0]) name = a[3];
             if (name.StartsWith("Anbindung ", StringComparison.Ordinal) || name.StartsWith("Grafikspeicher ", StringComparison.Ordinal)) name = name.Substring(0, name.IndexOf(' ')) + ", " + GpuKurz(name.Substring(name.IndexOf(' ') + 1));
             if (name == "Latenz") name = "Latenz, weniger ist besser";
-            Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, y, wName, zh), -1); Mal.Zeile(g, MesswertText(m), Mal.F(9.5f, true), m.Status == "Warnung" ? UI.Warn : UI.Text, new Rectangle(xW, y, wWert, zh), 1);
+            // schmales Fenster: kürzerer Name statt "Rendertest 1-%-L…"; der volle steht im Hinweis beim Überfahren
+            if (Mal.Breite(g, name, Mal.F(9.5f, false)) > wName) name = name.StartsWith("Rendertest ", StringComparison.Ordinal) ? name.Substring(11) : name.Replace("Grafikspeicher-Durchsatz", "Grafikspeicher").Replace("Desktop-Komposition", "Desktop").Replace("Mikroruckler-Anteil", "Mikroruckler").Replace("Mikroruckler (relativ)", "Ruckler, relativ").Replace("Latenz, weniger ist besser", "Latenz").Replace("4K-Zufallszugriff", "4K").Replace(" verschlüsseln", "");
+            // Zweite Zeile: Abstand zu früheren Läufen auf diesem PC und die Erläuterung, wie im HTML-Bericht (ab v4.20)
+            if (m.Hinweis.Length + m.Vergleich.Length > 0)
+            {
+                int h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(8.75f, false)), ty = y + (zh - h1 - h2) / 2, vx = i.X; Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, ty, wName, h1), -1);
+                // Neben dem Abstand steht die Erläuterung nur, wenn sie ganz hineinpasst; vollständig steht sie im Hinweis beim Überfahren
+                string vg = m.Vergleich.StartsWith("-", StringComparison.Ordinal) ? "\u2212" + m.Vergleich.Substring(1) : m.Vergleich, hi = m.Hinweis; Font fz = Mal.F(8.75f, false); if (vg.Length > 0 && hi.Length > 0 && Mal.Breite(g, vg + ", " + hi, fz) > wName) hi = "";
+                if (vg.Length > 0) vx += Mal.Text(g, vg + (hi.Length > 0 ? ", " : ""), fz, m.Status == "Warnung" ? UI.Warn : UI.Muted, vx, ty + h1); Mal.Zeile(g, hi, Mal.F(8.75f, false), UI.Muted, new Rectangle(vx, ty + h1, Math.Max(0, i.X + wName - vx), h2), -1);
+            }
+            else Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, y, wName, zh), -1);
+            Mal.Zeile(g, MesswertText(m), Mal.F(9.5f, true), m.Status == "Warnung" ? UI.Warn : UI.Text, new Rectangle(xW, y, wWert, zh), 1);
             if (!double.IsNaN(m.Referenz))
             {
                 double max = Math.Max(125, m.Referenz * 1.04); int pw = UI.S(48); Mal.Balken(g, new Rectangle(xR, y + (zh - UI.S(9)) / 2, wRef - UI.S(16) - pw, UI.S(9)), m.Referenz / max, Mal.Komponente(gruppe), 100 / max);

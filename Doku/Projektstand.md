@@ -5,10 +5,14 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.19 (31.12.2026), Vorabversion
-Commit "Vorabversion v4.19: Ergebnisse vollständig im Hauptfenster", unter Windows (ULB-PC10039) mit Bauen.cmd gebaut.
-Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.19 und $Vorabversion = $false
-in src\Kern\Version.ps1; dort steht auch, was das Kennzeichen bewirkt.
+## Stand: Version 4.20 (31.12.2026), Vorabversion
+Commit "Vorabversion v4.20: Energie, vollständiger Vergleich und RAM-Angaben", unter Windows (ULB-PC10039) mit Bauen.cmd
+gebaut. Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.20 und
+$Vorabversion = $false in src\Kern\Version.ps1; dort steht auch, was das Kennzeichen bewirkt.
+
+Inhalt von 4.20 (Doku\Änderungen_v4.20.txt): Angaben aus HTML-Bericht und Dashboard, die im Fenster fehlten. Ansicht
+Energie (Verbrauch.cs rechnet wie das PowerShell-Modell, Sensoren.Tests.ps1 vergleicht beide), Vergleich mit fünf Reitern
+(VGL_*), Idee 56 (Speicherangaben.ps1; SPD-Zeiten über DiagSensors.SpdZeiten).
 
 Inhalt von 4.19 (Doku\Änderungen_v4.19.txt): Ideen 55 und 36. Die Ergebnisseite zeigt jeden Lauf der Datenbank in sechs
 Ansichten (ergReiter, ergFlaeche, ZeigeLauf, OrdneErgebnis), gemalt auf einer Leinwand (Leinwand.cs, Mal, Diagramme.cs).
@@ -91,9 +95,10 @@ DiagGui_Ablauf.cs          gewählte Module, Zeitschätzung, Start eines Laufs
 DiagGui_Vorlagen.cs        Vorlagen
 DiagGui_Lauf.cs            Laufansicht, Ereigniskanal (HandleLine), Abschluss
 DiagGui_Ergebnis.cs        Ergebnisseite (ab 4.08 eine Seite hinter Versionen; Eintrag navErgebnis steht außerhalb der Liste nav)
-DiagGui_Ergebnis<Ansicht>.cs  je eine Ansicht der Ergebnisseite: Uebersicht, Befunde, Messwerte, Sensoren, Verlauf, Details (ab 4.19)
-DiagGui_Systemvergleich.cs Seite Vergleich (bis zu sechs Läufe); DiagGui_Weitergeben.cs Dialog Lauf weitergeben (ab 4.19)
+DiagGui_Ergebnis<Ansicht>.cs  je eine Ansicht der Ergebnisseite: Uebersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf, Details (ab 4.19)
+DiagGui_Systemvergleich.cs, DiagGui_SystemvergleichAnsichten.cs Seite Vergleich (bis zu sechs Läufe, fünf Reiter); DiagGui_Weitergeben.cs Dialog Lauf weitergeben (ab 4.19)
 LaufBericht.cs             liest den Berichtsordner; BefundHilfe.cs Titel und Schritte je Befund (ab 4.19)
+Verbrauch.cs               Verbrauchsmodell der Ansicht Energie (ab 4.20)
 Leinwand.cs, Diagramme.cs  Malfläche mit Trefferfeldern, Reiterleiste, Zeichenhilfen Mal, Kurven und Achsen (ab 4.19)
 Bewegung.cs                Zeitgeber für Übergänge, RingAnzeige, Ueberblendung, FarbPunkt
 Liste.cs                   ZeilenListe (selbst gezeichnete Liste mit Kästchen, Aufklappen, Spaltenkopf, eigenem Bildlauf), KennzahlZeile, DetailKarte (ab 4.10)
@@ -211,6 +216,8 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
 28. 4.19 (Vorabversion) von Hand bestätigen: ein echter Lauf bis zur Ergebnisseite, ältere Läufe und Läufe anderer Geräte
     öffnen, Vergleich, Weitergeben (Speichern jeder Art), Bedienung mit der Tastatur, 125 und 150 % auf einem Bildschirm
     mit dieser Skalierung. Entscheidung Leonardo offen: ob der HTML-Bericht später nur noch auf Wunsch entsteht.
+29. 4.20 (Vorabversion) von Hand bestätigen: Speichertimings laut SPD-Chip auf einem PC mit PawnIO (DDR4 und DDR5),
+    Stromverbrauchsrechner, Vergleich mit Hinzufügen und Entfernen.
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
@@ -314,9 +321,10 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
 38. Auf einer Leinwand nur über Mal schreiben (Mal.Text, Zeile, Absatz). Sie malt in BufferedGraphics: Auf einem Bitmap
     glättet GDI die Schrift gegen Schwarz. TextRenderer beachtet keine Verschiebung des Graphics-Objekts. Trefferflächen über
     l.Treffer mit Hinweis; Texte prüft der Selbsttest über Mal.Mitschrift.
+39. Verbrauch.cs und das Verbrauchsmodell in PowerShell müssen gleich rechnen: Änderungen immer an beiden Stellen.
 
 ## Letzter Commit
-Vorabversion v4.19 (lokal von Bauen.cmd). Vorgänger: f0d8ef7 Release v4.18. Davor:
+Vorabversion v4.20 (lokal von Bauen.cmd). Vorgänger: ab6b9e9 Vorabversion v4.19, f0d8ef7 Release v4.18. Davor:
 Release-Commit v4.18 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
 2e81a04 Doku: Befunde 23 bis 26 aus den Läufen vom 07.12.2026 (6600K),
 73ce80a Doku: Ideen 28 bis 37 nach der Durchsicht von 4.17,

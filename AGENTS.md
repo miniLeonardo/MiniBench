@@ -13,7 +13,7 @@ src                 Quelltext. Reihenfolge der Teile in src\Bauplan.txt. Kern in
                     mit den using-Zeilen, eine Datei je Seite (DiagGui_<Seite>.cs, Teilklasse DiagGui), Bewegung.cs,
                     DiagGui_Steuerelemente.cs (Klasse UI), Übersicht in Doku\Projektstand.md,
                     Versionshistorie in src\Oberflaeche\Versionen.cs, Sensoren in src\Kern\Sensoren.ps1 und .cs,
-                    Ergebnisseite mit LaufBericht.cs, BefundHilfe.cs, Leinwand.cs und Diagramme.cs (ab v4.19),
+                    Ergebnisseite mit LaufBericht.cs, BefundHilfe.cs, Leinwand.cs, Diagramme.cs, Verbrauch.cs,
                     Datenpflege in src\Kern\Datenpflege.ps1, Softwarepakete (winget) in src\Kern\Softwarepakete.ps1,
                     Netzlaufwerk (Abgleich, Entfernen, Umbenennen von Läufen) in src\Kern\Ablage.ps1.
 Bauen.cmd           fügt src zu Aktueller Build\LeosMinibench.ps1 zusammen, führt die Tests aus, baut die .exe, schreibt

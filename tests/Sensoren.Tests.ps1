@@ -100,7 +100,7 @@ Describe 'LibreHardwareMonitor über Reflexion (nachgebaute Bibliothek)' {
 using System;
 using System.Collections.Generic;
 namespace LibreHardwareMonitor.Hardware {
-    public enum SensorType { Voltage, Current, Power, Clock, Temperature, Load, Frequency, Fan, Flow, Control, Level, Factor, Data, SmallData, Throughput }
+    public enum SensorType { Voltage, Current, Power, Clock, Temperature, Load, Frequency, Fan, Flow, Control, Level, Factor, Data, SmallData, Throughput, Timing }
     public enum HardwareType { Motherboard, SuperIO, Cpu, Memory, GpuNvidia, GpuAmd, GpuIntel, Storage, Network, Cooler, EmbeddedController, Psu, Battery, PowerMonitor }
     public class Identifier { string s; public Identifier(string s) { this.s = s; } public override string ToString() { return s; } }
     public interface IParameter { string Name { get; } float Value { get; } }
@@ -160,7 +160,7 @@ namespace LibreHardwareMonitor.Hardware {
             } else if (g == "Memory" && open) {
                 // nur beim späteren Zuschalten: die Tests vor v4.15 zählen die Geräte ohne Arbeitsspeicher
                 H dimm = new H(); dimm.Name = "DIMM #1"; dimm.HardwareType = HardwareType.Memory; dimm.SubHardware = new IHardware[0];
-                dimm.Sensors = new ISensor[] { Sn("DIMM #1", SensorType.Temperature, 38, "/memory/dimm/0/temperature/0", 0) };
+                dimm.Sensors = new ISensor[] { Sn("DIMM #1", SensorType.Temperature, 38, "/memory/dimm/0/temperature/0", 0), Sn("tCKAVGmin (Minimum Cycle Time)", SensorType.Timing, 0.625f, "/memory/dimm/0/timing/0", 0), Sn("tAA (CAS Latency Time)", SensorType.Timing, 13.75f, "/memory/dimm/0/timing/1", 0) };
                 l.Add(dimm);
             }
             return l;
@@ -378,6 +378,20 @@ namespace LibreHardwareMonitor.PawnIo { public class PawnIo { public static bool
         foreach ($h in 'Cpu', 'GpuNvidia', 'GpuAmd', 'GpuIntel', 'Motherboard', 'SuperIO', 'EmbeddedController', 'Memory', 'Storage', 'Battery', 'Cooler', 'Psu') { [DiagSensors]::Group($h) | Should -Not -BeNullOrEmpty -Because $h }
         [DiagSensors]::Group('Network') | Should -BeNullOrEmpty
         $u = ''; [DiagSensors]::Kind('Throughput', [ref]$u) | Should -BeNullOrEmpty
+    }
+    It 'liest die Timings der RAM-Module, ohne sie unter die Messwerte zu mischen (ab v4.20)' {
+        [DiagSensors]::Close()
+        [DiagSensors]::OpenTimed($script:fakeDll, $true, $false, $false, $false, $false, $false, $false, 5000) | Should -BeTrue
+        try {
+            [DiagSensors]::EnableTimed('Memory', 5000) | Should -BeTrue
+            $r = @([DiagSensors]::ReadTimed(5000) | Where-Object { $_.Gruppe -eq 'RAM' })
+            $r.Count | Should -Be 1
+            $r[0].Art | Should -Be 'Temperatur'
+            $z = @([DiagSensors]::SpdZeiten())
+            $z.Count | Should -Be 2
+            ($z | Where-Object { $_.Name -like 'tAA*' }).Wert | Should -Be 13.75
+            $z[0].Geraet | Should -Be 'DIMM #1'
+        } finally { [DiagSensors]::Close() }
     }
     # Diese beiden Tests stehen am Ende: Eine Gruppe, die nicht antwortet, bleibt für den ganzen Prozess aus.
     It 'öffnet stufenweise: eine Gruppe, die nicht antwortet, bleibt aus, die übrigen Sensoren laufen (Praxistest vom 04.12.2026)' {
@@ -1352,6 +1366,24 @@ Describe 'Geschätzter Gesamtsystemverbrauch und Effizienz' {
 
         $desktop = [pscustomobject]@{ System = 'Custom Desktop PC'; Akku = @(); Hardware = [pscustomobject]@{ CPU = 'AMD Ryzen 5 7600X' } }
         MinibenchTest\Test-EntryIsNotebook $desktop | Should -BeFalse
+    }
+
+    It 'die Oberfläche rechnet den Verbrauch wie der Bericht (Verbrauch.cs, ab v4.20)' {
+        # Das Modell steht zweimal: Get-EstimatedSystemPower für Lauf und Bericht, Verbrauch.cs für die Ansicht Energie
+        $u = Get-GuiUebersetzung; $u.Ok | Should -BeTrue
+        $aus = @(if (Test-IstWindows) { & $u.Exe '-Verbrauch' (Split-Path $PSScriptRoot) } else { & mono $u.Exe '-Verbrauch' (Split-Path $PSScriptRoot) }) | Where-Object { $_ -like 'VERBRAUCH|*' }
+        $faelle = @(Import-Csv -Path (Join-Path $PSScriptRoot 'Daten/Oberflaeche/Verbrauch.csv') -Delimiter ';' -Encoding UTF8)
+        @($aus).Count | Should -Be $faelle.Count
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        for ($i = 0; $i -lt $faelle.Count; $i++) {
+            $f = $faelle[$i]; $c = $aus[$i].Split('|')
+            $a = @{ CpuW = [double]::Parse($f.CpuW, $inv); GpuW = [double]::Parse($f.GpuW, $inv); GpuName = $f.Gpu; Disks = $f.Laufwerke.Split(','); DiskLoad = $true; IsNotebook = ($f.Notebook -eq '1'); Stage = $(if ($f.Leerlauf -eq '1') { 'Idle' } else { 'Load' }); PsuWattage = [int]$f.Watt }
+            if ($f.Klasse) { $a.PsuRating = $f.Klasse }
+            $p = MinibenchTest\Get-EstimatedSystemPower @a
+            [double]::Parse($c[2], $inv) | Should -Be $p.P_DC -Because $f.Fall
+            [double]::Parse($c[3], $inv) | Should -Be $p.P_AC -Because $f.Fall
+            [double]::Parse($c[4], $inv) | Should -Be $p.WirkungsgradProzent -Because $f.Fall
+        }
     }
 
     It 'berechnet den realistischen Desktop-Verbrauch (DC und AC an der Steckdose)' {

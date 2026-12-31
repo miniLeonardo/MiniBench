@@ -38,13 +38,24 @@ public partial class DiagGui
         y += MaleZeitstrahl(l, g, w, gap);
 
         ergBefund = Math.Max(0, Math.Min(erg.Infos.Count - 1, ergBefund));
-        int lw = Math.Max(UI.S(300), (w - gap) * 42 / 100), zh = UI.S(58), rand = UI.S(9), hoeheL = 2 * rand + erg.Infos.Count * (zh + UI.S(4)) - UI.S(4);
+        // Filter nach Stufe; zeigt ein Verweis auf einen Befund außerhalb des Filters, gilt der Filter nicht mehr
+        if (ergFilter.Length > 0 && erg.Infos[ergBefund].Stufe != ergFilter) ergFilter = "";
+        string[][] stufen = new string[][] { new string[] { "", "Alle" }, new string[] { "KRITISCH", "Kritisch" }, new string[] { "WARNUNG", "Warnungen" }, new string[] { "INFO", "Hinweise" } }; int arten = 0, fx = 0, fh = 0;
+        for (int s = 1; s < 4; s++) if (ZahlStufe(stufen[s][0]) > 0) arten++;
+        if (arten > 1) for (int s = 0; s < 4; s++)
+        {
+            int zahl = s == 0 ? erg.Infos.Count : ZahlStufe(stufen[s][0]); if (zahl == 0) continue; string st = stufen[s][0];
+            Rectangle fr = Diagramm.Wahl(l, g, stufen[s][1] + "  " + zahl, ergFilter == st, fx, y, "Filter " + stufen[s][1], s == 0 ? "Zeigt alle Befunde." : "Zeigt nur diese Stufe.", delegate { ergFilter = st; if (st.Length > 0 && erg.Infos[ergBefund].Stufe != st) ergBefund = ErsterBefund(st); OrdneErgebnis(true); }); fx = fr.Right + UI.S(8); fh = fr.Height;
+        }
+        if (fh > 0) y += fh + UI.S(10);
+        List<int> liste = new List<int>(); for (int n = 0; n < erg.Infos.Count; n++) if (ergFilter.Length == 0 || erg.Infos[n].Stufe == ergFilter) liste.Add(n);
+        int lw = Math.Max(UI.S(300), (w - gap) * 42 / 100), zh = UI.S(58), rand = UI.S(9), hoeheL = 2 * rand + liste.Count * (zh + UI.S(4)) - UI.S(4);
         int hoeheR = MaleBefund(l, g, new Rectangle(lw + gap, y, w - lw - gap, 0), erg.Infos[ergBefund], false);
         int h = Math.Max(hoeheL, hoeheR);
         Rectangle links = new Rectangle(0, y, lw, h), rechts = new Rectangle(lw + gap, y, w - lw - gap, h);
         Mal.Karte(g, links); Mal.Karte(g, rechts);
         int zy = y + rand;
-        for (int n = 0; n < erg.Infos.Count; n++)
+        foreach (int n in liste)
         {
             BefundInfo b = erg.Infos[n]; Rectangle z = new Rectangle(rand, zy, lw - 2 * rand, zh); bool an = n == ergBefund;
             if (an) { Mal.Flaeche(g, z, UI.AccentSoft, 8); Mal.Rand(g, z, UI.Accent, 8, UI.SF(1.2f)); }
@@ -59,6 +70,8 @@ public partial class DiagGui
         MaleBefund(l, g, rechts, erg.Infos[ergBefund], true);
         return y + h;
     }
+
+    int ZahlStufe(string stufe) { int n = 0; foreach (BefundInfo b in erg.Infos) if (b.Stufe == stufe) n++; return n; }
 
     // Ereignisse aus den Windows-Protokollen je Spur über den Prüfzeitraum
     int MaleZeitstrahl(Leinwand l, Graphics g, int w, int gap)

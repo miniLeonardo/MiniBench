@@ -1,0 +1,61 @@
+﻿LEOS MINIBENCH 4.20 (VORABVERSION): ÄNDERUNGEN
+==============================================
+
+Auftrag vom 31.12.2026 nach der Durchsicht von 4.19: Stromverbrauchsrechner und weitere Angaben aus Dashboard und
+HTML-Bericht fehlten im Hauptfenster, dem Vergleich fehlten Messwerte. Dazu Idee 56 (Angaben zum Arbeitsspeicher).
+Messverfahren, Ereignisarten, Änderungsprotokoll und Vorlagen sind unverändert; Benchmark- und Lasttestwerte bleiben
+vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. ANSICHT ENERGIE (DiagGui_ErgebnisEnergie.cs, Verbrauch.cs)
+  Rechner                     Verbrauch an der Steckdose unter Last und im Leerlauf je Bauteil, Netzteil mit Nennleistung und
+                              80-PLUS-Klasse, Stunden je Tag, Strompreis, Kosten und Kilowattstunden im Jahr.
+  Herkunft                    Gleiches Modell wie der Bericht (Test vergleicht beide). Fehlt die gemessene Leistung eines
+                              Bauteils, bleibt der Wert leer. Alles Berechnete heißt "geschätzt".
+  Netzteil                    Die Eingabe gilt für diesen PC und den nächsten Lasttest. Bei einem Lauf eines anderen Geräts
+                              gilt sie nur für die Anzeige.
+  Akku                        Kapazität gegen Neuzustand und Verlauf aus dem Windows-Akkubericht.
+
+2. VERGLEICH MIT FÜNF ANSICHTEN (DiagGui_Systemvergleich.cs, DiagGui_SystemvergleichAnsichten.cs)
+  Messwerte                   Alle Werte des Dashboards einschließlich 1-%-Low, Mikroruckler, Lasttest, Verbrauch, Effizienz.
+  Sensoren                    Kurven aller Läufe übereinander. Hardware und Befunde stehen in eigenen Ansichten.
+  Auswahl                     Hinzufügen, Entfernen und Basis wechseln auf der Seite, feste Farbe je Lauf.
+
+3. ARBEITSSPEICHER (Diagnose\Speicherangaben.ps1, Idee 56)
+  Modell                      Hersteller im Klartext statt Kennung (04CD, 80CE), Teilenummer, CL laut Teilenummer.
+  Timings                     CL, tRCD, tRP und tRAS aus dem SPD-Chip über LibreHardwareMonitor, je Modul, für das
+                              Grundprofil nach JEDEC. Neue Felder Hardware.RAMModule und Hardware.RAMTimings.
+
+4. WEITERE ANGABEN AUF DER ERGEBNISSEITE
+  Übersicht                   Zuverlässigkeit, Systemstart, Verbrauch, Verschleiß von Akku und Laufwerken.
+  Befunde                     Filter nach Kritisch, Warnungen und Hinweisen.
+  Messwerte                   Abstand zu früheren Läufen und Erläuterung unter jedem Wert.
+  Sensoren                    Tabelle mit Mittel- und Höchstwerten, Ergebnis des Lasttests.
+  Verlauf                     Temperatur und Verbrauch über alle Läufe.
+  Details                     Systemstart als Grafik mit langsamen Programmen, Zeitbedarf je Schritt, Einzeltests.
+
+
+GEFUNDEN UND BEHOBEN
+  Verschleiß 100 % bei einer SSD, deren SMART-Daten 100 % Rest nennen: Die Oberfläche übernahm den Windows-Zähler.
+  Mikroruckler von 0 % fehlten im Vergleich, weil die Datenbank nur Werte über 0 speichert. Sie kommen aus dem Bericht.
+  Akku mit widersprüchlichen Angaben (41,0 Wh laut Windows, 21,4 Wh laut Verlauf): Die Ansicht weist darauf hin.
+  Ein Verbrauch ohne Grafikkarte galt im Vergleich als Bestwert. Er zählt nicht mehr.
+  Einheiten einer Zeile waren je Lauf verschieden, Höchsttemperaturen älterer Läufe fehlten.
+  Prozessornamen mit "13th Gen" und "w/ Radeon 780M Graphics" in Oberfläche und Berichten gekürzt.
+
+
+GRENZEN
+  Windows nennt die gerade eingestellten Timings nicht. Der Bericht sagt das und verweist auf CPU-Z. Ältere Läufe haben nur
+  die Teilenummer. Die Timings sind mit nachgebauter Bibliothek geprüft, nicht auf einem PC mit lesbarem SPD-Chip.
+  Der Verbrauch im Fenster ist der im Lauf gespeicherte Wert. Das HTML-Dashboard rechnet ihn neu und kann abweichen
+  (Beispiel 404 W gegen 433 W).
+  Weiter offen: ein echter Lauf mit der Vorabversion und 125 und 150 % auf einem Bildschirm mit dieser Skalierung.
+
+
+UMSTIEG
+  Nichts zu tun. Ein Wechsel zurück auf 4.18 ist möglich; ältere Versionen übergehen die neuen Datenbankfelder.
+
+
+QUELLEN
+  Vergleich von HTML-Bericht und Dashboard mit der Oberfläche, Kopie des Datenordners (alle Läufe in jeder Ansicht
+  geöffnet), Aufnahmen hell und dunkel, Deck-Karten 308, 253 und 312.

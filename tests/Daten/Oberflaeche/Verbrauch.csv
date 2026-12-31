@@ -1,0 +1,10 @@
+﻿Fall;Notebook;Leerlauf;CpuW;GpuW;Gpu;Laufwerke;Watt;Klasse
+Desktop NVIDIA unter Last;0;0;65;140;NVIDIA GeForce RTX 4070;NVMe;650;80 PLUS Bronze
+Desktop Radeon unter Last;0;0;82;190;AMD Radeon RX 6800;NVMe,SATA;750;80 PLUS Gold
+Desktop Radeon im Leerlauf;0;1;24;12;AMD Radeon RX 6800;NVMe,SATA,HDD;750;80 PLUS Gold
+Desktop ohne Grafikkarte;0;0;54;0;;NVMe;0;80 PLUS Bronze
+Desktop im Leerlauf ohne Nennleistung;0;1;12;8;NVIDIA GeForce GTX 1060 6GB;HDD;0;80 PLUS Titanium
+Netzteil kaum ausgelastet;0;1;4;3;NVIDIA GeForce GTX 1060 6GB;NVMe;3000;80 PLUS Platinum
+Netzteil überlastet;0;0;250;350;NVIDIA GeForce RTX 5080;NVMe;450;80 PLUS White
+Notebook unter Last;1;0;45;60;NVIDIA GeForce RTX 5060 Laptop GPU;NVMe;0;
+Notebook im Leerlauf;1;1;5;0;;NVMe;0;

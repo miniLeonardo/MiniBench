@@ -9,6 +9,7 @@ public static class GuiSelbsttest
     [System.STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length > 1 && args[0] == "-Verbrauch") { root = args[1]; return RechneVerbrauch(); }
         if (args.Length > 1 && args[0] == "-LiesBericht") { System.Console.OutputEncoding = System.Text.Encoding.UTF8; return LiesBericht(args[1]); }
         root = args.Length > 0 ? args[0] : "";
         if (args.Length > 1 && args[1].IndexOf('/') > 0) { fallTeil = int.Parse(args[1].Split('/')[0]); fallTeile = int.Parse(args[1].Split('/')[1]); }
@@ -110,6 +111,10 @@ public static class GuiSelbsttest
         Fall("Ergebnis.Ansichten", ErgebnisAnsichten);
         Fall("Ergebnis.Laufwahl", ErgebnisLaufwahl);
         Fall("Vergleich.Seite", VergleichSeite);
+        Fall("Vergleich.Ansichten", VergleichAnsichten);
+        Fall("Verbrauch.Modell", VerbrauchModell);
+        Fall("Ergebnis.Energie", ErgebnisEnergie);
+        Fall("Lauf.StartUndAkku", LaufStartUndAkku);
         Fall("Lauf.Weitergeben", LaufWeitergeben);
         Fall("Vorabversion.Kennzeichen", VorabKennzeichen);
         Fall("Wartung.Schnellstart", WartungSchnellstart);
@@ -1515,21 +1520,24 @@ public static class GuiSelbsttest
                 string t = Ansicht(g, e, 0);
                 Ist(t.Contains("32.433") && t.Contains("SMART-Gesamtstatus FAILED") && t.Contains("Temperatur im Lasttest") && t.Contains("103 %"), "Übersicht: Punkte, Befund, Temperatur, Prozent: " + t);
                 t = Ansicht(g, e, 1); Ist(t.Contains("Wann ist etwas passiert?") && t.Contains("Was tun") && t.Contains("Schnellstart ist aktiv"), "Befunde: Zeitachse, Schritte, auch Hinweise");
+                Ist(g.ergFlaeche.Klicke("Filter Warnungen") && !Gemalt(g.ergFlaeche).Contains("Schnellstart ist aktiv") && g.erg.Infos[g.ergBefund].Stufe == "WARNUNG", "Filter zeigt nur Warnungen und wählt eine aus");
+                Ist(g.ergFlaeche.Klicke("Filter Alle") && Gemalt(g.ergFlaeche).Contains("Schnellstart ist aktiv"), "Filter aufgehoben");
                 Ist(g.ergFlaeche.Klicke("Befund 1") && g.ergBefund == 1 && Gemalt(g.ergFlaeche).Contains("schon beim Lauf vom 08.11.2026"), "Klick wählt den Befund, schon im Lauf davor");
                 Ist(g.ergFlaeche.Klicke("Befund 2") && Gemalt(g.ergFlaeche).Contains("neu seit"), "neu gegenüber dem Lauf davor");
                 t = Ansicht(g, e, 2); Ist(t.Contains("Mehrkern") && t.Contains("Unter allen Geräten") && t.Contains("Gegen Referenz"), "Messwerte");
                 Ist(DiagGui.TagKurz(new DateTime(2026, 11, 8), new DateTime(2026, 12, 4)) == "08.11." && DiagGui.TagKurz(new DateTime(2020, 11, 8), new DateTime(2026, 12, 4)) == "08.11.20", "Tag mit Jahr, sobald die Läufe in verschiedenen Jahren liegen"); string felder = ""; foreach (Leinwand.Feld f in g.ergFlaeche.Felder) felder += f.Name + (f.Klick != null ? "*" : "") + ","; Ist(g.ergFlaeche.Klicke("Komponente GPU") && g.ergKomponente == "GPU", "Klick wählt die Komponente: " + felder); t = Gemalt(g.ergFlaeche); Ist(t.Contains("131,2 FPS") && t.Contains("n/v") && !t.Contains("0,0 FPS"), "Grafik: fehlender 1-%-Low-Wert ist nicht 0");
                 t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count > 0 && t.Contains("74 °C"), "Sensoren: Kurven und Höchstwert");
-                t = Ansicht(g, e, 4); Ist(t.Contains("Geändert seit dem Lauf davor") && t.Contains("21.10.2026 17:36"), "Verlauf: alle Läufe");
-                t = Ansicht(g, e, 5); Ist(t.Contains("Computername") && t.Contains("PC-MUSTER") && g.ergFlaeche.Klicke("Abschnitt 2"), "Details"); t = Gemalt(g.ergFlaeche);
+                t = Ansicht(g, e, 4); Ist(t.Contains("Stromverbrauch") && t.Contains("fehlen Messwerte"), "Energie: ohne Leistungswerte steht das da");
+                t = Ansicht(g, e, 5); Ist(t.Contains("Geändert seit dem Lauf davor") && t.Contains("21.10.2026 17:36"), "Verlauf: alle Läufe");
+                t = Ansicht(g, e, 6); Ist(t.Contains("Computername") && t.Contains("PC-MUSTER") && g.ergFlaeche.Klicke("Abschnitt 2"), "Details"); t = Gemalt(g.ergFlaeche);
                 Ist(t.Contains("Seriennummer") && t.Contains("in Ordnung") && !t.Contains("FriendlyName") && !t.Contains("Healthy"), "Tabellen mit deutschen Spalten und Werten");
                 Ist(g.ergebnisAufbauten > 0 && g.erg.Ordner.Length > 0 && g.erg.Html.Length == 0, "kein HTML-Bericht nötig");
-                e = Lauf(g, "2026-11-08 09:00"); for (int a = 0; a < 6; a++) t = Ansicht(g, e, a);
+                e = Lauf(g, "2026-11-08 09:00"); for (int a = 0; a < 7; a++) t = Ansicht(g, e, a);
                 Ist(t.Contains("KI-Datei"), "Details nennen die Quelle");
-                foreach (string datum in new string[] { "2026-10-21 17:36", "2026-10-20 08:00" }) { e = Lauf(g, datum); for (int a = 0; a < 6; a++) Ansicht(g, e, a); }
+                foreach (string datum in new string[] { "2026-10-21 17:36", "2026-10-20 08:00" }) { e = Lauf(g, datum); for (int a = 0; a < 7; a++) Ansicht(g, e, a); }
                 t = Ansicht(g, e, 1); Ist(!t.Contains("SMART") && t.Trim().Length > 0, "Lauf ohne Befunde sagt, was fehlt: " + t);
                 t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count == 0 && t.Trim().Length > 0, "ohne Anhang keine Kurven, aber ein Text: " + t);
-                foreach (int breite in new int[] { 620, 900, 1600 }) { g.ergFlaeche.Width = breite; e = Lauf(g, "2026-11-10 14:20"); for (int a = 0; a < 6; a++) Ansicht(g, e, a); }
+                foreach (int breite in new int[] { 620, 900, 1600 }) { g.ergFlaeche.Width = breite; e = Lauf(g, "2026-11-10 14:20"); for (int a = 0; a < 7; a++) Ansicht(g, e, a); }
             }
         }
         finally { Raeume(d); }
@@ -1569,10 +1577,110 @@ public static class GuiSelbsttest
             {
                 System.Collections.Generic.List<DbEntry> l = new System.Collections.Generic.List<DbEntry>(); l.Add(Lauf(g, "2026-11-02 10:00")); g.ZeigeVergleich(l);
                 Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.nav[9].Selected, "ein Lauf: der letzte dieses PCs kommt dazu: " + g.vglLaeufe.Count);
-                string t = Gemalt(g.vglFlaeche); Ist(t.Contains("Prozessor") && t.Contains("Weitere Messwerte") && t.Contains("nicht gemessen"), "Vergleich gemalt, fehlende Laufwerkswerte benannt");
+                string t = Gemalt(g.vglFlaeche); Ist(t.Contains("Prozessor") && t.Contains("Gaming") && t.Contains("nicht gemessen"), "Vergleich gemalt, fehlende Laufwerkswerte benannt");
                 l.Clear(); foreach (DbEntry e in g.db) if (!e.IsReference) l.Add(e); g.ZeigeVergleich(l);
                 Ist(g.vglLaeufe.Count == 6 && Mal.ReihenMax == 6, "höchstens sechs: " + g.vglLaeufe.Count); Gemalt(g.vglFlaeche);
             }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.20: Lauf mit Sensorwerten, Laufwerken und Verbrauch; teil ersetzt den Abschnitt "Verbrauch"
+    static void SchreibeEnergieLauf(string d, string datum, string verbrauch, string leerGpu)
+    {
+        SchreibeLauf(d, datum, false, true); string p = System.IO.Path.Combine(System.IO.Path.Combine(d, "Datenbank"), System.Environment.MachineName + "_" + datum.Replace("-", "").Replace(" ", "_").Replace(":", "") + ".json"), t = System.IO.File.ReadAllText(p);
+        t = t.Substring(0, t.Length - 1) + ",\"Sensoren\":{\"Leerlauf\":{\"CpuW\":24" + leerGpu + "},\"Last\":{\"CpuWMax\":82,\"GpuWMax\":190,\"CpuTempMax\":76}" + verbrauch + "}}"; System.IO.File.WriteAllText(p, t, new System.Text.UTF8Encoding(false));
+    }
+
+    // Beide Fassungen des Verbrauchsmodells rechnen dieselben Fälle; Sensoren.Tests.ps1 übergibt die Werte aus PowerShell
+    static void VerbrauchModell()
+    {
+        string[] z = System.IO.File.ReadAllLines(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(root, "tests"), "Daten"), "Oberflaeche"), "Verbrauch.csv")); Ist(z.Length > 8, "Fälle gelesen");
+        System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture; System.Text.StringBuilder s = new System.Text.StringBuilder();
+        for (int i = 1; i < z.Length; i++)
+        {
+            string[] f = z[i].Split(';'); bool nb = f[1] == "1", leer = f[2] == "1"; VerbrauchStufe v = VerbrauchFall(f); Ist(v.Da && v.AC > v.DC, f[0] + ": " + v.Grund);
+            Ist(System.Math.Abs(v.Cpu + v.Gpu + v.Ram + v.Disk + v.Rest - v.DC) < 0.3, f[0] + ": Teile ergeben die Summe");
+        }
+        double last; Ist(Verbrauch.Wirkungsgrad(325, 650, "80 PLUS Bronze", false, out last) == 88.5 && last == 50, "Wirkungsgrad bei halber Last"); Ist(Verbrauch.KlasseIndex("Gold") == 4 && Verbrauch.KlasseIndex("") == 2, "Klasse in kurzer Schreibweise, sonst Bronze");
+        Ist(System.Math.Abs(Verbrauch.KwhImJahr(50, 4, 250, 2) - 255.5) < 0.001, "Kilowattstunden im Jahr"); Ist(Verbrauch.IstGrafikkarte("AMD Radeon RX 6800") && !Verbrauch.IstGrafikkarte("AMD Radeon 780M Graphics") && !Verbrauch.IstGrafikkarte("Intel UHD Graphics 620"), "Grafikkarte oder Prozessorgrafik");
+    }
+    static VerbrauchStufe VerbrauchFall(string[] f)
+    {
+        System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture; bool leer = f[2] == "1"; DbEntry e = new DbEntry(); e.Gpu = f[5]; System.Collections.Generic.Dictionary<string, object> roh = new System.Collections.Generic.Dictionary<string, object>(), sens = new System.Collections.Generic.Dictionary<string, object>(), teil = new System.Collections.Generic.Dictionary<string, object>();
+        teil[leer ? "CpuW" : "CpuWMax"] = double.Parse(f[3], inv); if (f[4] != "0") teil[leer ? "GpuW" : "GpuWMax"] = double.Parse(f[4], inv); sens[leer ? "Leerlauf" : "Last"] = teil; roh["Sensoren"] = sens; if (f[1] == "1") roh["Akku"] = new object[] { "Akku" };
+        System.Collections.ArrayList l = new System.Collections.ArrayList(); foreach (string k in f[6].Split(',')) { System.Collections.Generic.Dictionary<string, object> q = new System.Collections.Generic.Dictionary<string, object>(); q["Klasse"] = k; l.Add(q); } roh["Laufwerke"] = l; e.Roh = roh;
+        Verbrauch v = Verbrauch.Aus(e); return v.Mit(leer ? v.Leer : v.Voll, int.Parse(f[7], inv), f[8]);
+    }
+
+    // Ansicht Energie: gespeicherter Wert gilt, eigenes Netzteil rechnet neu, ungültige Eingaben ändern nichts
+    static void ErgebnisEnergie()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            string vb = ",\"Verbrauch\":{\"IsNotebook\":false,\"PsuWattage\":650,\"PsuRating\":\"80 PLUS Bronze\",\"PsuEingegeben\":false,\"Leerlauf\":{\"P_DC\":72,\"P_AC\":87,\"WirkungsgradProzent\":83.4,\"CpuW\":24,\"GpuW\":16},\"Volllast\":{\"P_DC\":357,\"P_AC\":404,\"WirkungsgradProzent\":88.2,\"CpuW\":82,\"GpuW\":219}}";
+            SchreibeEnergieLauf(d, "2026-11-10 14:20", vb, ",\"GpuW\":12"); SchreibeEnergieLauf(d, "2026-11-08 09:00", "", ""); SchreibeLauf(d, "2026-11-02 08:00", false, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                DbEntry e = Lauf(g, "2026-11-10 14:20"); string t = Ansicht(g, e, 4);
+                Ist(t.Contains("~404 W") && t.Contains("~87 W") && t.Contains("Stromkosten im Jahr") && EigeneSichtbarkeit(g.txtWatt) && EigeneSichtbarkeit(g.cmbKlasse) && EigeneSichtbarkeit(g.txtPreis), "gespeicherte Werte und Eingabefelder: " + t);
+                foreach (Control c in new Control[] { g.txtWatt, g.cmbKlasse, g.txtStdLeer, g.txtStdVoll, g.txtPreis }) Ist(g.tip.GetToolTip(c).Length > 0 && c.AccessibleName.Length > 0, "Hinweis und Name: " + c.AccessibleName);
+                g.txtStdLeer.Text = "4"; g.txtStdVoll.Text = "2"; g.txtPreis.Text = "30"; t = Gemalt(g.ergFlaeche); Ist(t.Contains("126,58 €") && t.Contains("422 kWh"), "(87 W x 4 h + 404 W x 2 h) x 365 Tage zu 30 ct: " + t);
+                g.txtPreis.Text = "abc"; Ist(Gemalt(g.ergFlaeche).Contains("126,58 €"), "ungültiger Preis lässt den letzten Wert stehen"); g.txtPreis.Text = "30"; g.txtStdLeer.Text = "23"; Ist(Gemalt(g.ergFlaeche).Contains("mehr als 24 Stunden"), "zu viele Stunden"); g.txtStdLeer.Text = "4";
+                g.txtWatt.Text = "400"; t = Gemalt(g.ergFlaeche); Ist(g.EnergieStufe(false).AC != 404 && t.Contains("89 % ausgelastet") && t.Contains("wenig Reserve") && System.IO.File.ReadAllText(System.IO.Path.Combine(d, "Einstellungen.json")).Contains("PsuWattage"), "eigenes Netzteil: neu gerechnet, gewarnt, gespeichert: " + t);
+                g.txtWatt.Text = "5"; Ist(g.EnergieStufe(false).Last > 88, "ungültige Nennleistung ohne Wirkung"); g.txtWatt.Text = ""; Ist(double.IsNaN(g.EnergieStufe(false).Last), "ohne Nennleistung keine Auslastung");
+                t = Ansicht(g, Lauf(g, "2026-11-08 09:00"), 4); Ist(!g.EnergieStufe(true).Da && t.Contains("Grafikkarte im Leerlauf wurde nicht gemessen") && g.EnergieStufe(false).Da && !EigeneSichtbarkeit(g.txtPreis), "Leerlauf ohne Messwert der Grafikkarte bleibt leer");
+                t = Ansicht(g, Lauf(g, "2026-11-02 08:00"), 4); Ist(t.Contains("fehlen Messwerte") && !EigeneSichtbarkeit(g.txtWatt), "ohne Leistungswerte steht das da"); Ansicht(g, e, 0); Ist(!EigeneSichtbarkeit(g.txtWatt) && Gemalt(g.ergFlaeche).Contains("Verbrauch unter Last") && g.ergFlaeche.Klicke("Kennzahl Verbrauch unter Last") && g.ergReiter.Wahl == 4, "Kennzahl führt zur Ansicht Energie");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // Systemstart und Akku aus dem Textbericht
+    static void LaufStartUndAkku()
+    {
+        string s = new string('=', 100), o = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mb_start_" + System.Diagnostics.Process.GetCurrentProcess().Id); System.IO.Directory.CreateDirectory(o);
+        try
+        {
+            System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.txt"), s + "\r\n  SYSTEM UND BETRIEBSSYSTEM\r\n" + s + "\r\n--- System-Startzeit ---------------------------------------------------------------------------------\r\nGesamte Startzeit     : 1.034,7 s bis Bereitschaft (Windows: 23,6 s, Kernel: 9,1 s, Desktop: 14,5 s, BIOS: 11,1 s)\r\nAutostart-Verzögerer  : 3 Anwendung(en) >= 1,0 s\r\n    Steam.exe: 60,2 s\r\n    msmpeng.exe\": 3,2 s ()\r\n    MsMpEng.exe: 55,7 s (längster von 2 Starts)\r\n\r\n" +
+                s + "\r\n  AKKU\r\n" + s + "\r\nAkku                    : Primary\r\nDesignkapazität         : 42.158 mWh (höchster Wert aus dem Verlauf)\r\nVolle Ladekapazität     : 41.040 mWh\r\nVerschleiß              : 2,7 %\r\nLadezyklen              : nicht gemeldet\r\n\r\n--- Kapazitätsverlauf Primary ------------------------------------------------------------------------\r\n" +
+                "Zeitraum                  Volle Ladung mWh Design mWh Verschleiß %\r\n--------                  ---------------- ---------- ------------\r\n2024-03-04 bis 2024-03-12 42.158           42.158     0,0         \r\n2026-11-18 bis 2026-11-18 21.460           21.460     0,0         \r\n", new System.Text.UTF8Encoding(true));
+            LaufBericht b = LaufBericht.Lade(o); BerichtStart t = b.Systemstart; Ist(t.Da && t.Gesamt == 1034.7 && t.Bios == 11.1 && t.Kernel == 9.1 && t.Desktop == 14.5, "Startzeit: " + t.Gesamt + ", " + t.Bios);
+            Ist(t.Bremsen.Count == 2 && t.Bremsen[0].Key == "Steam.exe" && t.Bremsen[1].Value == 55.7, "Programme mit langem Start, gleiche zusammengefasst: " + t.Bremsen.Count);
+            Ist(b.Akkus.Count == 1 && b.Akkus[0].Design == 42.158 && b.Akkus[0].Verlauf.Count == 2 && b.Akkus[0].Verlauf[1].Value == 21.46 && b.Akkus[0].Widerspruch, "Akku mit Verlauf und widersprüchlicher Angabe: " + b.Akkus.Count);
+            string kopf = "Laufwerk     Verschleiß %\r\n--------     ------------\r\n", smart = s + "\r\n  SMART-DATEN (SMARTMONTOOLS)\r\n" + s + "\r\nLaufwerk            Restleben %\r\n--------            -----------\r\n";
+            string platte = s + "\r\n  DATENTRÄGER UND VOLUMES\r\n" + s + "\r\n--- Zuverlässigkeitszähler (Windows Storage) -------------------------------------------------------\r\n" + kopf + "SSD Eins              100\r\nSSD Zwei               12\r\n\r\n";
+            System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.txt"), platte + smart + "SSD Eins [/dev/sda] 100        \r\nSSD Zwei [/dev/sdb]            \r\n", new System.Text.UTF8Encoding(true)); b = LaufBericht.Lade(o); KeyValuePair<string, double>? vs = b.HoechsterVerschleiss();
+            Ist(vs != null && vs.Value.Key == "SSD Zwei" && vs.Value.Value == 12 && b.SmartGiltFuer == "SSD Eins", "SMART gilt vor dem Windows-Zähler: " + (vs == null ? "leer" : vs.Value.Key + " " + vs.Value.Value) + ", " + b.SmartGiltFuer);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.txt"), platte, new System.Text.UTF8Encoding(true)); vs = LaufBericht.Lade(o).HoechsterVerschleiss(); Ist(vs != null && vs.Value.Value == 100, "ohne SMART-Daten gilt Windows");
+            Ist(!LaufBericht.Lade(null).Systemstart.Da && LaufBericht.Lade(null).Akkus.Count == 0 && LaufBericht.Lade(null).HoechsterVerschleiss() == null, "ohne Bericht keine Werte");
+        }
+        finally { System.IO.Directory.Delete(o, true); }
+    }
+
+    // ab v4.20: alle Ansichten des Vergleichs, Basis, Entfernen, Hinzufügen und feste Farben
+    static void VergleichAnsichten()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeEnergieLauf(d, "2026-11-10 14:20", "", ",\"GpuW\":12"); SchreibeBericht(d, "2026-11-10 14:20", "txt"); SchreibeLauf(d, "2026-11-08 09:00", false, true); SchreibeBericht(d, "2026-11-08 09:00", "txt"); SchreibeLauf(d, "2026-10-21 17:36", false, false);
+            string db = System.IO.Path.Combine(d, "Datenbank"), pc = System.Environment.MachineName; foreach (string f in System.IO.Directory.GetFiles(db, "*20261108*.json")) System.IO.File.WriteAllText(f, System.IO.File.ReadAllText(f).Replace("32433", "16216"));
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                System.Collections.Generic.List<DbEntry> l = new System.Collections.Generic.List<DbEntry>(); foreach (string x in new string[] { "2026-11-10 14:20", "2026-11-08 09:00", "2026-10-21 17:36" }) l.Add(Lauf(g, x)); g.ZeigeVergleich(l);
+                for (int a = 0; a < 5; a++) foreach (int breite in new int[] { 620, 1100, 1600 }) { g.vglReiter.Waehle(a); g.vglFlaeche.Width = breite; Ist(Gemalt(g.vglFlaeche).Trim().Length > 0, "Ansicht " + a + " bei " + breite); }
+                g.vglReiter.Waehle(DiagGui.VGL_MESSWERTE); string t = Gemalt(g.vglFlaeche); Ist(t.Contains("Alle Kerne") && t.Contains("\u221250,0 %") && t.Contains("76 °C") && t.Contains("n/v"), "Messwerte mit Abstand zur Basis, Lücken benannt: " + t);
+                Ist(g.vglFlaeche.Klicke("Nur Unterschiede") && !Gemalt(g.vglFlaeche).Contains("Ein Kern"), "nur Unterschiede ab 10 %"); g.vglFlaeche.Klicke("Alle Messwerte");
+                g.vglReiter.Waehle(DiagGui.VGL_SENSOREN); Gemalt(g.vglFlaeche); Ist(g.vglFlaeche.Kurven.Count >= 2 && g.vglFlaeche.Kurven[0].Reihen.Count == 2, "Kurven beider Läufe in einem Diagramm: " + g.vglFlaeche.Kurven.Count); Color c0 = g.vglFlaeche.Kurven[0].Reihen[1].Farbe;
+                g.VglBasis(1); Ist(g.vglLaeufe[0].Datum == "2026-11-08 09:00" && g.lblVglMeta.Text.Contains("100 %"), "neue Basis"); g.vglReiter.Waehle(DiagGui.VGL_SENSOREN); Gemalt(g.vglFlaeche); Ist(g.vglFlaeche.Kurven[0].Reihen[0].Farbe == c0, "der Lauf behält seine Farbe");
+                g.vglReiter.Waehle(DiagGui.VGL_BEFUNDE); t = Gemalt(g.vglFlaeche); Ist(t.Contains("XMP inaktiv") && !t.Contains("Schnellstart ist aktiv") && t.Contains("Ohne gespeicherte Befunde"), "Befunde ohne Hinweise: " + t); Ist(g.vglFlaeche.Klicke("Mit Hinweisen") && Gemalt(g.vglFlaeche).Contains("Schnellstart ist aktiv"), "mit Hinweisen");
+                g.vglReiter.Waehle(DiagGui.VGL_HARDWARE); Ist(Gemalt(g.vglFlaeche).Contains("Ryzen 5 7600X"), "Hardware");
+                g.VglEntfernen(2); g.VglEntfernen(1); g.VglEntfernen(0); Ist(g.vglLaeufe.Count == 1, "der letzte Lauf bleibt"); g.VglDazu(Lauf(g, "2026-11-10 14:20")); g.VglDazu(Lauf(g, "2026-11-10 14:20")); Ist(g.vglLaeufe.Count == 2, "hinzugefügt, nicht doppelt"); using (ContextMenu m = g.VergleichMenue()) Ist(m.MenuItems.Count >= 1, "Menü zum Hinzufügen");
+            }
+            System.Collections.Generic.List<double> raster = new System.Collections.Generic.List<double>(); for (int i = 0; i <= 20; i += 2) raster.Add(i); BerichtVerlauf v = new BerichtVerlauf(); v.T.AddRange(new double[] { 100, 103, 118 }); v.Spalten["CpuTemp"] = new System.Collections.Generic.List<double>(new double[] { 40, 50, 60 });
+            System.Collections.Generic.List<double> r = DiagGui.AufRaster(v, "CpuTemp", raster); Ist(r[0] == 40 && r[1] == 50 && double.IsNaN(r[5]) && r[9] == 60, "Raster ab Beginn der Messung, Lücken über 4 s bleiben offen");
         }
         finally { Raeume(d); }
     }
@@ -1611,6 +1719,13 @@ public static class GuiSelbsttest
             DiagGui.Vorab = false; using (DiagGui g = NeueOberflaeche(d, null)) Ist(g.Text.EndsWith("4.10") && g.badgeVorab == null, "voller Release ohne Kennzeichen: " + g.Text);
         }
         finally { DiagGui.Vorab = alt; Raeume(d); }
+    }
+
+    // Aufruf mit -Verbrauch: Ergebnis des Modells je Zeile aus Verbrauch.csv für den Vergleich in Sensoren.Tests.ps1
+    static int RechneVerbrauch()
+    {
+        string[] z = System.IO.File.ReadAllLines(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(root, "tests"), "Daten"), "Oberflaeche"), "Verbrauch.csv"));
+        for (int i = 1; i < z.Length; i++) { VerbrauchStufe v = VerbrauchFall(z[i].Split(';')); System.Console.WriteLine(System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "VERBRAUCH|{0}|{1}|{2}|{3}", i, v.DC, v.AC, v.Eta)); } return 0;
     }
 
     // Aufruf mit -LiesBericht <Ordner>: Kennzahlen eines echten Berichts für die Gesamtläufe (tests/Lauf.Tests.ps1)

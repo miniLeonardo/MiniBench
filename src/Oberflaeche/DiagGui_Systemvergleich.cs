@@ -3,17 +3,25 @@ public partial class DiagGui
 {
     // Bis v4.18 öffnete jeder Vergleich das HTML-Dashboard im Browser. Es bleibt über den Knopf erreichbar und zeigt auch mehr
     // als sechs Läufe; im Fenster sind sechs die Grenze, weil sich mehr Farben nicht sicher unterscheiden lassen.
-    internal Panel vglSeite; internal Leinwand vglFlaeche; internal Button btnVglWahl, btnVglWeiter; Label lblVglTitel, lblVglMeta;
+    internal Panel vglSeite; internal Leinwand vglFlaeche; internal Button btnVglWahl, btnVglWeiter; internal Label lblVglTitel, lblVglMeta;
     internal int vergleichPage = -1; internal List<DbEntry> vglLaeufe = new List<DbEntry>(); int vglGewaehlt; bool ordnetVergleich;
+    // ab v4.20: Ansichten wie auf der Ergebnisseite; Läufe lassen sich hier hinzufügen, entfernen und als Basis setzen. Jeder
+    // Lauf behält seine Farbe, auch wenn sich die Reihenfolge ändert.
+    internal ReiterLeiste vglReiter; internal Button btnVglPlus; Dictionary<string, int> vglFarben = new Dictionary<string, int>();
+    internal const int VGL_UEBERSICHT = 0, VGL_MESSWERTE = 1, VGL_SENSOREN = 2, VGL_HARDWARE = 3, VGL_BEFUNDE = 4;
 
     Control BuildVergleichPage()
     {
         vglSeite = new Panel(); vglSeite.BackColor = UI.Bg; vglSeite.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
         lblVglTitel = Lbl("Vergleich", UI.SchriftTitel, true, UI.Text); lblVglMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblVglMeta.AutoSize = false; lblVglMeta.AutoEllipsis = true; lblVglMeta.TextAlign = ContentAlignment.MiddleLeft;
+        btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt den neuesten Lauf eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
         btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { ShowPage(9); }; Tip(btnVglWahl, "Zur Datenbank: Läufe anhaken und \u201EVergleichen\u201C wählen.");
         btnVglWeiter = UI.Secondary("HTML-Dashboard"); btnVglWeiter.Click += delegate { List<string> p = new List<string>(); foreach (DbEntry e in vglLaeufe) p.Add(e.Path); HtmlDashboard(p, false); };
         Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Weitergeben oder für mehr als sechs Läufe.");
-        foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
+        foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglPlus, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
+        vglReiter = new ReiterLeiste(); vglReiter.BackColor = UI.Bg; vglReiter.Tipp = tip;
+        foreach (string[] x in new string[][] { new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Hauptwerte und Eignung nach Einsatz." }, new string[] { "Messwerte", UI.IcoSpeed, "Alle Messwerte nebeneinander, mit Abstand zur Basis und Bestwert." }, new string[] { "Sensoren", UI.IcoSens, "Temperatur, Leistung und Takt aller Läufe in gemeinsamen Diagrammen." }, new string[] { "Hardware", UI.IcoDiag, "Ausstattung und Windows im direkten Vergleich." }, new string[] { "Befunde", UI.IcoWarnung, "Welcher Befund bei welchem Lauf vorkommt." } }) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; vglReiter.Alle.Add(t); }
+        Tip(vglReiter, "Ansichten des Vergleichs. Mit den Pfeiltasten wechseln."); vglReiter.Gewaehlt += delegate { if (curPage == vergleichPage) content.AutoScrollPosition = new Point(0, 0); OrdneVergleich(true); }; vglSeite.Controls.Add(vglReiter);
         vglFlaeche = new Leinwand(); vglFlaeche.BackColor = UI.Bg; vglFlaeche.Tipp = tip; vglFlaeche.AccessibleName = "Vergleich"; vglFlaeche.Zeichner = MaleVergleich; Tip(vglFlaeche, "Vergleich der gewählten Läufe."); vglSeite.Controls.Add(vglFlaeche);
         if (content != null) content.ClientSizeChanged += delegate { if (curPage == vergleichPage) OrdneVergleich(false); };
         return vglSeite;
@@ -27,8 +35,8 @@ public partial class DiagGui
             for (int versuch = 0; versuch < 3; versuch++)
             {
                 int w = SeitenBreite(), h = UI.S(36), rx = w; Size st = lblVglTitel.PreferredSize; h = Math.Max(h, st.Height); lblVglTitel.Location = new Point(0, (h - st.Height) / 2);
-                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl }) { Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
-                lblVglMeta.SetBounds(st.Width + UI.S(12), 0, Math.Max(10, rx - st.Width - UI.S(16)), h); int y = h + UI.S(12); bool breiter = vglFlaeche.Width != w; vglFlaeche.Location = new Point(0, y); if (breiter) vglFlaeche.Width = w;
+                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl, btnVglPlus }) { Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
+                lblVglMeta.SetBounds(st.Width + UI.S(12), 0, Math.Max(10, rx - st.Width - UI.S(16)), h); int y = h + UI.S(10); vglReiter.SetBounds(0, y, w, UI.S(46)); y += vglReiter.Height + UI.S(UI.Abstand3); bool breiter = vglFlaeche.Width != w; vglFlaeche.Location = new Point(0, y); if (breiter) vglFlaeche.Width = w;
                 if (neu || breiter) vglFlaeche.Neu(); neu = false; Size g = new Size(w, y + vglFlaeche.Height + UI.S(4)); if (vglSeite.Size != g) vglSeite.Size = g; if (SeitenBreite() == w) break;
             }
         }
@@ -44,9 +52,31 @@ public partial class DiagGui
         if (r.Count < 2) { DbEntry eigen = null; foreach (DbEntry e in LaeufeVon(GetCurrentPcLastRun())) if (e.HasBench) eigen = e; if (eigen != null && !r.Contains(eigen)) r.Insert(0, eigen); }
         if (r.Count < 2) foreach (DbEntry e in NeuesteJeGeraet()) { if (r.Count >= 4) break; bool da = false; foreach (DbEntry x in r) if (x.GeraetKey == e.GeraetKey) da = true; if (!da) r.Add(e); }
         if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keinen Lauf mit Benchmark.", "Vergleich", this); return; }
-        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r;
-        SetText(lblVglMeta, vglGewaehlt > r.Count ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", r.Count, vglGewaehlt) : r.Count == 1 ? "1 Lauf aus der Datenbank" : r.Count + " Läufe aus der Datenbank, 100 % = " + r[0].DisplayName);
-        if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
+        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r; vglFarben.Clear(); vglReiter.Setze(VGL_UEBERSICHT); ZeigeVglStand();
+    }
+
+    // Kopfzeile, Farben und Inhalt nach jeder Änderung der Auswahl
+    void ZeigeVglStand()
+    {
+        List<string> weg = new List<string>(); foreach (string k in vglFarben.Keys) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.Path == k; if (!da) weg.Add(k); } foreach (string k in weg) vglFarben.Remove(k);
+        foreach (DbEntry x in vglLaeufe) if (!vglFarben.ContainsKey(x.Path)) { int f = 0; while (vglFarben.ContainsValue(f)) f++; vglFarben[x.Path] = f; }
+        int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Lauf, weitere über Hinzufügen" : n + " Läufe, 100 % = " + VglName(0));
+        btnVglPlus.Enabled = n < Mal.ReihenMax; if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
+    }
+    Color VglFarbe(int i) { int f; return Mal.Reihe(vglFarben.TryGetValue(vglLaeufe[i].Path, out f) ? f : i); }
+
+    internal void VglBasis(int i) { if (i <= 0 || i >= vglLaeufe.Count) return; DbEntry e = vglLaeufe[i]; vglLaeufe.RemoveAt(i); vglLaeufe.Insert(0, e); ZeigeVglStand(); }
+    internal void VglEntfernen(int i) { if (i < 0 || i >= vglLaeufe.Count || vglLaeufe.Count < 2) return; vglLaeufe.RemoveAt(i); vglGewaehlt = vglLaeufe.Count; ZeigeVglStand(); }
+    internal void VglDazu(DbEntry e) { if (e == null || vglLaeufe.Contains(e) || vglLaeufe.Count >= Mal.ReihenMax) return; vglLaeufe.Add(e); vglGewaehlt = vglLaeufe.Count; ZeigeVglStand(); }
+
+    // Neuester Lauf jedes Geräts, das noch fehlt, darunter die Referenzen
+    internal ContextMenu VergleichMenue()
+    {
+        ContextMenu m = new ContextMenu(); int n = 0;
+        foreach (DbEntry e in NeuesteJeGeraet()) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.GeraetKey == e.GeraetKey; if (da || n >= 25) continue; DbEntry ziel = e; m.MenuItems.Add(new MenuItem(e.DisplayName + "   " + DbEntry.CleanCpuName(e.Cpu) + "   " + DatumKurz(e.Datum), delegate { VglDazu(ziel); })); n++; }
+        MenuItem r = new MenuItem("Referenz"); foreach (DbEntry e in db) if (e.IsReference && e.HasBench && !vglLaeufe.Contains(e)) { DbEntry ziel = e; r.MenuItems.Add(new MenuItem(e.DisplayName, delegate { VglDazu(ziel); })); }
+        if (r.MenuItems.Count > 0) { if (n > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(r); }
+        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Datenbank wählen ...", delegate { ShowPage(9); })); return m;
     }
 
     // Neuester Lauf mit Benchmark je Gerät, zuletzt gemessene zuerst
@@ -68,17 +98,25 @@ public partial class DiagGui
 
     int MaleVergleich(Leinwand l, Graphics g, int w)
     {
+        if (vglLaeufe.Count == 0) return UI.S(80);
+        switch (vglReiter.Wahl) { case VGL_MESSWERTE: return MaleVglMesswerte(l, g, w); case VGL_SENSOREN: return MaleVglSensoren(l, g, w); case VGL_HARDWARE: return MaleVglHardware(l, g, w); case VGL_BEFUNDE: return MaleVglBefunde(l, g, w); default: return MaleVglUebersicht(l, g, w); }
+    }
+
+    int MaleVglUebersicht(Leinwand l, Graphics g, int w)
+    {
         int n = vglLaeufe.Count, gap = UI.S(14), y = 0; if (n == 0) return UI.S(80);
         // Karten der Läufe
-        int sp = Math.Min(n, Math.Max(1, (w + gap) / (UI.S(300) + gap))); if (n == 4 && sp == 3) sp = 2; int kw = (w - (sp - 1) * gap) / sp, kh = UI.S(124); double basis = vglLaeufe[0].OverallScore;
+        int sp = Math.Min(n, Math.Max(1, (w + gap) / (UI.S(300) + gap))); if (n == 4 && sp == 3) sp = 2; int kw = (w - (sp - 1) * gap) / sp, kh = UI.S(150); double basis = vglLaeufe[0].OverallScore;
         for (int i = 0; i < n; i++)
         {
-            DbEntry e = vglLaeufe[i]; Rectangle r = new Rectangle((i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Mal.Karte(g, r); Color c = Mal.Reihe(i); double p = basis > 0 && e.OverallScore > 0 ? e.OverallScore / basis * 100 : double.NaN; int d = UI.S(92); RectangleF b = new RectangleF(r.X + UI.S(18), r.Y + (kh - d) / 2f + UI.S(5), d, d);
+            DbEntry e = vglLaeufe[i]; Rectangle r = new Rectangle((i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Mal.Karte(g, r); Color c = VglFarbe(i); double p = basis > 0 && e.OverallScore > 0 ? e.OverallScore / basis * 100 : double.NaN; int d = UI.S(92), fuss = UI.S(30); RectangleF b = new RectangleF(r.X + UI.S(18), r.Y + (kh - fuss - d) / 2f + UI.S(7), d, d);
             Mal.Bogen(g, b, d * 0.11f, double.IsNaN(p) ? 0 : p / 150, c, 100.0 / 150); Mal.Zeile(g, double.IsNaN(p) ? "" : Mal.Zahl(p, 0) + " %", Mal.F(12f, true), UI.Text, new Rectangle((int)b.X, (int)b.Y - UI.S(4), d, d), 0);
-            int x = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + (kh - h1 - h2 - 2 * h3) / 2;
-            Mal.Zeile(g, e.DisplayName, Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1); ty += h1; string z = e.OverallScore > 0 ? Mal.Zahl(e.OverallScore, 0) : "ohne"; int zw = Mal.Text(g, z, Mal.F(14f, true), UI.Text, x, ty); Mal.Text(g, "Punkte", Mal.F(9f, false), UI.Muted, x + zw + UI.S(6), ty + h2 - h3 - UI.S(2)); ty += h2;
-            Mal.Zeile(g, DbEntry.CleanCpuName(e.Cpu) + (e.Gpu.Length > 0 ? ", " + GpuKurz(e.Gpu) : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, tw, h3), -1); Mal.Zeile(g, (e.IsReference ? "Referenz" : DatumKurz(e.Datum)) + (i == 0 ? ", Basis" : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h3, tw, h3), -1);
-            l.Treffer(r, "Lauf " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diesen Lauf."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
+            int x = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + UI.S(4) + (kh - fuss - h1 - h2 - 2 * h3) / 2;
+            Mal.Zeile(g, VglName(i), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1); ty += h1; string z = e.OverallScore > 0 ? Mal.Zahl(e.OverallScore, 0) : "ohne"; int zw = Mal.Text(g, z, Mal.F(14f, true), UI.Text, x, ty); Mal.Text(g, "Punkte", Mal.F(9f, false), UI.Muted, x + zw + UI.S(6), ty + h2 - h3 - UI.S(2)); ty += h2;
+            Mal.Zeile(g, DbEntry.CleanCpuName(e.Cpu) + (e.Gpu.Length > 0 ? ", " + GpuKurz(e.Gpu) : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, tw, h3), -1); Mal.Zeile(g, e.IsReference ? "Referenz" : DatumKurz(e.Datum), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h3, tw, h3), -1);
+            l.Treffer(new Rectangle(r.X, r.Y, r.Width, kh - fuss), "Lauf " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diesen Lauf."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
+            int nr = i, fy = r.Bottom - fuss + UI.S(4); if (i == 0) Mal.Text(g, "Basis, 100 %", Mal.F(9f, true), UI.Text, x, fy); else { int bw0 = Mal.Breite(g, "Als Basis", Mal.F(9f, false)); Diagramm.Verweis(l, g, "Als Basis", x + bw0, fy, "Basis " + i, "Rechnet alle Prozentwerte gegenüber diesem Lauf.", delegate { VglBasis(nr); }); }
+            if (n > 1) Diagramm.Verweis(l, g, "Entfernen", r.Right - UI.S(14), fy, "Entfernen " + i, "Nimmt den Lauf aus dem Vergleich. In der Datenbank bleibt er erhalten.", delegate { VglEntfernen(nr); });
         }
         y += ((n + sp - 1) / sp) * (kh + gap);
 
@@ -91,28 +129,35 @@ public partial class DiagGui
             int wn = Math.Min(UI.S(170), i0.Width * 30 / 100), wv = UI.S(108);
             for (int i = 0; i < n; i++)
             {
-                int zy = i0.Y + i * zh; Mal.Zeile(g, VglName(i), Mal.F(9f, false), UI.Text, new Rectangle(i0.X, zy, wn - UI.S(8), zh), -1); bool da = !double.IsNaN(v[i]); if (da) Mal.Balken(g, new Rectangle(i0.X + wn, zy + (zh - UI.S(12)) / 2, i0.Width - wn - wv, UI.S(12)), v[i] / max, Mal.Reihe(i), double.NaN);
+                int zy = i0.Y + i * zh; Mal.Zeile(g, VglName(i), Mal.F(9f, false), UI.Text, new Rectangle(i0.X, zy, wn - UI.S(8), zh), -1); bool da = !double.IsNaN(v[i]); if (da) Mal.Balken(g, new Rectangle(i0.X + wn, zy + (zh - UI.S(12)) / 2, i0.Width - wn - wv, UI.S(12)), v[i] / max, VglFarbe(i), double.NaN);
                 Mal.Zeile(g, da ? Mal.Wert(v[i], ein[q]) : "nicht gemessen", Mal.F(9.5f, da), da ? UI.Text : UI.Muted, new Rectangle(i0.Right - wv, zy, wv, zh), 1); string t = VglName(i) + ": " + (da ? Mal.Wert(v[i], ein[q]) + (i > 0 && v[0] > 0 ? ", " + Mal.Abstand(v[i], v[0]) + " gegenüber " + VglName(0) : "") : "nicht gemessen"); l.Treffer(new Rectangle(i0.X, zy, i0.Width, zh), "", t, null);
             }
         }
         y += 2 * (bh + gap);
 
-        // Weitere Messwerte: Name, Einheit, kleiner ist besser, Werte
-        List<object[]> z2 = new List<object[]>();
-        Action<string, string, bool, Func<DbEntry, double>> zeile = delegate(string name, string einheit, bool klein, Func<DbEntry, double> f) { double[] v = new double[n]; bool da = false; for (int i = 0; i < n; i++) { v[i] = f(vglLaeufe[i]); da |= !double.IsNaN(v[i]); } if (da) z2.Add(new object[] { name, einheit, klein, v }); };
-        zeile("Prozessor, ein Kern", "Punkte", false, delegate(DbEntry e) { return WertOderNaN(e.Get("CPU|ST")); }); zeile("AES-256 verschlüsseln", "MB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("CPU|AES")); }); zeile("Kompression", "MB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("CPU|DEFL")); });
-        zeile("Rendertest, 1-%-Low", "Bilder/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("GPU|REND1")); }); zeile("Grafikspeicher", "GB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("GPU|VMB")); }); zeile("Arbeitsspeicher schreiben", "GB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("RAM|Schreiben")); });
-        zeile("Latenz, weniger ist besser", "ns", true, delegate(DbEntry e) { return WertOderNaN(e.Get("RAM|Latenz")); }); zeile("Laufwerk, Lesen am Stück", "MB/s", false, delegate(DbEntry e) { return BestesLaufwerk(e, "SR"); }); zeile("Laufwerk, Schreiben am Stück", "MB/s", false, delegate(DbEntry e) { return BestesLaufwerk(e, "SW"); });
-        zeile("Höchste Temperatur Prozessor im Lasttest", "°C", true, delegate(DbEntry e) { return e.FeldZahl("Sensoren.Last.CpuTempMax"); }); zeile("Höchste Temperatur Grafik im Lasttest", "°C", true, delegate(DbEntry e) { return e.FeldZahl("Sensoren.Last.GpuTempMax"); });
-        if (z2.Count == 0) return y - gap;
-        int th = UI.S(40); Rectangle k = new Rectangle(0, y, w, UI.S(48) + UI.S(32) + z2.Count * th + UI.S(10)); Rectangle t0 = Mal.KarteMitTitel(g, k, "Weitere Messwerte", "grün: bester Wert"); int w0 = Math.Min(UI.S(290), t0.Width * 28 / 100), ws = (t0.Width - w0) / n, ty0 = t0.Y;
-        Mal.Zeile(g, "Messgröße", Mal.F(9f, true), UI.Muted, new Rectangle(t0.X, ty0, w0, UI.S(28)), -1); for (int i = 0; i < n; i++) { Rectangle r = new Rectangle(t0.X + w0 + i * ws + UI.S(16), ty0, ws - UI.S(16), UI.S(28)); string nm = VglName(i); int nw = Math.Min(r.Width - UI.S(14), Mal.Breite(g, nm, Mal.F(9f, true)) + 2); Mal.Flaeche(g, new Rectangle(r.Right - nw - UI.S(14), r.Y + UI.S(10), UI.S(8), UI.S(8)), Mal.Reihe(i), 2); Mal.Zeile(g, nm, Mal.F(9f, true), UI.Muted, new Rectangle(r.Right - nw, r.Y, nw, r.Height), 1); } ty0 += UI.S(28);
-        foreach (object[] o in z2)
-        {
-            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, t0.X, ty0, t0.Right, ty0); Mal.Zeile(g, (string)o[0], Mal.F(9.5f, false), UI.Text, new Rectangle(t0.X, ty0, w0, th), -1); double[] v = (double[])o[3]; bool klein = (bool)o[2]; double best = double.NaN; int da = 0; foreach (double x in v) if (!double.IsNaN(x)) { da++; if (double.IsNaN(best) || (klein ? x < best : x > best)) best = x; }
-            for (int i = 0; i < n; i++) { bool fehlt = double.IsNaN(v[i]), an = !fehlt && da > 1 && v[i] == best; Rectangle r = new Rectangle(t0.X + w0 + i * ws, ty0, ws, th); string t = fehlt ? "n/v" : Mal.Wert(v[i], (string)o[1]); if (an) { Size m = Mal.PilleMass(g, t); Mal.Pille(g, t, "ok", r.Right - m.Width, ty0 + (th - m.Height) / 2); } else Mal.Zeile(g, t, Mal.F(9.5f, false), fehlt ? UI.Muted : UI.Text, r, 1); }
-            ty0 += th;
-        }
-        return y + k.Height;
+        return y + MaleVglProfile(l, g, y, w, gap);
     }
+
+    // Eignung nach Einsatz gegenüber der Basis, mit denselben Gewichten wie auf der Ergebnisseite. Fehlt ein Teil, gibt es
+    // keinen Wert (Vorgabe 11).
+    int MaleVglProfile(Leinwand l, Graphics g, int y, int w, int gap)
+    {
+        int n = vglLaeufe.Count; string[] name = new string[] { "Gaming", "Büro und Desktop", "Workstation" }, kurz = new string[] { "70 % Grafik, 20 % Prozessor", "45 % Laufwerk, 35 % Prozessor", "60 % Prozessor, 15 % Speicher" }; double[][] p = new double[3][]; bool da = false; for (int q = 0; q < 3; q++) p[q] = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double st = VglPct(i, "CPU|ST"), mt = VglPct(i, "CPU|MT"), gpu = VglPct(i, "GPU|REND"), lesen = VglPct(i, "RAM|Lesen"), lat = VglPct(i, "RAM|Latenz"), r1 = VglPct(i, "R1"), sr = VglPct(i, "SR"); if (!double.IsNaN(lat)) lat = 10000 / lat;
+            p[0][i] = Profil(new double[] { 0.7, 0.2, 0.1 }, new double[] { gpu, st, lesen }); p[1][i] = Profil(new double[] { 0.45, 0.35, 0.2 }, new double[] { r1, st, lat }); p[2][i] = Profil(new double[] { 0.6, 0.15, 0.1, 0.1, 0.05 }, new double[] { mt, lesen, sr, gpu, st }); for (int q = 0; q < 3; q++) da |= !double.IsNaN(p[q][i]);
+        }
+        if (!da) return -gap;
+        bool eng = w < UI.S(900); int sp = eng ? 1 : 3, kw = (w - (sp - 1) * gap) / sp, zh = UI.S(30), kh = UI.S(74) + n * zh + UI.S(10);
+        for (int q = 0; q < 3; q++)
+        {
+            Rectangle r = new Rectangle((q % sp) * (kw + gap), y + (q / sp) * (kh + gap), kw, kh), i0 = Mal.KarteMitTitel(g, r, name[q], ""); Mal.Zeile(g, kurz[q], Mal.F(9f, false), UI.Muted, new Rectangle(i0.X, i0.Y - UI.S(6), i0.Width, UI.S(20)), -1); double max = 100; for (int i = 0; i < n; i++) if (p[q][i] > max) max = p[q][i]; int wn = i0.Width * 38 / 100, wv = UI.S(62);
+            for (int i = 0; i < n; i++) { int zy = i0.Y + UI.S(20) + i * zh; bool d = !double.IsNaN(p[q][i]); Mal.Zeile(g, VglName(i), Mal.F(9f, false), UI.Text, new Rectangle(i0.X, zy, wn - UI.S(8), zh), -1); if (d) { Mal.Balken(g, new Rectangle(i0.X + wn, zy + (zh - UI.S(10)) / 2, i0.Width - wn - wv, UI.S(10)), p[q][i] / max, VglFarbe(i), 100 / max); Mal.Zeile(g, Mal.Zahl(p[q][i], 0) + " %", Mal.F(9.5f, true), UI.Text, new Rectangle(i0.Right - wv, zy, wv, zh), 1); } else Mal.Zeile(g, "nicht alle Teile gemessen", Mal.F(9f, false), UI.Muted, new Rectangle(i0.X + wn, zy, i0.Width - wn, zh), 1); }
+            l.Treffer(r, "", "Eignung in Prozent der Basis: " + kurz[q] + ", der Rest aus Arbeitsspeicher, Laufwerk und Grafik.", null);
+        }
+        return ((3 + sp - 1) / sp) * (kh + gap) - gap;
+    }
+    // Messwert eines Laufs in Prozent der Basis; R1 und SR meinen das beste Laufwerk
+    double VglPct(int i, string k) { Func<DbEntry, double> f = delegate(DbEntry e) { return k.Length == 2 ? BestesLaufwerk(e, k) : WertOderNaN(e.Get(k)); }; double v = f(vglLaeufe[i]), b = f(vglLaeufe[0]); return b > 0 && v > 0 ? v / b * 100 : double.NaN; }
 }

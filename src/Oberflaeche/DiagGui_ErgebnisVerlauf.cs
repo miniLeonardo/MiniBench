@@ -28,7 +28,7 @@ public partial class DiagGui
     {
         int gap = UI.S(14), y = 0; List<DbEntry> alle = erg.Laeufe, bench = new List<DbEntry>(); foreach (DbEntry e in alle) if (e.OverallScore > 0 && DatumVon(e.Datum) != DateTime.MinValue) bench.Add(e);
         if (alle.Count == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Verlauf", ""), "Dieser Lauf steht nicht in der Datenbank, deshalb gibt es keinen Verlauf."); return k.Bottom; }
-        if (bench.Count >= 2) { y += MalePunkteVerlauf(l, g, new Rectangle(0, y, w, UI.S(352)), bench) + gap; y += MaleKleineVerlaeufe(l, g, y, w, gap, bench) + gap; }
+        if (bench.Count >= 2) { y += MalePunkteVerlauf(l, g, new Rectangle(0, y, w, UI.S(352)), bench) + gap; y += MaleKleineVerlaeufe(l, g, y, w, gap, bench) + gap; y += MaleLastVerlaeufe(l, g, y, w, gap, alle); }
         else
         {
             Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Punkte gesamt", ""), bench.Count == 1 ? "Bisher gibt es einen Lauf mit Benchmark. Ab dem zweiten zeigt diese Ansicht den Verlauf der Punktzahl." : "Es gibt noch keinen Lauf dieses Geräts mit Benchmark.");
@@ -103,6 +103,22 @@ public partial class DiagGui
             l.Treffer(r, "Verlauf " + s, GruppenName(s) + ": " + (s == "CPU" ? "Punkte mit allen Kernen" : s == "GPU" ? "Bilder je Sekunde im Rendertest" : s == "RAM" ? "Lesen in GB/s" : "Lesen am Stück, schnellstes Laufwerk") + " in allen Läufen. Öffnet die Messwerte.", xs.Count > 0 ? (Action)delegate { ergKomponente = s; ergReiter.Waehle(ANS_MESSWERTE); } : null);
         }
         return kh;
+    }
+
+    // Temperatur und Verbrauch über die Läufe (ab v4.20), sobald zwei Läufe den Wert tragen. Weniger ist hier besser.
+    int MaleLastVerlaeufe(Leinwand l, Graphics g, int y, int w, int gap, List<DbEntry> b)
+    {
+        string[] n = new string[] { "Prozessor im Lasttest", "Grafik im Lasttest", "Verbrauch unter Last" }, e = new string[] { "°C", "°C", "W" }; Func<DbEntry, double>[] f = new Func<DbEntry, double>[] { delegate(DbEntry q) { return q.FeldZahl("Sensoren.Last.CpuTempMax"); }, delegate(DbEntry q) { return q.FeldZahl("Sensoren.Last.GpuTempMax"); }, delegate(DbEntry q) { VerbrauchStufe s = Verbrauch.Aus(q).Voll; return s.Da ? s.AC : double.NaN; } }; List<object[]> k = new List<object[]>();
+        for (int i = 0; i < 3; i++) { List<double> xs = new List<double>(), ys = new List<double>(); DbEntry erster = null; foreach (DbEntry q in b) { double v = f[i](q); if (!(v > 0) || DatumVon(q.Datum) == DateTime.MinValue) continue; if (erster == null) erster = q; xs.Add((DatumVon(q.Datum) - DatumVon(erster.Datum)).TotalDays); ys.Add(v); } if (xs.Count >= 2) k.Add(new object[] { i, xs, ys, erster }); }
+        if (k.Count == 0) return 0; int kw = (w - (k.Count - 1) * gap) / k.Count, kh = UI.S(148);
+        for (int q = 0; q < k.Count; q++)
+        {
+            int i = (int)k[q][0]; List<double> xs = (List<double>)k[q][1], ys = (List<double>)k[q][2]; Rectangle r = new Rectangle(q * (kw + gap), y, q == k.Count - 1 ? w - q * (kw + gap) : kw, kh); Mal.Karte(g, r); Color c = i == 0 ? Mal.Komponente("CPU") : i == 1 ? Mal.Komponente("GPU") : UI.Accent; double a = ys[0], z = ys[ys.Count - 1];
+            int x = r.X + UI.S(16), bw = r.Width - UI.S(32), h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), ty = r.Y + UI.S(14); string t = (i == 2 ? "~" : "") + Mal.Zahl(z, 0) + " " + e[i]; int zw = Mal.Breite(g, t, Mal.F(10f, true)) + UI.S(2); Mal.Symbol(g, i == 2 ? UI.IcoBlitz : UI.IcoFlame, 10f, c, new Rectangle(x, ty, UI.S(16), h1));
+            Mal.Zeile(g, n[i], Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, t, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1); Diagramm.Mini(g, new Rectangle(x, ty + h1 + UI.S(8), bw, UI.S(58)), xs, ys, c, double.NaN);
+            double d = Math.Round(z - a); Mal.Zeile(g, (d == 0 ? "unverändert" : (d > 0 ? "+" : "\u2212") + Mal.Zahl(Math.Abs(d), 0) + " " + e[i]) + " seit " + DatumKurz(((DbEntry)k[q][3]).Datum).Split(' ')[0] + (i == 2 ? ", geschätzt" : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1); l.Treffer(r, "", n[i] + (i == 2 ? ", geschätzt an der Steckdose" : ", höchste Temperatur") + ", in allen Läufen mit diesem Wert.", null);
+        }
+        return kh + gap;
     }
 
     int MaleLaufliste(Leinwand l, Graphics g, int y, int w, List<DbEntry> alle)

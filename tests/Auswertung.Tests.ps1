@@ -129,6 +129,8 @@ Describe 'Texte und Datenschutz' {
     It 'Get-CpuAnzeigename liefert CPU-Namen ohne Hersteller, Takt und Kerne' -ForEach @(
         @{ Roh = 'Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz'; Anzeige = 'Core i5-8265U' }
         @{ Roh = 'AMD Ryzen 5 7600X 6-Core Processor'; Anzeige = 'Ryzen 5 7600X' }
+        @{ Roh = '13th Gen Intel(R) Core(TM) i9-13900H'; Anzeige = 'Core i9-13900H' }
+        @{ Roh = 'AMD Ryzen 7 H 255 w/ Radeon 780M Graphics'; Anzeige = 'Ryzen 7 H 255' }
         @{ Roh = 'Snapdragon X Elite - X1E78100 - Qualcomm Oryon CPU'; Anzeige = 'Snapdragon X Elite X1E78100' }
     ) { MinibenchTest\Get-CpuAnzeigename $_.Roh | Should -Be $_.Anzeige }
     It 'kurze Grafiknamen' { MinibenchTest\Get-ShortGpuName 'AMD Radeon RX 6800' | Should -Be 'Radeon RX 6800' }

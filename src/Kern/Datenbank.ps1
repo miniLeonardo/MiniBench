@@ -44,6 +44,9 @@ function Save-DbEntry {
     $biosText = ([string]$script:Facts['BIOS/UEFI']).Trim()
     $biosVer = $(if ($biosText -match '^(.+?)\s+vom\s') { $Matches[1].Trim() } else { $biosText })
     if ($biosVer) { $hw['BiosVersion'] = $biosVer }
+    # ab v4.20: Modell und Timings des Arbeitsspeichers für den Vergleich
+    if ($script:Facts['RAM-Module']) { $hw['RAMModule'] = [string]$script:Facts['RAM-Module'] }
+    if ($script:Facts['RAM-Timings']) { $hw['RAMTimings'] = [string]$script:Facts['RAM-Timings'] }
     if (Get-Command 'Get-SystemPowerProfile' -ErrorAction SilentlyContinue) {
         $pProfile = Get-SystemPowerProfile
         if ($pProfile -and $script:SensorDb) { $script:SensorDb['Verbrauch'] = $pProfile }

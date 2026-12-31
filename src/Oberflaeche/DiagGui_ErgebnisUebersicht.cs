@@ -65,6 +65,7 @@ public partial class DiagGui
         MaleSchaubild(l, g, new Rectangle(lw + gap, y, w - lw - gap, hoehe), breit);
         y += hoehe + gap;
         y += MaleProfile(l, g, y, w, gap);
+        y += MaleKennzahlen(l, g, y, w, gap);
 
         // Was zu tun ist und Temperatur nebeneinander
         BerichtVerlauf v = erg.Bericht.VerlaufLasttest; bool last = v.Anzahl > 1; if (!last) v = erg.Bericht.VerlaufBenchmark;
@@ -237,6 +238,41 @@ public partial class DiagGui
             l.Treffer(r, "", "Prozent der Referenz, gewichtet nach Einsatz. " + lang[i], null);
         }
         return kh + gap;
+    }
+
+    // Zuverlässigkeit, Systemstart, Verbrauch und Verschleiß (ab v4.20, bis dahin nur im HTML-Bericht). Was nicht gemessen
+    // wurde, bekommt keine Karte.
+    int MaleKennzahlen(Leinwand l, Graphics g, int y, int w, int gap)
+    {
+        List<object[]> k = new List<object[]>(); LaufBericht b = erg.Bericht; System.Text.RegularExpressions.Match m = Finde(b.Zuverlaessigkeit, @"^([\d,]+) von 10(?: \((.+?)\))?");
+        if (m.Success)
+        {
+            double z = LaufBericht.ZahlDe(m.Groups[1].Value); int a = AbschnittIndex("Absturzabbilder");
+            k.Add(new object[] { UI.IcoShield, "Zuverlässigkeit", Mal.Zahl(z, 1) + " von 10", m.Groups[2].Success ? m.Groups[2].Value : "Index von Windows", z >= 8 ? "ok" : z >= 5 ? "warn" : "crit", "Stabilitätsindex von Windows: Er sinkt bei Abstürzen, Fehlern und fehlgeschlagenen Updates und steigt mit jedem Tag ohne Fehler. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } });
+        }
+        BerichtStart s = b.Systemstart;
+        if (s.Da)
+        {
+            int a = AbschnittIndex("System"); string t = s.Bremsen.Count > 0 ? "am längsten: " + s.Bremsen[0].Key : double.IsNaN(s.Bios) ? "bis zur Bereitschaft" : "davon BIOS " + Mal.Zahl(s.Bios, 1) + " s";
+            k.Add(new object[] { UI.IcoSpeed, "Systemstart", Mal.Zahl(s.Gesamt, 1) + " s", t, "", "Dauer des letzten vollständigen Starts bis zur Bereitschaft, laut Windows. Öffnet die Aufteilung in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } });
+        }
+        VerbrauchStufe voll = EnergieStufe(false), leer = EnergieStufe(true);
+        if (voll.Da || leer.Da) k.Add(new object[] { UI.IcoBlitz, voll.Da ? "Verbrauch unter Last" : "Verbrauch im Leerlauf", "~" + Mal.Zahl((voll.Da ? voll : leer).AC, 0) + " W", voll.Da && leer.Da ? "geschätzt, leer ~" + Mal.Zahl(leer.AC, 0) + " W" : "geschätzt", "", "Geschätzt aus der gemessenen Leistung von Prozessor und Grafik. Öffnet die Ansicht Energie mit Aufschlüsselung und Stromkosten.", (Action)delegate { ergReiter.Waehle(ANS_ENERGIE); } });
+        List<BerichtAkku> akku = b.Akkus; string av = ""; if (akku.Count > 0) foreach (string[] z in akku[0].Angaben) if (z[0] == "Verschleiß") av = z[1];
+        if (av.Length > 0) { double v = LaufBericht.ErsteZahl(av); bool wid = akku[0].Widerspruch; k.Add(new object[] { UI.IcoBlitz, "Akku, Verschleiß", av, wid ? "Angaben widersprüchlich" : "gegenüber Neuzustand", wid ? "warn" : v >= 50 ? "crit" : v >= 30 ? "warn" : "ok", "Verlust an Kapazität gegenüber dem Neuzustand. Öffnet den Verlauf in der Ansicht Energie.", (Action)delegate { ergReiter.Waehle(ANS_ENERGIE); } }); }
+        KeyValuePair<string, double>? d = b.HoechsterVerschleiss();
+        if (d != null && k.Count < 5) { int a = AbschnittIndex("Datenträger und Volumes"); double v = d.Value.Value; k.Add(new object[] { UI.IcoDisk, "Laufwerke, Verschleiß", Mal.Zahl(v, 0) + " %", b.SmartGiltFuer.Length > 0 ? "laut SMART" : v < 0.5 ? "alle auslesbaren Laufwerke" : d.Value.Key, v >= 90 ? "crit" : v >= 70 ? "warn" : "ok", (b.SmartGiltFuer.Length > 0 ? b.SmartGiltFuer + ": Windows meldet einen deutlich höheren Verschleiß als SMART, es gilt SMART. " : "") + "Höchster Verschleiß aller Laufwerke, 100 % heißt: Die vom Hersteller zugesagte Schreibmenge ist erreicht. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } }); }
+        if (k.Count == 0) return 0;
+        int sp = w < UI.S(900) && k.Count > 3 ? (k.Count + 1) / 2 : k.Count, kh = UI.S(92);
+        for (int i = 0; i < k.Count; i++)
+        {
+            int n = i / sp, inZeile = Math.Min(sp, k.Count - n * sp), kw = (w - (inZeile - 1) * gap) / inZeile, sx = i % sp; Rectangle r = new Rectangle(sx * (kw + gap), y + n * (kh + gap), sx == inZeile - 1 ? w - sx * (kw + gap) : kw, kh); Mal.Karte(g, r);
+            Color v = UI.Accent, h = UI.AccentSoft; if ((string)k[i][4] == "warn" || (string)k[i][4] == "crit") UI.BadgeColors((string)k[i][4], out v, out h); Rectangle q = new Rectangle(r.X + UI.S(14), r.Y + (kh - UI.S(38)) / 2, UI.S(38), UI.S(38)); Mal.Flaeche(g, q, h, 8); Mal.Symbol(g, (string)k[i][0], 12.5f, v, q);
+            int x = q.Right + UI.S(12), b2 = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), ty = r.Y + (kh - 2 * h1 - h2) / 2;
+            Mal.Zeile(g, (string)k[i][1], Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, b2, h1), -1); Mal.Zeile(g, (string)k[i][2], Mal.F(14f, true), UI.Text, new Rectangle(x - 1, ty + h1, b2, h2), -1); Mal.Zeile(g, (string)k[i][3], Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + h2, b2, h1), -1);
+            l.Treffer(r, "Kennzahl " + (string)k[i][1], (string)k[i][5], (Action)k[i][6]);
+        }
+        return ((k.Count + sp - 1) / sp) * (kh + gap);
     }
 
     void MaleZuTun(Leinwand l, Graphics g, Rectangle r, int zeilen)

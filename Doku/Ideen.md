@@ -110,6 +110,9 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 55. Ergebnisse vollständig im Hauptfenster: Bericht, Verlauf und Vergleich ohne Browser, externer Bericht nur zum
     Weitergeben. Groß. **Umgesetzt in der Vorabversion 4.19.** Offen für den vollen Release: Rückmeldungen aus der
     Vorabversion und ob der HTML-Bericht nur noch auf Wunsch entsteht.
+56. Mehr Angaben zum Arbeitsspeicher im Bericht: Taktrate, wichtigste Timings (CL, tRCD, tRP, tRAS) und genaues Modell
+    je Modul. Teilenummer, Nenn- und Betriebstakt stehen schon im Textbericht, die Timings fehlen. Wunsch von Leonardo
+    vom 31.12.2026, nachrangig. Mittel. **Umgesetzt in der Vorabversion 4.20** (Timings nur für das JEDEC-Grundprofil).
 
 ## Früher vorgeschlagen, nicht gewählt (15.11.2026, nicht abgelehnt)
 "Ergebnis ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste,

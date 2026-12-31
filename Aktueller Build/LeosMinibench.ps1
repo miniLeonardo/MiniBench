@@ -249,7 +249,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.19'
+$ScriptVersion = '4.20'
 # Vorabversion (ab v4.19): Kennzeichen in Titelzeile, Kopfzeile, Seite Versionen und Stand.txt; Veroeffentlichen.ps1 legt
 # damit eine GitHub-Vorabversion an, die die Update-Funktion nicht anbietet. Für den vollen Release auf $false setzen.
 $Vorabversion  = $true
@@ -18650,8 +18650,8 @@ public partial class DiagGui
 public partial class DiagGui
 {
     // ------------------------------------------------------------ Ergebnisseite (ab v3.9, Seite ab v4.08, Ansichten ab v4.19)
-    // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
-    // Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
+    // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
+    // Energie (ab v4.20), Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
     // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus dem Berichtsordner (Textbericht,
     // ersatzweise KI-Datei, dazu Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
     // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
@@ -18661,7 +18661,7 @@ public partial class DiagGui
     Button btnDashAgain;
     internal TextBox txtErgRoh;                                              // Rohtext der Ansicht Details, liegt auf der Leinwand
     Rectangle ergRohPlatz = Rectangle.Empty;
-    internal const int ANS_UEBERSICHT = 0, ANS_BEFUNDE = 1, ANS_MESSWERTE = 2, ANS_SENSOREN = 3, ANS_VERLAUF = 4, ANS_DETAILS = 5;
+    internal const int ANS_UEBERSICHT = 0, ANS_BEFUNDE = 1, ANS_MESSWERTE = 2, ANS_SENSOREN = 3, ANS_ENERGIE = 4, ANS_VERLAUF = 5, ANS_DETAILS = 6;
 
     static readonly string[] resGruppen = new string[] { "CPU", "GPU", "RAM", "Laufwerke" };
     static readonly string[] resNamen = new string[] { "Prozessor", "Grafik", "Arbeitsspeicher", "Laufwerke" };
@@ -18710,7 +18710,7 @@ public partial class DiagGui
     bool ergVeraltet, ergBewegung;
     // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
     internal int ergBefund, ergAbschnitt;
-    internal string ergKomponente = "CPU", ergLaufwerk = "";
+    internal string ergKomponente = "CPU", ergLaufwerk = "", ergFilter = "";
     internal bool ergSensorLast = true, ergRohtext;
 
     Control BuildResultDashboard()
@@ -18736,6 +18736,7 @@ public partial class DiagGui
             new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieses Laufs mit Zeitpunkten und den nächsten Schritten." },
             new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzten Lauf und andere Geräte." },
             new string[] { "Sensoren", UI.IcoSens, "Temperatur, Takt und Leistung während Benchmark und Lasttest." },
+            new string[] { "Energie", UI.IcoBlitz, "Geschätzter Verbrauch, Netzteil, Stromkosten im Jahr, Effizienz und Akku." },
             new string[] { "Verlauf", UI.IcoRefresh, "Alle Läufe dieses Geräts im zeitlichen Verlauf." },
             new string[] { "Details", UI.IcoDokument, "Alle Abschnitte des Berichts." } };
         foreach (string[] x in r) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; ergReiter.Alle.Add(t); }
@@ -18747,7 +18748,7 @@ public partial class DiagGui
         Tip(ergFlaeche, "Werte des gezeigten Laufs. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
         txtErgRoh = new TextBox(); txtErgRoh.Multiline = true; txtErgRoh.ReadOnly = true; txtErgRoh.WordWrap = false; txtErgRoh.ScrollBars = ScrollBars.Both; txtErgRoh.BorderStyle = BorderStyle.None; txtErgRoh.Font = new Font("Consolas", 9f); txtErgRoh.Visible = false;
         Tip(txtErgRoh, "Text dieses Abschnitts, wie er im Bericht steht. Markieren und kopieren ist möglich.");
-        ergFlaeche.Controls.Add(txtErgRoh);
+        ergFlaeche.Controls.Add(txtErgRoh); BaueEnergieFelder();
         p.Controls.Add(ergFlaeche);
 
         if (content != null)
@@ -18760,13 +18761,14 @@ public partial class DiagGui
 
     int MaleErgebnis(Leinwand l, Graphics g, int w)
     {
-        ergRohPlatz = Rectangle.Empty;
+        ergRohPlatz = Rectangle.Empty; ergPlaetze.Clear();
         if (erg == null) return UI.S(60);
         switch (ergReiter.Wahl)
         {
             case ANS_BEFUNDE: return MaleBefunde(l, g, w);
             case ANS_MESSWERTE: return MaleMesswerte(l, g, w);
             case ANS_SENSOREN: return MaleSensoren(l, g, w);
+            case ANS_ENERGIE: return MaleEnergie(l, g, w);
             case ANS_VERLAUF: return MaleVerlauf(l, g, w);
             case ANS_DETAILS: return MaleDetails(l, g, w);
             default: return MaleUebersicht(l, g, w);
@@ -18799,6 +18801,7 @@ public partial class DiagGui
                 if (neu || breiter) ergFlaeche.Neu();
                 neu = false;
                 bool roh = !ergRohPlatz.IsEmpty; if (roh) txtErgRoh.Bounds = ergRohPlatz; ErgZeige(txtErgRoh, roh);
+                foreach (Control c in new Control[] { txtWatt, cmbKlasse, txtStdLeer, txtStdVoll, txtPreis }) { Rectangle ep; bool da = ergPlaetze.TryGetValue(c, out ep); if (da && c.Bounds != ep) c.Bounds = ep; ErgZeige(c, da); }
                 Size s = new Size(w, y + ergFlaeche.Height + UI.S(4));
                 if (resultDashboard.Size != s) resultDashboard.Size = s;
                 if (SeitenBreite() == w) break;
@@ -18819,9 +18822,11 @@ public partial class DiagGui
         if (content == null || contentHost == null) return;
         bool frei = curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage);
         content.BackColor = frei ? UI.Bg : UI.Panel; contentHost.BackColor = frei ? UI.Bg : UI.Line;
-        foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
-        foreach (Button b in new Button[] { btnErgLauf, btnDashAgain, btnErgWeiter, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
+        foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglReiter, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
+        foreach (Button b in new Button[] { btnErgLauf, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
         if (txtErgRoh != null) { txtErgRoh.BackColor = Mal.Grund; txtErgRoh.ForeColor = UI.Text; }
+        foreach (TextBox t in new TextBox[] { txtWatt, txtStdLeer, txtStdVoll, txtPreis }) if (t != null) { t.BackColor = Mal.Grund; t.ForeColor = UI.Text; }
+        if (cmbKlasse != null) { cmbKlasse.BackColor = UI.Panel; cmbKlasse.ForeColor = UI.Text; }
     }
 
     // Einordnung gegenüber der Referenz, nicht gegenüber einem Durchschnitt: Die Referenz ist ein bestimmter PC
@@ -19097,7 +19102,7 @@ public partial class DiagGui
 
     void WechsleLauf(ErgebnisDaten d)
     {
-        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = 0; ergKomponente = "CPU"; ergLaufwerk = ""; ergSensorLast = true; ergRohtext = false;
+        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = 0; ergKomponente = "CPU"; ergLaufwerk = ""; ergFilter = ""; ergSensorLast = true; ergRohtext = false;
     }
 
     // Öffnet einen beliebigen Lauf der Datenbank in der Ergebnisseite; ansicht < 0 behält den gewählten Reiter
@@ -19301,6 +19306,7 @@ public partial class DiagGui
         MaleSchaubild(l, g, new Rectangle(lw + gap, y, w - lw - gap, hoehe), breit);
         y += hoehe + gap;
         y += MaleProfile(l, g, y, w, gap);
+        y += MaleKennzahlen(l, g, y, w, gap);
 
         // Was zu tun ist und Temperatur nebeneinander
         BerichtVerlauf v = erg.Bericht.VerlaufLasttest; bool last = v.Anzahl > 1; if (!last) v = erg.Bericht.VerlaufBenchmark;
@@ -19475,6 +19481,41 @@ public partial class DiagGui
         return kh + gap;
     }
 
+    // Zuverlässigkeit, Systemstart, Verbrauch und Verschleiß (ab v4.20, bis dahin nur im HTML-Bericht). Was nicht gemessen
+    // wurde, bekommt keine Karte.
+    int MaleKennzahlen(Leinwand l, Graphics g, int y, int w, int gap)
+    {
+        List<object[]> k = new List<object[]>(); LaufBericht b = erg.Bericht; System.Text.RegularExpressions.Match m = Finde(b.Zuverlaessigkeit, @"^([\d,]+) von 10(?: \((.+?)\))?");
+        if (m.Success)
+        {
+            double z = LaufBericht.ZahlDe(m.Groups[1].Value); int a = AbschnittIndex("Absturzabbilder");
+            k.Add(new object[] { UI.IcoShield, "Zuverlässigkeit", Mal.Zahl(z, 1) + " von 10", m.Groups[2].Success ? m.Groups[2].Value : "Index von Windows", z >= 8 ? "ok" : z >= 5 ? "warn" : "crit", "Stabilitätsindex von Windows: Er sinkt bei Abstürzen, Fehlern und fehlgeschlagenen Updates und steigt mit jedem Tag ohne Fehler. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } });
+        }
+        BerichtStart s = b.Systemstart;
+        if (s.Da)
+        {
+            int a = AbschnittIndex("System"); string t = s.Bremsen.Count > 0 ? "am längsten: " + s.Bremsen[0].Key : double.IsNaN(s.Bios) ? "bis zur Bereitschaft" : "davon BIOS " + Mal.Zahl(s.Bios, 1) + " s";
+            k.Add(new object[] { UI.IcoSpeed, "Systemstart", Mal.Zahl(s.Gesamt, 1) + " s", t, "", "Dauer des letzten vollständigen Starts bis zur Bereitschaft, laut Windows. Öffnet die Aufteilung in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } });
+        }
+        VerbrauchStufe voll = EnergieStufe(false), leer = EnergieStufe(true);
+        if (voll.Da || leer.Da) k.Add(new object[] { UI.IcoBlitz, voll.Da ? "Verbrauch unter Last" : "Verbrauch im Leerlauf", "~" + Mal.Zahl((voll.Da ? voll : leer).AC, 0) + " W", voll.Da && leer.Da ? "geschätzt, leer ~" + Mal.Zahl(leer.AC, 0) + " W" : "geschätzt", "", "Geschätzt aus der gemessenen Leistung von Prozessor und Grafik. Öffnet die Ansicht Energie mit Aufschlüsselung und Stromkosten.", (Action)delegate { ergReiter.Waehle(ANS_ENERGIE); } });
+        List<BerichtAkku> akku = b.Akkus; string av = ""; if (akku.Count > 0) foreach (string[] z in akku[0].Angaben) if (z[0] == "Verschleiß") av = z[1];
+        if (av.Length > 0) { double v = LaufBericht.ErsteZahl(av); bool wid = akku[0].Widerspruch; k.Add(new object[] { UI.IcoBlitz, "Akku, Verschleiß", av, wid ? "Angaben widersprüchlich" : "gegenüber Neuzustand", wid ? "warn" : v >= 50 ? "crit" : v >= 30 ? "warn" : "ok", "Verlust an Kapazität gegenüber dem Neuzustand. Öffnet den Verlauf in der Ansicht Energie.", (Action)delegate { ergReiter.Waehle(ANS_ENERGIE); } }); }
+        KeyValuePair<string, double>? d = b.HoechsterVerschleiss();
+        if (d != null && k.Count < 5) { int a = AbschnittIndex("Datenträger und Volumes"); double v = d.Value.Value; k.Add(new object[] { UI.IcoDisk, "Laufwerke, Verschleiß", Mal.Zahl(v, 0) + " %", b.SmartGiltFuer.Length > 0 ? "laut SMART" : v < 0.5 ? "alle auslesbaren Laufwerke" : d.Value.Key, v >= 90 ? "crit" : v >= 70 ? "warn" : "ok", (b.SmartGiltFuer.Length > 0 ? b.SmartGiltFuer + ": Windows meldet einen deutlich höheren Verschleiß als SMART, es gilt SMART. " : "") + "Höchster Verschleiß aller Laufwerke, 100 % heißt: Die vom Hersteller zugesagte Schreibmenge ist erreicht. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } }); }
+        if (k.Count == 0) return 0;
+        int sp = w < UI.S(900) && k.Count > 3 ? (k.Count + 1) / 2 : k.Count, kh = UI.S(92);
+        for (int i = 0; i < k.Count; i++)
+        {
+            int n = i / sp, inZeile = Math.Min(sp, k.Count - n * sp), kw = (w - (inZeile - 1) * gap) / inZeile, sx = i % sp; Rectangle r = new Rectangle(sx * (kw + gap), y + n * (kh + gap), sx == inZeile - 1 ? w - sx * (kw + gap) : kw, kh); Mal.Karte(g, r);
+            Color v = UI.Accent, h = UI.AccentSoft; if ((string)k[i][4] == "warn" || (string)k[i][4] == "crit") UI.BadgeColors((string)k[i][4], out v, out h); Rectangle q = new Rectangle(r.X + UI.S(14), r.Y + (kh - UI.S(38)) / 2, UI.S(38), UI.S(38)); Mal.Flaeche(g, q, h, 8); Mal.Symbol(g, (string)k[i][0], 12.5f, v, q);
+            int x = q.Right + UI.S(12), b2 = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), ty = r.Y + (kh - 2 * h1 - h2) / 2;
+            Mal.Zeile(g, (string)k[i][1], Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, b2, h1), -1); Mal.Zeile(g, (string)k[i][2], Mal.F(14f, true), UI.Text, new Rectangle(x - 1, ty + h1, b2, h2), -1); Mal.Zeile(g, (string)k[i][3], Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + h2, b2, h1), -1);
+            l.Treffer(r, "Kennzahl " + (string)k[i][1], (string)k[i][5], (Action)k[i][6]);
+        }
+        return ((k.Count + sp - 1) / sp) * (kh + gap);
+    }
+
     void MaleZuTun(Leinwand l, Graphics g, Rectangle r, int zeilen)
     {
         Rectangle i = Mal.KarteMitTitel(g, r, "Was zu tun ist", "");
@@ -19541,13 +19582,24 @@ public partial class DiagGui
         y += MaleZeitstrahl(l, g, w, gap);
 
         ergBefund = Math.Max(0, Math.Min(erg.Infos.Count - 1, ergBefund));
-        int lw = Math.Max(UI.S(300), (w - gap) * 42 / 100), zh = UI.S(58), rand = UI.S(9), hoeheL = 2 * rand + erg.Infos.Count * (zh + UI.S(4)) - UI.S(4);
+        // Filter nach Stufe; zeigt ein Verweis auf einen Befund außerhalb des Filters, gilt der Filter nicht mehr
+        if (ergFilter.Length > 0 && erg.Infos[ergBefund].Stufe != ergFilter) ergFilter = "";
+        string[][] stufen = new string[][] { new string[] { "", "Alle" }, new string[] { "KRITISCH", "Kritisch" }, new string[] { "WARNUNG", "Warnungen" }, new string[] { "INFO", "Hinweise" } }; int arten = 0, fx = 0, fh = 0;
+        for (int s = 1; s < 4; s++) if (ZahlStufe(stufen[s][0]) > 0) arten++;
+        if (arten > 1) for (int s = 0; s < 4; s++)
+        {
+            int zahl = s == 0 ? erg.Infos.Count : ZahlStufe(stufen[s][0]); if (zahl == 0) continue; string st = stufen[s][0];
+            Rectangle fr = Diagramm.Wahl(l, g, stufen[s][1] + "  " + zahl, ergFilter == st, fx, y, "Filter " + stufen[s][1], s == 0 ? "Zeigt alle Befunde." : "Zeigt nur diese Stufe.", delegate { ergFilter = st; if (st.Length > 0 && erg.Infos[ergBefund].Stufe != st) ergBefund = ErsterBefund(st); OrdneErgebnis(true); }); fx = fr.Right + UI.S(8); fh = fr.Height;
+        }
+        if (fh > 0) y += fh + UI.S(10);
+        List<int> liste = new List<int>(); for (int n = 0; n < erg.Infos.Count; n++) if (ergFilter.Length == 0 || erg.Infos[n].Stufe == ergFilter) liste.Add(n);
+        int lw = Math.Max(UI.S(300), (w - gap) * 42 / 100), zh = UI.S(58), rand = UI.S(9), hoeheL = 2 * rand + liste.Count * (zh + UI.S(4)) - UI.S(4);
         int hoeheR = MaleBefund(l, g, new Rectangle(lw + gap, y, w - lw - gap, 0), erg.Infos[ergBefund], false);
         int h = Math.Max(hoeheL, hoeheR);
         Rectangle links = new Rectangle(0, y, lw, h), rechts = new Rectangle(lw + gap, y, w - lw - gap, h);
         Mal.Karte(g, links); Mal.Karte(g, rechts);
         int zy = y + rand;
-        for (int n = 0; n < erg.Infos.Count; n++)
+        foreach (int n in liste)
         {
             BefundInfo b = erg.Infos[n]; Rectangle z = new Rectangle(rand, zy, lw - 2 * rand, zh); bool an = n == ergBefund;
             if (an) { Mal.Flaeche(g, z, UI.AccentSoft, 8); Mal.Rand(g, z, UI.Accent, 8, UI.SF(1.2f)); }
@@ -19562,6 +19614,8 @@ public partial class DiagGui
         MaleBefund(l, g, rechts, erg.Infos[ergBefund], true);
         return y + h;
     }
+
+    int ZahlStufe(string stufe) { int n = 0; foreach (BefundInfo b in erg.Infos) if (b.Stufe == stufe) n++; return n; }
 
     // Ereignisse aus den Windows-Protokollen je Spur über den Prüfzeitraum
     int MaleZeitstrahl(Leinwand l, Graphics g, int w, int gap)
@@ -19865,7 +19919,7 @@ public partial class DiagGui
         List<string> lws = new List<string>(); foreach (BerichtMesswert m in werte) if (m.Laufwerk.Length > 0 && !lws.Contains(m.Laufwerk)) lws.Add(m.Laufwerk);
         if (lws.Count > 0 && !lws.Contains(ergLaufwerk)) { ergLaufwerk = lws[0]; foreach (string s in lws) if (s == hw.Geraet) ergLaufwerk = s; }
         List<BerichtMesswert> z = new List<BerichtMesswert>(); foreach (BerichtMesswert m in werte) if (m.Laufwerk.Length == 0 || m.Laufwerk == ergLaufwerk) z.Add(m);
-        int zh = UI.S(38), p = UI.S(18), wahl = 0;
+        bool zusatz = false; foreach (BerichtMesswert m in z) zusatz |= m.Hinweis.Length > 0 || m.Vergleich.Length > 0; int zh = UI.S(zusatz ? 48 : 38), p = UI.S(18), wahl = 0;
         // Höhe der Laufwerksauswahl vorab bestimmen (Zeilen mit Umbruch)
         Font fw = Mal.F(9.5f, true); List<Rectangle> kn = new List<Rectangle>();
         if (lws.Count > 1) { int x = r.X + p, y0 = 0, h = Mal.Zeilenhoehe(g, fw) + UI.S(14); foreach (string s in lws) { int kb = Mal.Breite(g, s, fw) + UI.S(26); if (x + kb > r.Right - p && x > r.X + p) { x = r.X + p; y0 += h + UI.S(6); } kn.Add(new Rectangle(x, y0, kb, h)); x += kb + UI.S(6); } wahl = y0 + h + UI.S(12); }
@@ -19886,7 +19940,18 @@ public partial class DiagGui
             string name = m.Messung; foreach (string[] a in diskArten) if (m.Art == a[0]) name = a[3];
             if (name.StartsWith("Anbindung ", StringComparison.Ordinal) || name.StartsWith("Grafikspeicher ", StringComparison.Ordinal)) name = name.Substring(0, name.IndexOf(' ')) + ", " + GpuKurz(name.Substring(name.IndexOf(' ') + 1));
             if (name == "Latenz") name = "Latenz, weniger ist besser";
-            Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, y, wName, zh), -1); Mal.Zeile(g, MesswertText(m), Mal.F(9.5f, true), m.Status == "Warnung" ? UI.Warn : UI.Text, new Rectangle(xW, y, wWert, zh), 1);
+            // schmales Fenster: kürzerer Name statt "Rendertest 1-%-L…"; der volle steht im Hinweis beim Überfahren
+            if (Mal.Breite(g, name, Mal.F(9.5f, false)) > wName) name = name.StartsWith("Rendertest ", StringComparison.Ordinal) ? name.Substring(11) : name.Replace("Grafikspeicher-Durchsatz", "Grafikspeicher").Replace("Desktop-Komposition", "Desktop").Replace("Mikroruckler-Anteil", "Mikroruckler").Replace("Mikroruckler (relativ)", "Ruckler, relativ").Replace("Latenz, weniger ist besser", "Latenz").Replace("4K-Zufallszugriff", "4K").Replace(" verschlüsseln", "");
+            // Zweite Zeile: Abstand zu früheren Läufen auf diesem PC und die Erläuterung, wie im HTML-Bericht (ab v4.20)
+            if (m.Hinweis.Length + m.Vergleich.Length > 0)
+            {
+                int h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(8.75f, false)), ty = y + (zh - h1 - h2) / 2, vx = i.X; Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, ty, wName, h1), -1);
+                // Neben dem Abstand steht die Erläuterung nur, wenn sie ganz hineinpasst; vollständig steht sie im Hinweis beim Überfahren
+                string vg = m.Vergleich.StartsWith("-", StringComparison.Ordinal) ? "\u2212" + m.Vergleich.Substring(1) : m.Vergleich, hi = m.Hinweis; Font fz = Mal.F(8.75f, false); if (vg.Length > 0 && hi.Length > 0 && Mal.Breite(g, vg + ", " + hi, fz) > wName) hi = "";
+                if (vg.Length > 0) vx += Mal.Text(g, vg + (hi.Length > 0 ? ", " : ""), fz, m.Status == "Warnung" ? UI.Warn : UI.Muted, vx, ty + h1); Mal.Zeile(g, hi, Mal.F(8.75f, false), UI.Muted, new Rectangle(vx, ty + h1, Math.Max(0, i.X + wName - vx), h2), -1);
+            }
+            else Mal.Zeile(g, name, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, y, wName, zh), -1);
+            Mal.Zeile(g, MesswertText(m), Mal.F(9.5f, true), m.Status == "Warnung" ? UI.Warn : UI.Text, new Rectangle(xW, y, wWert, zh), 1);
             if (!double.IsNaN(m.Referenz))
             {
                 double max = Math.Max(125, m.Referenz * 1.04); int pw = UI.S(48); Mal.Balken(g, new Rectangle(xR, y + (zh - UI.S(9)) / 2, wRef - UI.S(16) - pw, UI.S(9)), m.Referenz / max, Mal.Komponente(gruppe), 100 / max);
@@ -20031,9 +20096,51 @@ public partial class DiagGui
             if (n % 2 == 1 || allein) y += k.Height + gap;
         }
         if (temp.Count == 0 && weitere.Count == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Keine Werte", ""), "Die Sensoren haben in diesem Lauf keine Werte geliefert."); y += k.Height + gap; }
+        y += last ? MaleLastErgebnis(l, g, y, w, gap) : MaleSensorTabelle(l, g, y, w, gap, v);
         // Quelle der Werte
         string q = erg.Eintrag != null ? erg.Eintrag.FeldText(last ? "Sensoren.Last.Quelle" : "Sensoren.Benchmark.Quelle") : ""; if (q.Length > 0) y += Mal.Absatz(g, q, Mal.F(9f, false), UI.Muted, UI.S(4), y, w - UI.S(8), 0) + UI.S(8); else y -= gap;
         return y;
+    }
+
+    // Höchst- und Mittelwerte je Teil des Benchmarks (ab v4.20); Spalten ohne einen Messwert entfallen
+    int MaleSensorTabelle(Leinwand l, Graphics g, int y, int w, int gap, BerichtVerlauf v)
+    {
+        string gt = GpuSpalte(v, "Temp"), gm = GpuSpalte(v, "MHz"), gw = GpuSpalte(v, "W"); string[][] alle = new string[][] { new string[] { "MHz", "Takt Ø", "MHz", "m" }, new string[] { "CpuTemp", "Prozessor max.", "°C", "" }, new string[] { "CpuW", "Leistung max.", "W", "" }, new string[] { gt, "Grafik max.", "°C", "" }, new string[] { gm, "Grafiktakt Ø", "MHz", "m" }, new string[] { gw, "Leistung max.", "W", "" }, new string[] { "Fan", "Lüfter max.", "U/min", "" }, new string[] { "DiskTemp", "Laufwerk max.", "°C", "" } };
+        List<string[]> sp = new List<string[]>(); foreach (string[] s in alle) if (v.Hat(s[0])) sp.Add(s); List<string> teile = new List<string>(); foreach (string t in v.Teil) if (t.Length > 0 && !teile.Contains(t)) teile.Add(t); if (sp.Count == 0 || teile.Count == 0) return 0;
+        int zh = UI.S(34); Rectangle k = new Rectangle(0, y, w, UI.S(50) + UI.S(28) + teile.Count * zh + UI.S(10)); Rectangle i = Mal.KarteMitTitel(g, k, "Werte je Abschnitt", ""); int wn = Math.Min(UI.S(170), i.Width * 20 / 100), wd = UI.S(56), ws = (i.Width - wn - wd) / sp.Count, zy = i.Y - UI.S(4); Font fk = Mal.F(9f, true);
+        Mal.Zeile(g, "Abschnitt", fk, UI.Muted, new Rectangle(i.X, zy, wn, UI.S(28)), -1); Mal.Zeile(g, "Dauer", fk, UI.Muted, new Rectangle(i.X + wn, zy, wd, UI.S(28)), 1); for (int s = 0; s < sp.Count; s++) Mal.Zeile(g, sp[s][1], fk, UI.Muted, new Rectangle(i.X + wn + wd + s * ws, zy, ws, UI.S(28)), 1); zy += UI.S(28);
+        foreach (string t in teile)
+        {
+            double von = double.NaN, bis = double.NaN; for (int n = 0; n < v.Anzahl; n++) if (v.Teil[n] == t) { if (double.IsNaN(von)) von = v.T[n]; bis = v.T[n]; }
+            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); Mal.Zeile(g, t, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, zy, wn, zh), -1); Mal.Zeile(g, Mal.Dauer((int)Math.Round(bis - von)), Mal.F(9.5f, false), UI.Text, new Rectangle(i.X + wn, zy, wd, zh), 1);
+            for (int s = 0; s < sp.Count; s++)
+            {
+                List<double> r = v.Reihe(sp[s][0]); double max = double.NaN, summe = 0; int zahl = 0; for (int n = 0; n < v.Anzahl && n < r.Count; n++) if (v.Teil[n] == t && !double.IsNaN(r[n])) { summe += r[n]; zahl++; if (double.IsNaN(max) || r[n] > max) max = r[n]; }
+                Mal.Zeile(g, zahl == 0 ? "n/v" : Mal.Zahl(sp[s][3] == "m" ? summe / zahl : max, 0) + " " + sp[s][2], Mal.F(9.5f, false), zahl == 0 ? UI.Muted : UI.Text, new Rectangle(i.X + wn + wd + s * ws, zy, ws, zh), 1);
+            }
+            zy += zh;
+        }
+        return k.Height + gap;
+    }
+
+    // Ergebnis des Lasttests je Komponente, wie es im Bericht steht
+    int MaleLastErgebnis(Leinwand l, Graphics g, int y, int w, int gap)
+    {
+        BerichtAbschnitt a = erg.Bericht.Abschnitt("Lasttest"); if (a == null) return 0; List<string[]> z = new List<string[]>(); int summe = 0; Font f = Mal.F(9.5f, false); int wn = UI.S(150), ws = UI.S(110), wt = w - UI.S(36) - wn - ws;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a.Rohtext, @"(?m)^  (Prozessor|Arbeitsspeicher|Grafik|Datenträger)\s*(?:\(([^)]*)\)\s*)?:\s*(\d\d:\d\d:\d\d), ([^\r\n]+)"))
+        {
+            string s = ""; foreach (string[] t in erg.Bericht.Tests) if (t[0].StartsWith("Lasttest " + m.Groups[1].Value, StringComparison.Ordinal)) { s = t[1]; break; }
+            z.Add(new string[] { m.Groups[1].Value, s, m.Groups[4].Value, m.Groups[3].Value }); summe += Math.Max(UI.S(40), Mal.AbsatzHoehe(g, m.Groups[4].Value, f, wt, 0) + UI.S(18));
+        }
+        if (z.Count == 0) return 0; Rectangle k = new Rectangle(0, y, w, UI.S(48) + summe + UI.S(8)); Rectangle i = Mal.KarteMitTitel(g, k, "Ergebnis je Komponente", ""); int zy = i.Y - UI.S(4);
+        foreach (string[] t in z)
+        {
+            int h = Math.Max(UI.S(40), Mal.AbsatzHoehe(g, t[2], f, wt, 0) + UI.S(18)); using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); string gruppe = t[0] == "Prozessor" ? "CPU" : t[0] == "Grafik" ? "GPU" : t[0] == "Arbeitsspeicher" ? "RAM" : "Laufwerke"; int fh = Mal.Zeilenhoehe(g, f);
+            Mal.Symbol(g, Mal.KomponenteSymbol(gruppe), 10f, Mal.Komponente(gruppe), new Rectangle(i.X, zy + UI.S(9), UI.S(16), fh)); Mal.Zeile(g, t[0], Mal.F(9.5f, true), UI.Text, new Rectangle(i.X + UI.S(24), zy + UI.S(9), wn - UI.S(28), fh), -1);
+            if (t[1].Length > 0) { Size m = Mal.PilleMass(g, t[1]); Mal.Pille(g, t[1], t[1] == "OK" ? "ok" : t[1].StartsWith("Warn", StringComparison.OrdinalIgnoreCase) || t[1].StartsWith("Hinw", StringComparison.OrdinalIgnoreCase) ? "warn" : t[1].StartsWith("Fehl", StringComparison.OrdinalIgnoreCase) || t[1].StartsWith("Krit", StringComparison.OrdinalIgnoreCase) ? "crit" : "skip", i.X + wn, zy + UI.S(9) + (fh - m.Height) / 2); } else Mal.Zeile(g, t[3], f, UI.Muted, new Rectangle(i.X + wn, zy + UI.S(9), ws, fh), -1);
+            Mal.Absatz(g, t[2], f, UI.Text, i.X + wn + ws, zy + UI.S(9), wt, 0); zy += h;
+        }
+        return k.Height + gap;
     }
 
     // Namen der Benchmarkteile über der Temperaturkurve
@@ -20073,6 +20180,184 @@ public partial class DiagGui
         return kh;
     }
 }
+// Ergebnisseite, Ansicht Energie (Teilklasse DiagGui, ab v4.20): geschätzter Verbrauch, Netzteil, Stromkosten, Effizienz, Akku
+public partial class DiagGui
+{
+    // Bis v4.19 gab es Verbrauch und Stromkosten nur im HTML-Bericht. Netzteil und Laufzeiten stehen in Einstellungen.json;
+    // das Netzteil gilt nur für diesen PC, bei einem Lauf eines anderen Geräts bleibt die Eingabe ohne Speichern.
+    internal TextBox txtWatt, txtStdLeer, txtStdVoll, txtPreis; internal DarkComboBox cmbKlasse;
+    Dictionary<Control, Rectangle> ergPlaetze = new Dictionary<Control, Rectangle>();   // Eingaben, die die gezeigte Ansicht braucht
+    internal bool engEigen; int engWatt; string engKlasse = "80 PLUS Bronze", engPfad = null; bool engSetzt; Verbrauch engWerte = new Verbrauch();
+    double stdLeer = 4, stdVoll = 2, preisCent = 35; bool psuKlasseGewaehlt;
+
+    TextBox EnergieFeld(string name, Action geaendert)
+    {
+        TextBox t = new TextBox(); t.BorderStyle = BorderStyle.None; t.Font = new Font("Segoe UI", 10.5f); t.TextAlign = HorizontalAlignment.Right; t.MaxLength = 6; t.Visible = false; t.AccessibleName = name;
+        t.TextChanged += delegate { if (engSetzt) return; geaendert(); if (curPage == ergebnisPage) OrdneErgebnis(true); }; ergFlaeche.Controls.Add(t); return t;
+    }
+
+    void BaueEnergieFelder()
+    {
+        txtWatt = EnergieFeld("Nennleistung des Netzteils in Watt", delegate
+        {
+            double v = LaufBericht.ZahlDe(txtWatt.Text); bool leer = txtWatt.Text.Trim().Length == 0; if (!leer && !(v >= 100 && v <= 3000)) return;
+            engWatt = leer ? 0 : (int)v; engEigen = true; if (ErgFremd) return; psuWattage = engWatt; psuEingegeben = engWatt > 0; SchreibeEinstellung(SettingsFile, "PsuWattage", engWatt);
+        });
+        cmbKlasse = new DarkComboBox(); cmbKlasse.Visible = false; cmbKlasse.AccessibleName = "Effizienzklasse des Netzteils"; foreach (string k in Verbrauch.Klassen) cmbKlasse.Items.Add(k == "Unbekannt" ? "Klasse unbekannt" : k);
+        cmbKlasse.SelectedIndexChanged += delegate { if (engSetzt || cmbKlasse.SelectedIndex < 0) return; engKlasse = Verbrauch.Klassen[cmbKlasse.SelectedIndex]; engEigen = true; if (!ErgFremd) { psuRating = engKlasse; psuKlasseGewaehlt = true; SchreibeEinstellung(SettingsFile, "PsuRating", engKlasse); } if (curPage == ergebnisPage) OrdneErgebnis(true); };
+        Tip(cmbKlasse, "80-PLUS-Klasse laut Aufkleber auf dem Netzteil. Sie bestimmt, wie viel Leistung im Netzteil als Wärme verloren geht."); ergFlaeche.Controls.Add(cmbKlasse);
+        txtStdLeer = EnergieFeld("Stunden je Tag im Leerlauf", delegate { LiesZahl(txtStdLeer, 24, "StromStundenLeerlauf", ref stdLeer); });
+        txtStdVoll = EnergieFeld("Stunden je Tag unter Last", delegate { LiesZahl(txtStdVoll, 24, "StromStundenVolllast", ref stdVoll); });
+        txtPreis = EnergieFeld("Strompreis in Cent je Kilowattstunde", delegate { LiesZahl(txtPreis, 500, "StrompreisCent", ref preisCent); });
+        Tip(txtWatt, "Nennleistung laut Aufkleber auf dem Netzteil, 100 bis 3000 W. Leer lassen, wenn sie unbekannt ist. Mit der Angabe warnt der nächste Lasttest auch vor einem knappen Netzteil.");
+        Tip(txtStdLeer, "Stunden je Tag mit leichter Nutzung (Surfen, Büro, Leerlauf), 0 bis 24.");
+        Tip(txtStdVoll, "Stunden je Tag unter voller Last (Spielen, Rendern), 0 bis 24.");
+        Tip(txtPreis, "Strompreis laut Abrechnung in Cent je Kilowattstunde.");
+        Dictionary<string, object> d = LiesEinstellungen(SettingsFile); psuKlasseGewaehlt = d.ContainsKey("PsuRating");
+        stdLeer = Gemerkt(d, "StromStundenLeerlauf", 24, stdLeer); stdVoll = Gemerkt(d, "StromStundenVolllast", 24, stdVoll); preisCent = Gemerkt(d, "StrompreisCent", 500, preisCent);
+        engSetzt = true; txtStdLeer.Text = stdLeer.ToString("0.##", Mal.De); txtStdVoll.Text = stdVoll.ToString("0.##", Mal.De); txtPreis.Text = preisCent.ToString("0.##", Mal.De); engSetzt = false;
+    }
+    static double Gemerkt(Dictionary<string, object> d, string k, double max, double sonst) { object o; double v; return d.TryGetValue(k, out o) && o != null && double.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0 && v <= max ? v : sonst; }
+    // Ungültige Eingaben lassen den letzten Wert stehen; das Feld bekommt dann einen Rand in der Warnfarbe
+    void LiesZahl(TextBox t, double max, string schluessel, ref double wert) { double v = LaufBericht.ZahlDe(t.Text); if (!(v >= 0 && v <= max)) return; wert = v; SchreibeEinstellung(SettingsFile, schluessel, v); }
+    static bool Gueltig(TextBox t, double min, double max, bool leerErlaubt) { if (t.Text.Trim().Length == 0) return leerErlaubt; double v = LaufBericht.ZahlDe(t.Text); return v >= min && v <= max; }
+
+    // Beim ersten Anzeigen eines Laufs: Verbrauch rechnen, Netzteil dieses PCs oder das des Laufs vorgeben
+    Verbrauch EnergieWerte()
+    {
+        string pfad = erg.Eintrag != null ? erg.Eintrag.Path : ""; if (engPfad == pfad) return engWerte;
+        engPfad = pfad; engWerte = Verbrauch.Aus(erg.Eintrag); bool eigen = !ErgFremd && (psuEingegeben || psuKlasseGewaehlt);
+        engEigen = eigen; engWatt = eigen ? (psuEingegeben ? psuWattage : 0) : engWerte.Watt; engKlasse = Verbrauch.Klassen[Verbrauch.KlasseIndex(eigen ? psuRating : engWerte.Klasse)];
+        engSetzt = true; txtWatt.Text = engWatt > 0 ? engWatt.ToString(CultureInfo.InvariantCulture) : ""; cmbKlasse.SelectedIndex = Verbrauch.KlasseIndex(engKlasse); engSetzt = false; return engWerte;
+    }
+    // Stufe mit dem gewählten Netzteil; ohne eigene Angabe bleibt der Wert, der im Bericht dieses Laufs steht
+    internal VerbrauchStufe EnergieStufe(bool leer) { Verbrauch v = EnergieWerte(); VerbrauchStufe s = leer ? v.Leer : v.Voll; return engEigen ? v.Mit(s, engWatt, engKlasse) : s; }
+
+    static Color EnergieFarbe(int i) { return i < 4 ? Mal.Reihe(i) : UI.Mix(UI.Panel, UI.Text, i == 4 ? 0.55 : 0.28); }
+
+    int MaleEnergie(Leinwand l, Graphics g, int w)
+    {
+        int gap = UI.S(14), y = 0; Verbrauch v = EnergieWerte(); VerbrauchStufe leer = EnergieStufe(true), voll = EnergieStufe(false); List<BerichtAkku> akku = erg.Bericht.Akkus;
+        if (!v.Da)
+        {
+            Rectangle k = new Rectangle(0, 0, w, UI.S(120)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Stromverbrauch", ""), "Für eine Schätzung fehlen Messwerte: " + v.Voll.Grund + " Die Leistung des Prozessors liest das Modul Benchmark oder Lasttest über LibreHardwareMonitor mit dem Treiber PawnIO.");
+            y = k.Bottom + gap;
+        }
+        else
+        {
+            y += MaleVerbrauch(l, g, y, w, v, leer, voll) + gap;
+            // Netzteil und Stromkosten nebeneinander; Notebooks haben kein wählbares Netzteil
+            bool schmal = w < UI.S(900); int nw = v.Notebook ? 0 : schmal ? w : (w - gap) * 38 / 100, kh = UI.S(leer.Da && voll.Da ? schmal ? 232 : 236 : 110);
+            if (nw > 0) { MaleNetzteil(l, g, new Rectangle(0, y, nw, schmal ? UI.S(170) : Math.Max(kh, UI.S(200))), v, voll); if (schmal) y += UI.S(170) + gap; }
+            int kx = nw > 0 && !schmal ? nw + gap : 0; if (nw > 0 && !schmal) kh = Math.Max(kh, UI.S(200)); MaleStromkosten(l, g, new Rectangle(kx, y, w - kx, kh), leer, voll); y += kh + gap;
+            y += MaleEffizienz(l, g, y, w, gap, v);
+        }
+        foreach (BerichtAkku a in akku) y += MaleAkku(l, g, new Rectangle(0, y, w, 0), a) + gap;
+        return y - gap;
+    }
+
+    int MaleVerbrauch(Leinwand l, Graphics g, int y, int w, Verbrauch v, VerbrauchStufe leer, VerbrauchStufe voll)
+    {
+        Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f), zh = UI.S(74); Rectangle k = new Rectangle(0, y, w, UI.S(48) + 2 * zh + UI.S(4) + fh + UI.S(18));
+        Rectangle i = Mal.KarteMitTitel(g, k, "Verbrauch an der Steckdose", w > UI.S(760) ? "geschätzt aus der gemessenen Leistung von Prozessor und Grafik" : "geschätzt"); double max = Math.Max(leer.Da ? leer.AC : 0, voll.Da ? voll.AC : 0); int nb = UI.S(190), bx = i.X + nb, bw = i.Width - nb;
+        string[] namen = new string[] { "Prozessor", "Grafik", v.Notebook ? "Arbeitsspeicher und SSD" : "Arbeitsspeicher", "Laufwerke", v.Notebook ? "Display, Mainboard, Wandler" : "Mainboard, Lüfter, Wandler", "Verlust im Netzteil" }; bool[] benutzt = new bool[6];
+        for (int n = 0; n < 2; n++)
+        {
+            VerbrauchStufe s = n == 0 ? leer : voll; int zy = i.Y + n * zh, h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(18f, true)); string stufe = n == 0 ? "Im Leerlauf" : "Unter voller Last";
+            Mal.Zeile(g, stufe, Mal.F(9.5f, false), UI.Muted, new Rectangle(i.X, zy, nb, h1), -1);
+            if (!s.Da) { Mal.Zeile(g, "nicht gemessen", Mal.F(11f, true), UI.Muted, new Rectangle(i.X, zy + h1, nb, h2), -1); Mal.Absatz(g, s.Grund, f, UI.Muted, bx, zy + h1 + UI.S(4), bw, 2); continue; }
+            Mal.Zeile(g, "~" + Mal.Zahl(s.AC, 0) + " W", Mal.F(18f, true), UI.Text, new Rectangle(i.X - 1, zy + h1, nb, h2), -1);
+            double[] t = new double[] { s.Cpu, s.Gpu, s.Ram, s.Disk, s.Rest, Math.Max(0, s.AC - s.DC) }; double summe = 0; foreach (double q in t) summe += q; int bh = UI.S(24), by = zy + h1 - UI.S(4), x = bx, ganz = (int)Math.Round(s.AC / max * bw * l.Anteil), ab = UI.S(2); double lauf = 0;
+            for (int q = 0; q < 6; q++)
+            {
+                if (t[q] <= 0) continue; benutzt[q] = true; lauf += t[q]; int bis = bx + (int)Math.Round(lauf / summe * ganz); Rectangle r = new Rectangle(x, by, Math.Max(UI.S(2), bis - x - ab), bh); Mal.Flaeche(g, r, EnergieFarbe(q), 3);
+                string zt = Mal.Zahl(t[q], 0) + " W"; if (Mal.Breite(g, zt, f) + UI.S(8) < r.Width) Mal.Zeile(g, zt, f, Diagramm.AufFarbe(EnergieFarbe(q)), r, 0);
+                l.Treffer(r, "", stufe + ": " + namen[q] + " " + Mal.Zahl(t[q], 1) + " W" + (q == 0 || q == 1 ? ", gemessen" + (q == 1 && !v.Notebook && GpuKurz(erg.Eintrag.Gpu).IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0 ? " (bei Radeon mit Zuschlag für die ganze Karte)" : "") : ", Zuschlag nach Erfahrungswerten") + ".", null); x = bis;
+            }
+            string u = "intern " + Mal.Zahl(s.DC, 0) + " W, Wirkungsgrad des Netzteils " + Mal.Zahl(s.Eta, 1) + " %" + (engEigen && engWatt > 0 && !v.Notebook && !double.IsNaN(s.Last) ? ", " + Mal.Zahl(s.Last, 0) + " % ausgelastet" : "") + (n == 1 && v.OhneGrafik ? ". Ohne Grafikkarte: Ihre Leistung war nicht lesbar" : "");
+            Mal.Zeile(g, u, f, UI.Muted, new Rectangle(bx, by + bh + UI.S(4), bw, fh), -1);
+        }
+        int lx = i.X, ly = i.Y + 2 * zh + UI.S(8);
+        for (int q = 0; q < 6; q++) if (benutzt[q]) { Mal.Flaeche(g, new Rectangle(lx, ly + (fh - UI.S(10)) / 2, UI.S(10), UI.S(10)), EnergieFarbe(q), 2); lx += UI.S(16) + Mal.Text(g, namen[q], f, UI.Muted, lx + UI.S(16), ly) + UI.S(16); }
+        return k.Height;
+    }
+
+    // Beschriftung, Rahmen und Platz einer Eingabe; das Steuerelement selbst setzt OrdneErgebnis
+    void MaleEingabe(Graphics g, Control c, string name, string einheit, int x, int y, int w, bool gueltig)
+    {
+        Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f), h = UI.S(34); Mal.Zeile(g, name, f, UI.Muted, new Rectangle(x, y, w, fh), -1); Rectangle r = new Rectangle(x, y + fh + UI.S(5), w, h);
+        if (c is DarkComboBox) { ergPlaetze[c] = new Rectangle(r.X, r.Y + (h - c.Height) / 2, r.Width, c.Height); return; }
+        Mal.Flaeche(g, r, Mal.Grund, 6); Mal.Rand(g, r, gueltig ? UI.Line : UI.Warn, 6, gueltig ? 1f : UI.SF(1.5f)); int ew = Mal.Breite(g, einheit, f) + UI.S(10);
+        Mal.Zeile(g, einheit, f, UI.Muted, new Rectangle(r.Right - ew, r.Y, ew - UI.S(4), h), -1); int th = Math.Max(c.Height, UI.S(18)); ergPlaetze[c] = new Rectangle(r.X + UI.S(8), r.Y + (h - th) / 2, r.Width - ew - UI.S(12), th);
+    }
+
+    void MaleNetzteil(Leinwand l, Graphics g, Rectangle r, Verbrauch v, VerbrauchStufe voll)
+    {
+        Rectangle i = Mal.KarteMitTitel(g, r, "Netzteil", ""); int ab = UI.S(12), bw = (i.Width - ab) * 42 / 100;
+        MaleEingabe(g, txtWatt, "Nennleistung", "W", i.X, i.Y, bw, Gueltig(txtWatt, 100, 3000, true)); MaleEingabe(g, cmbKlasse, "Effizienzklasse", "", i.X + bw + ab, i.Y, i.Width - bw - ab, true);
+        int y = i.Y + UI.S(70); bool knapp = engEigen && engWatt > 0 && voll.Da && voll.Last > 85; string t;
+        if (knapp) t = "Unter voller Last ist das Netzteil zu " + Mal.Zahl(voll.Last, 0) + " % ausgelastet. Für Lastspitzen bleibt wenig Reserve.";
+        else if (engEigen && engWatt > 0 && voll.Da) t = "Unter voller Last ist das Netzteil zu " + Mal.Zahl(voll.Last, 0) + " % ausgelastet, das reicht mit Reserve für Lastspitzen.";
+        else if (engEigen) t = "Ohne Nennleistung rechnet die Schätzung mit dem typischen Wirkungsgrad der Klasse.";
+        else t = v.Eingegeben ? "Gerechnet mit dem Netzteil, das bei diesem Lauf eingetragen war." : "Gerechnet wie im Bericht mit angenommenen 650 W und 80 PLUS Bronze. Mit den Angaben vom Aufkleber wird die Schätzung genauer.";
+        if (engEigen && engWatt > 0 && voll.Da) { Mal.Balken(g, new Rectangle(i.X, y + UI.S(4), i.Width, UI.S(8)), Math.Min(1, voll.Last / 100), knapp ? UI.Warn : UI.Accent, 0.85); y += UI.S(24); }
+        Mal.Absatz(g, t, Mal.F(9f, false), knapp ? UI.Warn : UI.Muted, i.X, y, i.Width, 4);
+        if (ErgFremd) Mal.Zeile(g, "Anderes Gerät: Die Angaben gelten nur für diese Anzeige.", Mal.F(9f, false), UI.Muted, new Rectangle(i.X, i.Bottom - UI.S(18), i.Width, UI.S(18)), -1);
+    }
+
+    void MaleStromkosten(Leinwand l, Graphics g, Rectangle r, VerbrauchStufe leer, VerbrauchStufe voll)
+    {
+        Rectangle i = Mal.KarteMitTitel(g, r, "Stromkosten im Jahr", "bei täglicher Nutzung"); int ab = UI.S(12), bw = (i.Width - 2 * ab) / 3;
+        if (!leer.Da || !voll.Da) { Mal.Absatz(g, "Für die Kosten braucht es den Verbrauch im Leerlauf und unter Last. " + (leer.Da ? voll.Grund : leer.Grund), Mal.F(9.5f, false), UI.Muted, i.X, i.Y, i.Width, 3); return; }
+        MaleEingabe(g, txtStdLeer, "Leerlauf, Büro", "h je Tag", i.X, i.Y, bw, Gueltig(txtStdLeer, 0, 24, false)); MaleEingabe(g, txtStdVoll, "Volle Last", "h je Tag", i.X + bw + ab, i.Y, bw, Gueltig(txtStdVoll, 0, 24, false)); MaleEingabe(g, txtPreis, "Strompreis", "ct je kWh", i.X + 2 * (bw + ab), i.Y, bw, Gueltig(txtPreis, 0, 500, false));
+        int y = i.Y + UI.S(76); Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f);
+        if (stdLeer + stdVoll > 24) { Mal.Absatz(g, "Zusammen sind das mehr als 24 Stunden am Tag.", Mal.F(9.5f, false), UI.Warn, i.X, y, i.Width, 2); return; }
+        double kL = Verbrauch.KwhImJahr(leer.AC, stdLeer, 0, 0), kV = Verbrauch.KwhImJahr(0, 0, voll.AC, stdVoll), kwh = kL + kV, euro = kwh * preisCent / 100; Font fg = Mal.F(20f, true); int h = Mal.Zeilenhoehe(g, fg);
+        string te = Mal.Zahl(euro, 2) + " €"; Mal.Text(g, te, fg, UI.Text, i.X - 1, y); int tx = i.X + Mal.Breite(g, te, fg) + UI.S(14); Mal.Zeile(g, Mal.Zahl(kwh, 0) + " kWh im Jahr, " + Mal.Zahl(euro / 12, 2) + " € im Monat", Mal.F(9.5f, false), UI.Muted, new Rectangle(tx, y + UI.S(2), i.Right - tx, h), -1); y += h + UI.S(8);
+        if (kwh <= 0) return; int bl = (int)Math.Round(kL / kwh * (i.Width - UI.S(2))), bh = UI.S(12); Color cL = UI.Mix(UI.Panel, UI.Accent, 0.45);
+        if (kL > 0) Mal.Flaeche(g, new Rectangle(i.X, y, Math.Max(UI.S(3), bl), bh), cL, 3); if (kV > 0) Mal.Flaeche(g, new Rectangle(i.X + bl + UI.S(2), y, Math.Max(UI.S(3), i.Width - bl - UI.S(2)), bh), UI.Accent, 3); y += bh + UI.S(6);
+        string a = "Leerlauf " + Mal.Zahl(kL * preisCent / 100, 2) + " €", b = "volle Last " + Mal.Zahl(kV * preisCent / 100, 2) + " €"; Mal.Zeile(g, a, f, UI.Muted, new Rectangle(i.X, y, i.Width, fh), -1); Mal.Zeile(g, b, f, UI.Muted, new Rectangle(i.X, y, i.Width, fh), 1);
+    }
+
+    // Neuester Lauf je Gerät mit diesem Effizienzwert, absteigend; der gezeigte Lauf steht für sein Gerät
+    int EffizienzRang(Func<Verbrauch, double> f, double eigen, out int von)
+    {
+        von = 1; int platz = 1; string ich = erg.Eintrag != null ? erg.Eintrag.GeraetKey : "";
+        foreach (DbEntry e in NeuesteJeGeraet()) { if (e.GeraetKey == ich) continue; double v = f(Verbrauch.Aus(e)); if (double.IsNaN(v)) continue; von++; if (v > eigen) platz++; }
+        return platz;
+    }
+
+    int MaleEffizienz(Leinwand l, Graphics g, int y, int w, int gap, Verbrauch v)
+    {
+        double[] z = new double[] { v.EffCpu, v.EffGpu, v.EffSystem }; if (double.IsNaN(z[0]) && double.IsNaN(z[1]) && double.IsNaN(z[2])) return 0;
+        string[] n = new string[] { "Prozessor", "Grafik", "Ganzes System" }, ein = new string[] { "Punkte je Watt", "Bilder/s je Watt", "Punkte je 100 W" }, tipp = new string[] { "Punkte mit allen Kernen geteilt durch die höchste gemessene Leistung des Prozessors.", "Bilder je Sekunde im Rendertest geteilt durch die höchste gemessene Leistung der Grafik.", "Leistung des ganzen PCs je 100 W an der Steckdose, modelliert aus Benchmark und Verbrauchsschätzung." };
+        Func<Verbrauch, double>[] f = new Func<Verbrauch, double>[] { delegate(Verbrauch q) { return q.EffCpu; }, delegate(Verbrauch q) { return q.EffGpu; }, delegate(Verbrauch q) { return q.EffSystem; } }; int kw = (w - 2 * gap) / 3, kh = UI.S(104);
+        for (int i = 0; i < 3; i++)
+        {
+            Rectangle r = new Rectangle(i * (kw + gap), y, i == 2 ? w - 2 * (kw + gap) : kw, kh); Mal.Karte(g, r); int x = r.X + UI.S(16), b = r.Width - UI.S(32), h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(16f, true)), ty = r.Y + (kh - 2 * h1 - h2) / 2; bool da = !double.IsNaN(z[i]);
+            Mal.Zeile(g, "Effizienz: " + n[i], Mal.F(9.5f, false), UI.Muted, new Rectangle(x, ty, b, h1), -1); ty += h1;
+            if (da) { string t = Mal.Zahl(z[i], i == 1 ? 2 : 1); Mal.Text(g, t, Mal.F(16f, true), UI.Text, x - 1, ty); int tx = x + Mal.Breite(g, t, Mal.F(16f, true)) + UI.S(8); Mal.Zeile(g, ein[i], Mal.F(9f, false), UI.Muted, new Rectangle(tx, ty + UI.S(3), r.Right - UI.S(12) - tx, h2), -1); } else Mal.Zeile(g, "nicht gemessen", Mal.F(11f, true), UI.Muted, new Rectangle(x, ty, b, h2), -1); ty += h2;
+            if (da) { int von, platz = EffizienzRang(f[i], z[i], out von); Mal.Zeile(g, von > 1 ? "Platz " + platz + " von " + von + " Geräten" : "einziges Gerät mit diesem Wert", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, b, h1), -1); } l.Treffer(r, "", tipp[i], null);
+        }
+        return kh + gap;
+    }
+
+    // Zustand und Kapazitätsverlauf eines Akkus, wie ihn Windows selbst aufzeichnet (powercfg /batteryreport)
+    int MaleAkku(Leinwand l, Graphics g, Rectangle r, BerichtAkku a)
+    {
+        bool kurve = a.Verlauf.Count >= 2; int kach = UI.S(58), hin = a.Widerspruch ? UI.S(24) : 0; r.Height = UI.S(54) + kach + hin + (kurve ? UI.S(250) : 0) + UI.S(16); Rectangle i = Mal.KarteMitTitel(g, r, "Akku", kurve ? "Kapazität laut Windows seit " + a.Verlauf[0].Key.ToString("MM.yyyy", CultureInfo.InvariantCulture) : "");
+        List<string[]> k = new List<string[]>(); foreach (string[] z in a.Angaben) k.Add(z); Diagramm.Kacheln(l, g, k, i.X, i.Y, i.Width, Math.Min(UI.S(150), (i.Width - (k.Count - 1) * UI.S(10)) / Math.Max(1, k.Count))); if (!kurve) return r.Height;
+        if (hin > 0) { Mal.Zeile(g, "Der Akku meldet jetzt " + Mal.Zahl(a.Voll, 1) + " Wh, im eigenen Verlauf zuletzt aber " + Mal.Zahl(a.Verlauf[a.Verlauf.Count - 1].Value, 1) + " Wh. Der angegebene Verschleiß ist deshalb nicht verlässlich.", Mal.F(9.5f, false), UI.Warn, new Rectangle(i.X, i.Y + kach + UI.S(6), i.Width, hin), -1); kach += hin; }
+        Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f), links = UI.S(56); Rectangle p = new Rectangle(i.X + links, i.Y + kach + UI.S(24), i.Width - links, UI.S(250) - UI.S(24) - fh - UI.S(10)); double max = 0; foreach (KeyValuePair<DateTime, double> q in a.Verlauf) max = Math.Max(max, q.Value); if (a.Design > 0) max = Math.Max(max, a.Design); double st = Mal.Schritt(max * 1.05 / 4), oben = Math.Ceiling(max * 1.02 / st) * st;
+        Mal.Flaeche(g, new Rectangle(p.X, p.Y - UI.S(6), p.Width, p.Height + UI.S(6)), Mal.Grund, 6); using (Pen n = new Pen(UI.Mix(Mal.Grund, UI.Text, 0.10), 1f)) for (double v = 0; v <= oben + st / 100; v += st) { int gy = (int)(p.Bottom - v / oben * p.Height); g.DrawLine(n, p.X, gy, p.Right, gy); Mal.Zeile(g, Mal.Zahl(v, 0) + " Wh", f, UI.Muted, new Rectangle(i.X, gy - fh / 2, links - UI.S(8), fh), 1); }
+        DateTime t0 = a.Verlauf[0].Key, t1 = a.Verlauf[a.Verlauf.Count - 1].Key; double tage = Math.Max(1, (t1 - t0).TotalDays); int m = UI.S(10); Rectangle pi = new Rectangle(p.X + m, p.Y, p.Width - 2 * m, p.Height); List<double> xs = new List<double>(), ys = new List<double>(); foreach (KeyValuePair<DateTime, double> q in a.Verlauf) { xs.Add((q.Key - t0).TotalDays); ys.Add(q.Value); }
+        if (a.Design > 0) { using (Pen n = new Pen(UI.Muted, UI.SF(1.2f))) { n.DashPattern = new float[] { 5f, 4f }; float yd = (float)(p.Bottom - a.Design / oben * p.Height); g.DrawLine(n, p.X, yd, p.Right, yd); } }
+        Diagramm.Linie(g, pi, xs, ys, 0, tage, 0, oben, UI.Accent, UI.SF(2f), 60);
+        for (int q = 0; q < xs.Count; q++) { float px = (float)(pi.X + xs[q] / tage * pi.Width), py = (float)(pi.Bottom - ys[q] / oben * pi.Height); Mal.Punkt(g, px, py, UI.SF(4f), UI.Accent, Mal.Grund); l.Treffer(new Rectangle((int)px - UI.S(9), (int)py - UI.S(9), UI.S(18), UI.S(18)), "", a.Verlauf[q].Key.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) + ": " + Mal.Zahl(ys[q], 1) + " Wh volle Ladung", null).Radius = 20; }
+        Mal.Text(g, t0.ToString("MM.yyyy", CultureInfo.InvariantCulture), f, UI.Muted, p.X, p.Bottom + UI.S(5)); Mal.Zeile(g, t1.ToString("MM.yyyy", CultureInfo.InvariantCulture), f, UI.Muted, new Rectangle(p.Right - UI.S(80), p.Bottom + UI.S(5), UI.S(80), fh), 1); if (a.Design > 0) Mal.Zeile(g, "gestrichelt: Kapazität ab Werk, " + Mal.Zahl(a.Design, 1) + " Wh", f, UI.Muted, new Rectangle(p.X + UI.S(80), p.Bottom + UI.S(5), p.Width - UI.S(160), fh), 0);
+        return r.Height;
+    }
+}
 // Ergebnisseite, Ansicht Verlauf (Teilklasse DiagGui)
 public partial class DiagGui
 {
@@ -20103,7 +20388,7 @@ public partial class DiagGui
     {
         int gap = UI.S(14), y = 0; List<DbEntry> alle = erg.Laeufe, bench = new List<DbEntry>(); foreach (DbEntry e in alle) if (e.OverallScore > 0 && DatumVon(e.Datum) != DateTime.MinValue) bench.Add(e);
         if (alle.Count == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Verlauf", ""), "Dieser Lauf steht nicht in der Datenbank, deshalb gibt es keinen Verlauf."); return k.Bottom; }
-        if (bench.Count >= 2) { y += MalePunkteVerlauf(l, g, new Rectangle(0, y, w, UI.S(352)), bench) + gap; y += MaleKleineVerlaeufe(l, g, y, w, gap, bench) + gap; }
+        if (bench.Count >= 2) { y += MalePunkteVerlauf(l, g, new Rectangle(0, y, w, UI.S(352)), bench) + gap; y += MaleKleineVerlaeufe(l, g, y, w, gap, bench) + gap; y += MaleLastVerlaeufe(l, g, y, w, gap, alle); }
         else
         {
             Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Punkte gesamt", ""), bench.Count == 1 ? "Bisher gibt es einen Lauf mit Benchmark. Ab dem zweiten zeigt diese Ansicht den Verlauf der Punktzahl." : "Es gibt noch keinen Lauf dieses Geräts mit Benchmark.");
@@ -20180,6 +20465,22 @@ public partial class DiagGui
         return kh;
     }
 
+    // Temperatur und Verbrauch über die Läufe (ab v4.20), sobald zwei Läufe den Wert tragen. Weniger ist hier besser.
+    int MaleLastVerlaeufe(Leinwand l, Graphics g, int y, int w, int gap, List<DbEntry> b)
+    {
+        string[] n = new string[] { "Prozessor im Lasttest", "Grafik im Lasttest", "Verbrauch unter Last" }, e = new string[] { "°C", "°C", "W" }; Func<DbEntry, double>[] f = new Func<DbEntry, double>[] { delegate(DbEntry q) { return q.FeldZahl("Sensoren.Last.CpuTempMax"); }, delegate(DbEntry q) { return q.FeldZahl("Sensoren.Last.GpuTempMax"); }, delegate(DbEntry q) { VerbrauchStufe s = Verbrauch.Aus(q).Voll; return s.Da ? s.AC : double.NaN; } }; List<object[]> k = new List<object[]>();
+        for (int i = 0; i < 3; i++) { List<double> xs = new List<double>(), ys = new List<double>(); DbEntry erster = null; foreach (DbEntry q in b) { double v = f[i](q); if (!(v > 0) || DatumVon(q.Datum) == DateTime.MinValue) continue; if (erster == null) erster = q; xs.Add((DatumVon(q.Datum) - DatumVon(erster.Datum)).TotalDays); ys.Add(v); } if (xs.Count >= 2) k.Add(new object[] { i, xs, ys, erster }); }
+        if (k.Count == 0) return 0; int kw = (w - (k.Count - 1) * gap) / k.Count, kh = UI.S(148);
+        for (int q = 0; q < k.Count; q++)
+        {
+            int i = (int)k[q][0]; List<double> xs = (List<double>)k[q][1], ys = (List<double>)k[q][2]; Rectangle r = new Rectangle(q * (kw + gap), y, q == k.Count - 1 ? w - q * (kw + gap) : kw, kh); Mal.Karte(g, r); Color c = i == 0 ? Mal.Komponente("CPU") : i == 1 ? Mal.Komponente("GPU") : UI.Accent; double a = ys[0], z = ys[ys.Count - 1];
+            int x = r.X + UI.S(16), bw = r.Width - UI.S(32), h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), ty = r.Y + UI.S(14); string t = (i == 2 ? "~" : "") + Mal.Zahl(z, 0) + " " + e[i]; int zw = Mal.Breite(g, t, Mal.F(10f, true)) + UI.S(2); Mal.Symbol(g, i == 2 ? UI.IcoBlitz : UI.IcoFlame, 10f, c, new Rectangle(x, ty, UI.S(16), h1));
+            Mal.Zeile(g, n[i], Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, t, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1); Diagramm.Mini(g, new Rectangle(x, ty + h1 + UI.S(8), bw, UI.S(58)), xs, ys, c, double.NaN);
+            double d = Math.Round(z - a); Mal.Zeile(g, (d == 0 ? "unverändert" : (d > 0 ? "+" : "\u2212") + Mal.Zahl(Math.Abs(d), 0) + " " + e[i]) + " seit " + DatumKurz(((DbEntry)k[q][3]).Datum).Split(' ')[0] + (i == 2 ? ", geschätzt" : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1); l.Treffer(r, "", n[i] + (i == 2 ? ", geschätzt an der Steckdose" : ", höchste Temperatur") + ", in allen Läufen mit diesem Wert.", null);
+        }
+        return kh + gap;
+    }
+
     int MaleLaufliste(Leinwand l, Graphics g, int y, int w, List<DbEntry> alle)
     {
         const int MAX = 40; int n = Math.Min(MAX, alle.Count), zh = UI.S(42), p = UI.S(18), hk = UI.S(36); Rectangle r = new Rectangle(0, y, w, hk + n * zh + UI.S(12) + (alle.Count > MAX ? UI.S(26) : 0)); Mal.Karte(g, r);
@@ -20209,14 +20510,14 @@ public partial class DiagGui
 {
     const int DetailZeilen = 40;            // Tabellen länger als das kürzt die Ansicht; der Rohtext zeigt alles
 
-    // Abschnitte des Berichts und als letzter Eintrag die Einzeltests (stehen nur in HTML-Bericht und KI-Datei)
-    int DetailAnzahl { get { return erg.Bericht.Abschnitte.Count + (erg.Bericht.Tests.Count > 0 ? 1 : 0); } }
-    string DetailTitel(int i) { return i < erg.Bericht.Abschnitte.Count ? erg.Bericht.Abschnitte[i].Titel : "Einzeltests"; }
+    // Abschnitte des Berichts, danach der Zeitbedarf (ab v4.20) und die Einzeltests (stehen nur in HTML-Bericht und KI-Datei)
+    int DetailAnzahl { get { return erg.Bericht.Abschnitte.Count + (erg.Bericht.Zeiten.Count > 0 ? 1 : 0) + (erg.Bericht.Tests.Count > 0 ? 1 : 0); } }
+    string DetailTitel(int i) { int n = erg.Bericht.Abschnitte.Count; return i < n ? erg.Bericht.Abschnitte[i].Titel : i == n && erg.Bericht.Zeiten.Count > 0 ? "Zeitbedarf" : "Einzeltests"; }
 
     static string DetailSymbol(string titel)
     {
         string[][] m = new string[][] {
-            new string[] { "Benchmark", UI.IcoSpeed }, new string[] { "Lasttest", UI.IcoFlame }, new string[] { "Test", UI.IcoCheck }, new string[] { "Einzeltests", UI.IcoCheck }, new string[] { "Sicherheit", UI.IcoShield }, new string[] { "Prozessor", Mal.SymCpu },
+            new string[] { "Benchmark", UI.IcoSpeed }, new string[] { "Lasttest", UI.IcoFlame }, new string[] { "Test", UI.IcoCheck }, new string[] { "Einzeltests", UI.IcoCheck }, new string[] { "Zeitbedarf", UI.IcoRefresh }, new string[] { "Sicherheit", UI.IcoShield }, new string[] { "Prozessor", Mal.SymCpu },
             new string[] { "Arbeitsspeicher", Mal.SymRam }, new string[] { "Windows-Speicher", Mal.SymRam }, new string[] { "Grafik", Mal.SymGpu }, new string[] { "Datenträger", UI.IcoDisk }, new string[] { "SMART", UI.IcoDisk }, new string[] { "Sensoren", UI.IcoSens },
             new string[] { "Netzwerk", UI.IcoWlan }, new string[] { "Geräte", UI.IcoGear }, new string[] { "Updates", UI.IcoRefresh }, new string[] { "Autostart", UI.IcoApp }, new string[] { "Installierte", UI.IcoApp }, new string[] { "Energie", UI.IcoBlitz }, new string[] { "Akku", UI.IcoBlitz },
             new string[] { "Ereignis", UI.IcoBell }, new string[] { "Absturz", UI.IcoWarnung }, new string[] { "Reparatur", UI.IcoWartung }, new string[] { "Wartung", UI.IcoWartung }, new string[] { "Optimierung", UI.IcoOpt }, new string[] { "Rückstand", UI.IcoTrash } };
@@ -20300,13 +20601,15 @@ public partial class DiagGui
     int MaleAbschnitt(Leinwand l, Graphics g, int index, int x, int y, int w)
     {
         int y0 = y; LaufBericht b = erg.Bericht;
-        if (index >= b.Abschnitte.Count) return MaleTests(l, g, x, y, w);
+        if (index >= b.Abschnitte.Count) return DetailTitel(index) == "Zeitbedarf" ? MaleZeitbedarf(l, g, x, y, w) : MaleTests(l, g, x, y, w);
         BerichtAbschnitt a = b.Abschnitte[index];
         if (a.Titel.StartsWith("SMART", StringComparison.OrdinalIgnoreCase)) y += MaleSmart(l, g, a, x, y, w);
         else if (a.Titel.StartsWith("Datenträger und Volumes", StringComparison.OrdinalIgnoreCase)) y += MaleVolumes(l, g, a, x, y, w);
         if (a.Bloecke.Count == 0) return y - y0 + Diagramm.Leer(g, new Rectangle(x, y, w, UI.S(60)), "Dieser Abschnitt enthält keine Angaben.");
         foreach (BerichtBlock k in a.Bloecke)
         {
+            // Die Grafik ersetzt die Einzelwerte; der Wortlaut steht unter „Rohtext anzeigen“
+            if (k.Titel == "System-Startzeit" && b.Systemstart.Da) { y += MaleSystemstart(l, g, x, y, w) + UI.S(18); continue; }
             if (k.Titel.Length > 0) y += Mal.Absatz(g, k.Titel, Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(8);
             if (k.IstTabelle) y += MaleTabelle(l, g, k, x, y, w);
             else if (k.Zeilen.Count > 0) y += MaleFelder(l, g, k, x, y, w);
@@ -20314,6 +20617,46 @@ public partial class DiagGui
             y += UI.S(14);
         }
         return y - y0;
+    }
+
+    // Phasen des Systemstarts als ein Balken, darunter die Programme, die ihn verzögern (ab v4.20)
+    int MaleSystemstart(Leinwand l, Graphics g, int x, int y, int w)
+    {
+        BerichtStart s = erg.Bericht.Systemstart; int y0 = y; Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f); y += Mal.Absatz(g, "Systemstart: " + Mal.Zahl(s.Gesamt, 1) + " s bis zur Bereitschaft", Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(8);
+        double[] t = new double[] { s.Bios, s.Kernel, s.Desktop }; string[] n = new string[] { "BIOS", "Windows-Kern", "Desktop und Autostart" }; double summe = 0; foreach (double v in t) if (v > 0) summe += v; int bx = x, bh = UI.S(22), lx = x; double lauf = 0;
+        if (summe > 0)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (!(t[i] > 0)) continue; lauf += t[i]; int bis = x + (int)Math.Round(lauf / summe * w); Rectangle r = new Rectangle(bx, y, Math.Max(UI.S(3), bis - bx - UI.S(2)), bh); Mal.Flaeche(g, r, Mal.Reihe(i), 3); l.Treffer(r, "", n[i] + ": " + Mal.Zahl(t[i], 1) + " s", null); bx = bis;
+                Mal.Flaeche(g, new Rectangle(lx, y + bh + UI.S(8) + (fh - UI.S(10)) / 2, UI.S(10), UI.S(10)), Mal.Reihe(i), 2); lx += UI.S(16) + Mal.Text(g, n[i] + " " + Mal.Zahl(t[i], 1) + " s", f, UI.Text, lx + UI.S(16), y + bh + UI.S(8)) + UI.S(18);
+            }
+            y += bh + UI.S(8) + fh + UI.S(12);
+        }
+        if (s.Bremsen.Count > 0)
+        {
+            y += Mal.Absatz(g, "Programme mit langem Start", Mal.F(9.5f, true), UI.Text, x, y, w, 1) + UI.S(6); List<KeyValuePair<string, double>> z = s.Bremsen.GetRange(0, Math.Min(12, s.Bremsen.Count)); y += MaleZeitBalken(l, g, x, y, w, z, UI.Accent, delegate(double v) { return Mal.Zahl(v, 1) + " s"; });
+        }
+        return y - y0;
+    }
+
+    // Zeilen mit Name, Balken und Wert; der längste Balken füllt die Breite
+    static int MaleZeitBalken(Leinwand l, Graphics g, int x, int y, int w, List<KeyValuePair<string, double>> z, Color c, Func<double, string> text)
+    {
+        double max = 0; foreach (KeyValuePair<string, double> k in z) max = Math.Max(max, k.Value); int zh = UI.S(26), wn = Math.Min(UI.S(300), w * 42 / 100), wv = UI.S(76); Font f = Mal.F(9.5f, false);
+        for (int i = 0; i < z.Count; i++)
+        {
+            int zy = y + i * zh; Mal.Zeile(g, z[i].Key, f, UI.Text, new Rectangle(x, zy, wn - UI.S(10), zh), -1); if (max > 0 && z[i].Value > 0) Mal.Balken(g, new Rectangle(x + wn, zy + (zh - UI.S(8)) / 2, w - wn - wv, UI.S(8)), z[i].Value / max, c, double.NaN);
+            Mal.Zeile(g, text(z[i].Value), f, UI.Text, new Rectangle(x + w - wv, zy, wv, zh), 1); l.Treffer(new Rectangle(x, zy, w, zh), "", z[i].Key + ": " + text(z[i].Value), null);
+        }
+        return z.Count * zh;
+    }
+
+    // Dauer jedes Abschnitts in der Reihenfolge des Laufs
+    int MaleZeitbedarf(Leinwand l, Graphics g, int x, int y, int w)
+    {
+        List<KeyValuePair<string, double>> z = new List<KeyValuePair<string, double>>(); int kurz = 0; foreach (KeyValuePair<string, int> k in erg.Bericht.Zeiten) if (k.Value > 0) z.Add(new KeyValuePair<string, double>(k.Key, k.Value)); else kurz++;
+        int h = MaleZeitBalken(l, g, x, y, w, z, UI.Accent, delegate(double v) { return Mal.Dauer((int)v); }); if (kurz > 0) h += UI.S(8) + Mal.Absatz(g, (kurz == 1 ? "1 weiterer Abschnitt dauerte" : kurz + " weitere Abschnitte dauerten") + " weniger als eine Sekunde.", Mal.F(9f, false), UI.Muted, x, y + h + UI.S(8), w, 0); return h;
     }
 
     // Wahrheitswerte stehen im Textbericht englisch, wie Windows sie liefert
@@ -20424,17 +20767,25 @@ public partial class DiagGui
 {
     // Bis v4.18 öffnete jeder Vergleich das HTML-Dashboard im Browser. Es bleibt über den Knopf erreichbar und zeigt auch mehr
     // als sechs Läufe; im Fenster sind sechs die Grenze, weil sich mehr Farben nicht sicher unterscheiden lassen.
-    internal Panel vglSeite; internal Leinwand vglFlaeche; internal Button btnVglWahl, btnVglWeiter; Label lblVglTitel, lblVglMeta;
+    internal Panel vglSeite; internal Leinwand vglFlaeche; internal Button btnVglWahl, btnVglWeiter; internal Label lblVglTitel, lblVglMeta;
     internal int vergleichPage = -1; internal List<DbEntry> vglLaeufe = new List<DbEntry>(); int vglGewaehlt; bool ordnetVergleich;
+    // ab v4.20: Ansichten wie auf der Ergebnisseite; Läufe lassen sich hier hinzufügen, entfernen und als Basis setzen. Jeder
+    // Lauf behält seine Farbe, auch wenn sich die Reihenfolge ändert.
+    internal ReiterLeiste vglReiter; internal Button btnVglPlus; Dictionary<string, int> vglFarben = new Dictionary<string, int>();
+    internal const int VGL_UEBERSICHT = 0, VGL_MESSWERTE = 1, VGL_SENSOREN = 2, VGL_HARDWARE = 3, VGL_BEFUNDE = 4;
 
     Control BuildVergleichPage()
     {
         vglSeite = new Panel(); vglSeite.BackColor = UI.Bg; vglSeite.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
         lblVglTitel = Lbl("Vergleich", UI.SchriftTitel, true, UI.Text); lblVglMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblVglMeta.AutoSize = false; lblVglMeta.AutoEllipsis = true; lblVglMeta.TextAlign = ContentAlignment.MiddleLeft;
+        btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt den neuesten Lauf eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
         btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { ShowPage(9); }; Tip(btnVglWahl, "Zur Datenbank: Läufe anhaken und \u201EVergleichen\u201C wählen.");
         btnVglWeiter = UI.Secondary("HTML-Dashboard"); btnVglWeiter.Click += delegate { List<string> p = new List<string>(); foreach (DbEntry e in vglLaeufe) p.Add(e.Path); HtmlDashboard(p, false); };
         Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Weitergeben oder für mehr als sechs Läufe.");
-        foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
+        foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglPlus, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
+        vglReiter = new ReiterLeiste(); vglReiter.BackColor = UI.Bg; vglReiter.Tipp = tip;
+        foreach (string[] x in new string[][] { new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Hauptwerte und Eignung nach Einsatz." }, new string[] { "Messwerte", UI.IcoSpeed, "Alle Messwerte nebeneinander, mit Abstand zur Basis und Bestwert." }, new string[] { "Sensoren", UI.IcoSens, "Temperatur, Leistung und Takt aller Läufe in gemeinsamen Diagrammen." }, new string[] { "Hardware", UI.IcoDiag, "Ausstattung und Windows im direkten Vergleich." }, new string[] { "Befunde", UI.IcoWarnung, "Welcher Befund bei welchem Lauf vorkommt." } }) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; vglReiter.Alle.Add(t); }
+        Tip(vglReiter, "Ansichten des Vergleichs. Mit den Pfeiltasten wechseln."); vglReiter.Gewaehlt += delegate { if (curPage == vergleichPage) content.AutoScrollPosition = new Point(0, 0); OrdneVergleich(true); }; vglSeite.Controls.Add(vglReiter);
         vglFlaeche = new Leinwand(); vglFlaeche.BackColor = UI.Bg; vglFlaeche.Tipp = tip; vglFlaeche.AccessibleName = "Vergleich"; vglFlaeche.Zeichner = MaleVergleich; Tip(vglFlaeche, "Vergleich der gewählten Läufe."); vglSeite.Controls.Add(vglFlaeche);
         if (content != null) content.ClientSizeChanged += delegate { if (curPage == vergleichPage) OrdneVergleich(false); };
         return vglSeite;
@@ -20448,8 +20799,8 @@ public partial class DiagGui
             for (int versuch = 0; versuch < 3; versuch++)
             {
                 int w = SeitenBreite(), h = UI.S(36), rx = w; Size st = lblVglTitel.PreferredSize; h = Math.Max(h, st.Height); lblVglTitel.Location = new Point(0, (h - st.Height) / 2);
-                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl }) { Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
-                lblVglMeta.SetBounds(st.Width + UI.S(12), 0, Math.Max(10, rx - st.Width - UI.S(16)), h); int y = h + UI.S(12); bool breiter = vglFlaeche.Width != w; vglFlaeche.Location = new Point(0, y); if (breiter) vglFlaeche.Width = w;
+                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl, btnVglPlus }) { Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
+                lblVglMeta.SetBounds(st.Width + UI.S(12), 0, Math.Max(10, rx - st.Width - UI.S(16)), h); int y = h + UI.S(10); vglReiter.SetBounds(0, y, w, UI.S(46)); y += vglReiter.Height + UI.S(UI.Abstand3); bool breiter = vglFlaeche.Width != w; vglFlaeche.Location = new Point(0, y); if (breiter) vglFlaeche.Width = w;
                 if (neu || breiter) vglFlaeche.Neu(); neu = false; Size g = new Size(w, y + vglFlaeche.Height + UI.S(4)); if (vglSeite.Size != g) vglSeite.Size = g; if (SeitenBreite() == w) break;
             }
         }
@@ -20465,9 +20816,31 @@ public partial class DiagGui
         if (r.Count < 2) { DbEntry eigen = null; foreach (DbEntry e in LaeufeVon(GetCurrentPcLastRun())) if (e.HasBench) eigen = e; if (eigen != null && !r.Contains(eigen)) r.Insert(0, eigen); }
         if (r.Count < 2) foreach (DbEntry e in NeuesteJeGeraet()) { if (r.Count >= 4) break; bool da = false; foreach (DbEntry x in r) if (x.GeraetKey == e.GeraetKey) da = true; if (!da) r.Add(e); }
         if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keinen Lauf mit Benchmark.", "Vergleich", this); return; }
-        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r;
-        SetText(lblVglMeta, vglGewaehlt > r.Count ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", r.Count, vglGewaehlt) : r.Count == 1 ? "1 Lauf aus der Datenbank" : r.Count + " Läufe aus der Datenbank, 100 % = " + r[0].DisplayName);
-        if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
+        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r; vglFarben.Clear(); vglReiter.Setze(VGL_UEBERSICHT); ZeigeVglStand();
+    }
+
+    // Kopfzeile, Farben und Inhalt nach jeder Änderung der Auswahl
+    void ZeigeVglStand()
+    {
+        List<string> weg = new List<string>(); foreach (string k in vglFarben.Keys) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.Path == k; if (!da) weg.Add(k); } foreach (string k in weg) vglFarben.Remove(k);
+        foreach (DbEntry x in vglLaeufe) if (!vglFarben.ContainsKey(x.Path)) { int f = 0; while (vglFarben.ContainsValue(f)) f++; vglFarben[x.Path] = f; }
+        int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Lauf, weitere über Hinzufügen" : n + " Läufe, 100 % = " + VglName(0));
+        btnVglPlus.Enabled = n < Mal.ReihenMax; if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
+    }
+    Color VglFarbe(int i) { int f; return Mal.Reihe(vglFarben.TryGetValue(vglLaeufe[i].Path, out f) ? f : i); }
+
+    internal void VglBasis(int i) { if (i <= 0 || i >= vglLaeufe.Count) return; DbEntry e = vglLaeufe[i]; vglLaeufe.RemoveAt(i); vglLaeufe.Insert(0, e); ZeigeVglStand(); }
+    internal void VglEntfernen(int i) { if (i < 0 || i >= vglLaeufe.Count || vglLaeufe.Count < 2) return; vglLaeufe.RemoveAt(i); vglGewaehlt = vglLaeufe.Count; ZeigeVglStand(); }
+    internal void VglDazu(DbEntry e) { if (e == null || vglLaeufe.Contains(e) || vglLaeufe.Count >= Mal.ReihenMax) return; vglLaeufe.Add(e); vglGewaehlt = vglLaeufe.Count; ZeigeVglStand(); }
+
+    // Neuester Lauf jedes Geräts, das noch fehlt, darunter die Referenzen
+    internal ContextMenu VergleichMenue()
+    {
+        ContextMenu m = new ContextMenu(); int n = 0;
+        foreach (DbEntry e in NeuesteJeGeraet()) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.GeraetKey == e.GeraetKey; if (da || n >= 25) continue; DbEntry ziel = e; m.MenuItems.Add(new MenuItem(e.DisplayName + "   " + DbEntry.CleanCpuName(e.Cpu) + "   " + DatumKurz(e.Datum), delegate { VglDazu(ziel); })); n++; }
+        MenuItem r = new MenuItem("Referenz"); foreach (DbEntry e in db) if (e.IsReference && e.HasBench && !vglLaeufe.Contains(e)) { DbEntry ziel = e; r.MenuItems.Add(new MenuItem(e.DisplayName, delegate { VglDazu(ziel); })); }
+        if (r.MenuItems.Count > 0) { if (n > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(r); }
+        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Datenbank wählen ...", delegate { ShowPage(9); })); return m;
     }
 
     // Neuester Lauf mit Benchmark je Gerät, zuletzt gemessene zuerst
@@ -20489,17 +20862,25 @@ public partial class DiagGui
 
     int MaleVergleich(Leinwand l, Graphics g, int w)
     {
+        if (vglLaeufe.Count == 0) return UI.S(80);
+        switch (vglReiter.Wahl) { case VGL_MESSWERTE: return MaleVglMesswerte(l, g, w); case VGL_SENSOREN: return MaleVglSensoren(l, g, w); case VGL_HARDWARE: return MaleVglHardware(l, g, w); case VGL_BEFUNDE: return MaleVglBefunde(l, g, w); default: return MaleVglUebersicht(l, g, w); }
+    }
+
+    int MaleVglUebersicht(Leinwand l, Graphics g, int w)
+    {
         int n = vglLaeufe.Count, gap = UI.S(14), y = 0; if (n == 0) return UI.S(80);
         // Karten der Läufe
-        int sp = Math.Min(n, Math.Max(1, (w + gap) / (UI.S(300) + gap))); if (n == 4 && sp == 3) sp = 2; int kw = (w - (sp - 1) * gap) / sp, kh = UI.S(124); double basis = vglLaeufe[0].OverallScore;
+        int sp = Math.Min(n, Math.Max(1, (w + gap) / (UI.S(300) + gap))); if (n == 4 && sp == 3) sp = 2; int kw = (w - (sp - 1) * gap) / sp, kh = UI.S(150); double basis = vglLaeufe[0].OverallScore;
         for (int i = 0; i < n; i++)
         {
-            DbEntry e = vglLaeufe[i]; Rectangle r = new Rectangle((i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Mal.Karte(g, r); Color c = Mal.Reihe(i); double p = basis > 0 && e.OverallScore > 0 ? e.OverallScore / basis * 100 : double.NaN; int d = UI.S(92); RectangleF b = new RectangleF(r.X + UI.S(18), r.Y + (kh - d) / 2f + UI.S(5), d, d);
+            DbEntry e = vglLaeufe[i]; Rectangle r = new Rectangle((i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Mal.Karte(g, r); Color c = VglFarbe(i); double p = basis > 0 && e.OverallScore > 0 ? e.OverallScore / basis * 100 : double.NaN; int d = UI.S(92), fuss = UI.S(30); RectangleF b = new RectangleF(r.X + UI.S(18), r.Y + (kh - fuss - d) / 2f + UI.S(7), d, d);
             Mal.Bogen(g, b, d * 0.11f, double.IsNaN(p) ? 0 : p / 150, c, 100.0 / 150); Mal.Zeile(g, double.IsNaN(p) ? "" : Mal.Zahl(p, 0) + " %", Mal.F(12f, true), UI.Text, new Rectangle((int)b.X, (int)b.Y - UI.S(4), d, d), 0);
-            int x = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + (kh - h1 - h2 - 2 * h3) / 2;
-            Mal.Zeile(g, e.DisplayName, Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1); ty += h1; string z = e.OverallScore > 0 ? Mal.Zahl(e.OverallScore, 0) : "ohne"; int zw = Mal.Text(g, z, Mal.F(14f, true), UI.Text, x, ty); Mal.Text(g, "Punkte", Mal.F(9f, false), UI.Muted, x + zw + UI.S(6), ty + h2 - h3 - UI.S(2)); ty += h2;
-            Mal.Zeile(g, DbEntry.CleanCpuName(e.Cpu) + (e.Gpu.Length > 0 ? ", " + GpuKurz(e.Gpu) : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, tw, h3), -1); Mal.Zeile(g, (e.IsReference ? "Referenz" : DatumKurz(e.Datum)) + (i == 0 ? ", Basis" : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h3, tw, h3), -1);
-            l.Treffer(r, "Lauf " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diesen Lauf."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
+            int x = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + UI.S(4) + (kh - fuss - h1 - h2 - 2 * h3) / 2;
+            Mal.Zeile(g, VglName(i), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1); ty += h1; string z = e.OverallScore > 0 ? Mal.Zahl(e.OverallScore, 0) : "ohne"; int zw = Mal.Text(g, z, Mal.F(14f, true), UI.Text, x, ty); Mal.Text(g, "Punkte", Mal.F(9f, false), UI.Muted, x + zw + UI.S(6), ty + h2 - h3 - UI.S(2)); ty += h2;
+            Mal.Zeile(g, DbEntry.CleanCpuName(e.Cpu) + (e.Gpu.Length > 0 ? ", " + GpuKurz(e.Gpu) : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, tw, h3), -1); Mal.Zeile(g, e.IsReference ? "Referenz" : DatumKurz(e.Datum), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h3, tw, h3), -1);
+            l.Treffer(new Rectangle(r.X, r.Y, r.Width, kh - fuss), "Lauf " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diesen Lauf."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
+            int nr = i, fy = r.Bottom - fuss + UI.S(4); if (i == 0) Mal.Text(g, "Basis, 100 %", Mal.F(9f, true), UI.Text, x, fy); else { int bw0 = Mal.Breite(g, "Als Basis", Mal.F(9f, false)); Diagramm.Verweis(l, g, "Als Basis", x + bw0, fy, "Basis " + i, "Rechnet alle Prozentwerte gegenüber diesem Lauf.", delegate { VglBasis(nr); }); }
+            if (n > 1) Diagramm.Verweis(l, g, "Entfernen", r.Right - UI.S(14), fy, "Entfernen " + i, "Nimmt den Lauf aus dem Vergleich. In der Datenbank bleibt er erhalten.", delegate { VglEntfernen(nr); });
         }
         y += ((n + sp - 1) / sp) * (kh + gap);
 
@@ -20512,29 +20893,213 @@ public partial class DiagGui
             int wn = Math.Min(UI.S(170), i0.Width * 30 / 100), wv = UI.S(108);
             for (int i = 0; i < n; i++)
             {
-                int zy = i0.Y + i * zh; Mal.Zeile(g, VglName(i), Mal.F(9f, false), UI.Text, new Rectangle(i0.X, zy, wn - UI.S(8), zh), -1); bool da = !double.IsNaN(v[i]); if (da) Mal.Balken(g, new Rectangle(i0.X + wn, zy + (zh - UI.S(12)) / 2, i0.Width - wn - wv, UI.S(12)), v[i] / max, Mal.Reihe(i), double.NaN);
+                int zy = i0.Y + i * zh; Mal.Zeile(g, VglName(i), Mal.F(9f, false), UI.Text, new Rectangle(i0.X, zy, wn - UI.S(8), zh), -1); bool da = !double.IsNaN(v[i]); if (da) Mal.Balken(g, new Rectangle(i0.X + wn, zy + (zh - UI.S(12)) / 2, i0.Width - wn - wv, UI.S(12)), v[i] / max, VglFarbe(i), double.NaN);
                 Mal.Zeile(g, da ? Mal.Wert(v[i], ein[q]) : "nicht gemessen", Mal.F(9.5f, da), da ? UI.Text : UI.Muted, new Rectangle(i0.Right - wv, zy, wv, zh), 1); string t = VglName(i) + ": " + (da ? Mal.Wert(v[i], ein[q]) + (i > 0 && v[0] > 0 ? ", " + Mal.Abstand(v[i], v[0]) + " gegenüber " + VglName(0) : "") : "nicht gemessen"); l.Treffer(new Rectangle(i0.X, zy, i0.Width, zh), "", t, null);
             }
         }
         y += 2 * (bh + gap);
 
-        // Weitere Messwerte: Name, Einheit, kleiner ist besser, Werte
-        List<object[]> z2 = new List<object[]>();
-        Action<string, string, bool, Func<DbEntry, double>> zeile = delegate(string name, string einheit, bool klein, Func<DbEntry, double> f) { double[] v = new double[n]; bool da = false; for (int i = 0; i < n; i++) { v[i] = f(vglLaeufe[i]); da |= !double.IsNaN(v[i]); } if (da) z2.Add(new object[] { name, einheit, klein, v }); };
-        zeile("Prozessor, ein Kern", "Punkte", false, delegate(DbEntry e) { return WertOderNaN(e.Get("CPU|ST")); }); zeile("AES-256 verschlüsseln", "MB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("CPU|AES")); }); zeile("Kompression", "MB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("CPU|DEFL")); });
-        zeile("Rendertest, 1-%-Low", "Bilder/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("GPU|REND1")); }); zeile("Grafikspeicher", "GB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("GPU|VMB")); }); zeile("Arbeitsspeicher schreiben", "GB/s", false, delegate(DbEntry e) { return WertOderNaN(e.Get("RAM|Schreiben")); });
-        zeile("Latenz, weniger ist besser", "ns", true, delegate(DbEntry e) { return WertOderNaN(e.Get("RAM|Latenz")); }); zeile("Laufwerk, Lesen am Stück", "MB/s", false, delegate(DbEntry e) { return BestesLaufwerk(e, "SR"); }); zeile("Laufwerk, Schreiben am Stück", "MB/s", false, delegate(DbEntry e) { return BestesLaufwerk(e, "SW"); });
-        zeile("Höchste Temperatur Prozessor im Lasttest", "°C", true, delegate(DbEntry e) { return e.FeldZahl("Sensoren.Last.CpuTempMax"); }); zeile("Höchste Temperatur Grafik im Lasttest", "°C", true, delegate(DbEntry e) { return e.FeldZahl("Sensoren.Last.GpuTempMax"); });
-        if (z2.Count == 0) return y - gap;
-        int th = UI.S(40); Rectangle k = new Rectangle(0, y, w, UI.S(48) + UI.S(32) + z2.Count * th + UI.S(10)); Rectangle t0 = Mal.KarteMitTitel(g, k, "Weitere Messwerte", "grün: bester Wert"); int w0 = Math.Min(UI.S(290), t0.Width * 28 / 100), ws = (t0.Width - w0) / n, ty0 = t0.Y;
-        Mal.Zeile(g, "Messgröße", Mal.F(9f, true), UI.Muted, new Rectangle(t0.X, ty0, w0, UI.S(28)), -1); for (int i = 0; i < n; i++) { Rectangle r = new Rectangle(t0.X + w0 + i * ws + UI.S(16), ty0, ws - UI.S(16), UI.S(28)); string nm = VglName(i); int nw = Math.Min(r.Width - UI.S(14), Mal.Breite(g, nm, Mal.F(9f, true)) + 2); Mal.Flaeche(g, new Rectangle(r.Right - nw - UI.S(14), r.Y + UI.S(10), UI.S(8), UI.S(8)), Mal.Reihe(i), 2); Mal.Zeile(g, nm, Mal.F(9f, true), UI.Muted, new Rectangle(r.Right - nw, r.Y, nw, r.Height), 1); } ty0 += UI.S(28);
-        foreach (object[] o in z2)
+        return y + MaleVglProfile(l, g, y, w, gap);
+    }
+
+    // Eignung nach Einsatz gegenüber der Basis, mit denselben Gewichten wie auf der Ergebnisseite. Fehlt ein Teil, gibt es
+    // keinen Wert (Vorgabe 11).
+    int MaleVglProfile(Leinwand l, Graphics g, int y, int w, int gap)
+    {
+        int n = vglLaeufe.Count; string[] name = new string[] { "Gaming", "Büro und Desktop", "Workstation" }, kurz = new string[] { "70 % Grafik, 20 % Prozessor", "45 % Laufwerk, 35 % Prozessor", "60 % Prozessor, 15 % Speicher" }; double[][] p = new double[3][]; bool da = false; for (int q = 0; q < 3; q++) p[q] = new double[n];
+        for (int i = 0; i < n; i++)
         {
-            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, t0.X, ty0, t0.Right, ty0); Mal.Zeile(g, (string)o[0], Mal.F(9.5f, false), UI.Text, new Rectangle(t0.X, ty0, w0, th), -1); double[] v = (double[])o[3]; bool klein = (bool)o[2]; double best = double.NaN; int da = 0; foreach (double x in v) if (!double.IsNaN(x)) { da++; if (double.IsNaN(best) || (klein ? x < best : x > best)) best = x; }
-            for (int i = 0; i < n; i++) { bool fehlt = double.IsNaN(v[i]), an = !fehlt && da > 1 && v[i] == best; Rectangle r = new Rectangle(t0.X + w0 + i * ws, ty0, ws, th); string t = fehlt ? "n/v" : Mal.Wert(v[i], (string)o[1]); if (an) { Size m = Mal.PilleMass(g, t); Mal.Pille(g, t, "ok", r.Right - m.Width, ty0 + (th - m.Height) / 2); } else Mal.Zeile(g, t, Mal.F(9.5f, false), fehlt ? UI.Muted : UI.Text, r, 1); }
-            ty0 += th;
+            double st = VglPct(i, "CPU|ST"), mt = VglPct(i, "CPU|MT"), gpu = VglPct(i, "GPU|REND"), lesen = VglPct(i, "RAM|Lesen"), lat = VglPct(i, "RAM|Latenz"), r1 = VglPct(i, "R1"), sr = VglPct(i, "SR"); if (!double.IsNaN(lat)) lat = 10000 / lat;
+            p[0][i] = Profil(new double[] { 0.7, 0.2, 0.1 }, new double[] { gpu, st, lesen }); p[1][i] = Profil(new double[] { 0.45, 0.35, 0.2 }, new double[] { r1, st, lat }); p[2][i] = Profil(new double[] { 0.6, 0.15, 0.1, 0.1, 0.05 }, new double[] { mt, lesen, sr, gpu, st }); for (int q = 0; q < 3; q++) da |= !double.IsNaN(p[q][i]);
         }
-        return y + k.Height;
+        if (!da) return -gap;
+        bool eng = w < UI.S(900); int sp = eng ? 1 : 3, kw = (w - (sp - 1) * gap) / sp, zh = UI.S(30), kh = UI.S(74) + n * zh + UI.S(10);
+        for (int q = 0; q < 3; q++)
+        {
+            Rectangle r = new Rectangle((q % sp) * (kw + gap), y + (q / sp) * (kh + gap), kw, kh), i0 = Mal.KarteMitTitel(g, r, name[q], ""); Mal.Zeile(g, kurz[q], Mal.F(9f, false), UI.Muted, new Rectangle(i0.X, i0.Y - UI.S(6), i0.Width, UI.S(20)), -1); double max = 100; for (int i = 0; i < n; i++) if (p[q][i] > max) max = p[q][i]; int wn = i0.Width * 38 / 100, wv = UI.S(62);
+            for (int i = 0; i < n; i++) { int zy = i0.Y + UI.S(20) + i * zh; bool d = !double.IsNaN(p[q][i]); Mal.Zeile(g, VglName(i), Mal.F(9f, false), UI.Text, new Rectangle(i0.X, zy, wn - UI.S(8), zh), -1); if (d) { Mal.Balken(g, new Rectangle(i0.X + wn, zy + (zh - UI.S(10)) / 2, i0.Width - wn - wv, UI.S(10)), p[q][i] / max, VglFarbe(i), 100 / max); Mal.Zeile(g, Mal.Zahl(p[q][i], 0) + " %", Mal.F(9.5f, true), UI.Text, new Rectangle(i0.Right - wv, zy, wv, zh), 1); } else Mal.Zeile(g, "nicht alle Teile gemessen", Mal.F(9f, false), UI.Muted, new Rectangle(i0.X + wn, zy, i0.Width - wn, zh), 1); }
+            l.Treffer(r, "", "Eignung in Prozent der Basis: " + kurz[q] + ", der Rest aus Arbeitsspeicher, Laufwerk und Grafik.", null);
+        }
+        return ((3 + sp - 1) / sp) * (kh + gap) - gap;
+    }
+    // Messwert eines Laufs in Prozent der Basis; R1 und SR meinen das beste Laufwerk
+    double VglPct(int i, string k) { Func<DbEntry, double> f = delegate(DbEntry e) { return k.Length == 2 ? BestesLaufwerk(e, k) : WertOderNaN(e.Get(k)); }; double v = f(vglLaeufe[i]), b = f(vglLaeufe[0]); return b > 0 && v > 0 ? v / b * 100 : double.NaN; }
+}
+// Seite Vergleich, Ansichten Messwerte, Sensoren, Hardware und Befunde (Teilklasse DiagGui, ab v4.20)
+public partial class DiagGui
+{
+    internal bool vglNurAbweichung, vglSensorLast = true, vglMitHinweisen;
+    // Bericht und Befunde je Lauf, erst beim Öffnen der Ansicht gelesen
+    Dictionary<string, ErgebnisDaten> vglDaten = new Dictionary<string, ErgebnisDaten>();
+    ErgebnisDaten VglDaten(int i)
+    {
+        DbEntry e = vglLaeufe[i]; ErgebnisDaten d; if (vglDaten.TryGetValue(e.Path, out d) && Object.ReferenceEquals(d.Eintrag, e)) return d;
+        d = ErgebnisAusEintrag(e); Vervollstaendige(d); vglDaten[e.Path] = d; return d;
+    }
+
+    // Spaltenköpfe mit Farbmarke und Name, rechtsbündig über den Werten
+    void MaleVglKopf(Leinwand l, Graphics g, string titel, int x, int y, int w0, int ws, int h, bool links)
+    {
+        Mal.Zeile(g, titel, Mal.F(9f, true), UI.Muted, new Rectangle(x, y, w0, h), -1); Font f = Mal.F(9f, true);
+        for (int i = 0; i < vglLaeufe.Count; i++)
+        {
+            Rectangle r = new Rectangle(x + w0 + i * ws + (links ? 0 : UI.S(12)), y, ws - UI.S(12), h); string n = VglName(i); int m = UI.S(14), nw = Math.Min(r.Width - m, Mal.Breite(g, n, f) + 2), sx = links ? r.X : r.Right - nw - m;
+            Mal.Flaeche(g, new Rectangle(sx, r.Y + (h - UI.S(9)) / 2, UI.S(9), UI.S(9)), VglFarbe(i), 2); Mal.Zeile(g, n, f, i == 0 ? UI.Text : UI.Muted, new Rectangle(sx + m, r.Y, nw, h), -1); l.Treffer(new Rectangle(sx, r.Y, nw + m, h), "", n + (i == 0 ? ", Basis (100 %)" : ""), null);
+        }
+    }
+
+    // ------------------------------------------------------------ Messwerte
+    // Zeile: Name, Einheit, Nachkommastellen, 1 = weniger ist besser, 0 = mehr ist besser, 2 = ohne Wertung; dazu der Wert je Lauf
+    class VglZeile { public string Name = "", Einheit = "", Tipp = ""; public int Stellen, Art; public double[] V; }
+
+    // Die Datenbank speichert nur Anteile über null; ein gemessener Wert von 0 % steht im Bericht des Laufs
+    double VglRuckler(int i)
+    {
+        double v; if (vglLaeufe[i].Werte.TryGetValue("GPU|STUTTER", out v)) return v; if (!(vglLaeufe[i].Get("GPU|REND") > 0)) return double.NaN;
+        foreach (BerichtMesswert m in VglDaten(i).Bericht.Messwerte) if (m.Messung.StartsWith("Mikroruckler-Anteil", StringComparison.Ordinal)) return m.Wert; return double.NaN;
+    }
+
+    internal List<KeyValuePair<string, List<object>>> VglTabelle()
+    {
+        List<KeyValuePair<string, List<object>>> r = new List<KeyValuePair<string, List<object>>>(); int n = vglLaeufe.Count; List<object> l = null; Verbrauch[] vb = new Verbrauch[n]; for (int i = 0; i < n; i++) vb[i] = Verbrauch.Aus(vglLaeufe[i]);
+        Action<string> gruppe = delegate(string s) { l = new List<object>(); r.Add(new KeyValuePair<string, List<object>>(s, l)); };
+        Action<string, string, int, int, string, Func<int, double>> z = delegate(string name, string einheit, int stellen, int art, string tipp, Func<int, double> f) { VglZeile q = new VglZeile(); q.Name = name; q.Einheit = einheit; q.Stellen = stellen; q.Art = art; q.Tipp = tipp; q.V = new double[n]; bool da = false; for (int i = 0; i < n; i++) { q.V[i] = f(i); da |= !double.IsNaN(q.V[i]); } if (da) l.Add(q); };
+        Func<string, Func<int, double>> w = delegate(string k) { return delegate(int i) { return WertOderNaN(vglLaeufe[i].Get(k)); }; }, d = delegate(string k) { return delegate(int i) { return BestesLaufwerk(vglLaeufe[i], k); }; };
+        // Ältere Läufe tragen nicht jeden Höchstwert im Datensatz, ihre Kurve aber schon
+        Func<string, string, Func<int, double>> lt = delegate(string feld, string spalte) { return delegate(int i) { double v = vglLaeufe[i].FeldZahl("Sensoren.Last." + feld); if (v > 0 || vglLaeufe[i].IsReference) return v; BerichtVerlauf k = VglDaten(i).Bericht.VerlaufLasttest; v = k.Max(feld.StartsWith("Gpu", StringComparison.Ordinal) ? GpuSpalte(k, spalte) : spalte); return v > 0 ? v : double.NaN; }; };
+        gruppe("CPU"); z("Ein Kern", "Punkte", 0, 0, "Rechenlast auf einem Thread", w("CPU|ST")); z("Alle Kerne", "Punkte", 0, 0, "Rechenlast auf allen Threads", w("CPU|MT")); z("AES-256 verschlüsseln", "MB/s", 0, 0, "ein Thread", w("CPU|AES")); z("SHA-256 Prüfsumme", "MB/s", 0, 0, "ein Thread", w("CPU|SHA")); z("Kompression", "MB/s", 0, 0, "Deflate auf mehreren Threads", w("CPU|DEFL"));
+        gruppe("RAM"); z("Lesen", "GB/s", 1, 0, "Durchsatz", w("RAM|Lesen")); z("Schreiben", "GB/s", 1, 0, "Durchsatz", w("RAM|Schreiben")); z("Kopieren", "GB/s", 1, 0, "Durchsatz", w("RAM|Kopieren")); z("Latenz", "ns", 1, 1, "zufällige Zugriffe über 256 MB", w("RAM|Latenz"));
+        gruppe("GPU"); z("Rendertest", "Bilder/s", 1, 0, "mittlere Bildrate", w("GPU|REND")); z("1-%-Low", "Bilder/s", 1, 0, "Bildrate der langsamsten 1 % der Bilder", w("GPU|REND1")); z("0,1-%-Low", "Bilder/s", 1, 0, "Bildrate der langsamsten 0,1 % der Bilder", w("GPU|REND01")); z("Mikroruckler", "%", 1, 1, "Anteil der Bilder über 50 ms", delegate(int i) { return VglRuckler(i); }); z("Grafikspeicher", "GB/s", 1, 0, "Durchsatz", w("GPU|VMB")); z("Desktop-Komposition", "Bilder/s", 0, 0, "WinSAT DWM", w("GPU|DWM"));
+        gruppe("Laufwerke"); z("Lesen am Stück", "MB/s", 0, 0, "schnellstes Laufwerk", d("SR")); z("Schreiben am Stück", "MB/s", 0, 0, "schnellstes Laufwerk", d("SW")); z("4K-Zufallszugriff lesen", "IOPS", 0, 0, "ein Thread, schnellstes Laufwerk", d("R1")); z("4K-Zufallszugriff, 8 Threads", "IOPS", 0, 0, "schnellstes Laufwerk", d("R8")); z("4K-Zufallszugriff schreiben", "IOPS", 0, 0, "schnellstes Laufwerk", d("W1"));
+        gruppe("Lasttest"); z("Prozessor, höchste Temperatur", "°C", 0, 1, "höchster Messwert im Lasttest", lt("CpuTempMax", "CpuTemp")); z("Grafik, höchste Temperatur", "°C", 0, 1, "höchster Messwert im Lasttest", lt("GpuTempMax", "Temp")); z("Prozessor, höchste Leistung", "W", 0, 2, "höchste Paketleistung im Lasttest", lt("CpuWMax", "CpuW")); z("Grafik, höchste Leistung", "W", 0, 2, "höchster Messwert im Lasttest", lt("GpuWMax", "W"));
+        z("Taktstabilität", "%", 1, 0, "Takt am Ende gegenüber dem Beginn", delegate(int i) { double a = vglLaeufe[i].FeldZahl("Sensoren.Last.TaktAbfall"); return double.IsNaN(a) ? a : Math.Max(0, Math.Min(100, 100 - a)); }); z("Schnellster Lüfter", "U/min", 0, 2, "höchste Drehzahl im Lasttest", lt("LuefterMax", "Fan"));
+        // Ohne die Leistung der Grafikkarte ist der Verbrauch unvollständig und wäre zu Unrecht der beste Wert
+        gruppe("Energie"); z("Verbrauch unter Last", "W", 0, 1, "geschätzt, an der Steckdose", delegate(int i) { return vb[i].Voll.Da && !vb[i].OhneGrafik ? vb[i].Voll.AC : double.NaN; }); z("Verbrauch im Leerlauf", "W", 0, 1, "geschätzt, an der Steckdose", delegate(int i) { return vb[i].Leer.Da ? vb[i].Leer.AC : double.NaN; }); z("Prozessor, Punkte je Watt", "Pkt/W", 1, 0, "alle Kerne", delegate(int i) { return vb[i].EffCpu; }); z("Grafik, Bilder/s je Watt", "FPS/W", 2, 0, "Rendertest", delegate(int i) { return vb[i].EffGpu; }); z("System, Punkte je 100 W", "Pkt", 1, 0, "modelliert", delegate(int i) { return vb[i].OhneGrafik ? double.NaN : vb[i].EffSystem; });
+        for (int i = r.Count - 1; i >= 0; i--) if (r[i].Value.Count == 0) r.RemoveAt(i);
+        return r;
+    }
+
+    int MaleVglMesswerte(Leinwand l, Graphics g, int w)
+    {
+        int n = vglLaeufe.Count, gap = UI.S(14), y = 0, zh = UI.S(46), kopf = UI.S(30); Rectangle a = Diagramm.Wahl(l, g, "Alle Messwerte", !vglNurAbweichung, 0, 0, "Alle Messwerte", "Zeigt jeden Messwert.", delegate { vglNurAbweichung = false; OrdneVergleich(true); }); a = Diagramm.Wahl(l, g, "Nur Unterschiede ab 10 %", vglNurAbweichung, a.Right + UI.S(8), 0, "Nur Unterschiede", "Blendet Zeilen aus, in denen alle Läufe weniger als 10 % auseinanderliegen.", delegate { vglNurAbweichung = true; OrdneVergleich(true); });
+        Mal.Zeile(g, w > UI.S(820) ? "Balken: Anteil am besten Wert. Grün hinterlegt: bester Wert. Prozent: Abstand zur Basis" : "Grün hinterlegt: bester Wert", Mal.F(9f, false), UI.Muted, new Rectangle(a.Right + UI.S(12), 0, w - a.Right - UI.S(12), a.Height), 1); y = a.Height + gap; int gezeigt = 0;
+        foreach (KeyValuePair<string, List<object>> gr in VglTabelle())
+        {
+            List<VglZeile> z = new List<VglZeile>(); foreach (object o in gr.Value) { VglZeile q = (VglZeile)o; double lo = double.MaxValue, hi = double.MinValue; int da = 0; foreach (double v in q.V) if (!double.IsNaN(v)) { da++; lo = Math.Min(lo, v); hi = Math.Max(hi, v); } if (!vglNurAbweichung || (da > 1 && hi - lo >= 0.1 * Math.Max(1e-9, lo))) z.Add(q); }
+            if (z.Count == 0) continue; gezeigt += z.Count; bool komp = Array.IndexOf(resGruppen, gr.Key) >= 0; string titel = gr.Key == "Lasttest" ? "Lasttest" : gr.Key == "Energie" ? "Energie, geschätzt" : GruppenName(gr.Key);
+            Rectangle k = new Rectangle(0, y, w, UI.S(10) + kopf + z.Count * zh + UI.S(8)); Mal.Karte(g, k); int p = UI.S(18), x = k.X + p, b = k.Width - 2 * p, w0 = Math.Max(UI.S(170), Math.Min(UI.S(270), b * 25 / 100)), ws = (b - w0) / n, zy = k.Y + UI.S(10);
+            MaleVglKopf(l, g, "", x, zy, w0, ws, kopf, false); Mal.Symbol(g, komp ? Mal.KomponenteSymbol(gr.Key) : gr.Key == "Lasttest" ? UI.IcoFlame : UI.IcoBlitz, 10.5f, UI.Accent, new Rectangle(x, zy, UI.S(18), kopf)); Mal.Zeile(g, titel, Mal.F(10.5f, true), UI.Text, new Rectangle(x + UI.S(26), zy, w0 - UI.S(26), kopf), -1); zy += kopf;
+            foreach (VglZeile q in z)
+            {
+                // Einheit neben jedem Wert der Zeile oder, wenn sie nicht überall passt, einmal unter dem Namen
+                bool passt = true; foreach (double v in q.V) if (!double.IsNaN(v) && Mal.Breite(g, Mal.Zahl(v, q.Stellen) + " " + q.Einheit, Mal.F(10f, true)) > ws - UI.S(18)) passt = false;
+                using (Pen pn = new Pen(UI.Line)) g.DrawLine(pn, x, zy, k.Right - p, zy); int h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(8.75f, false)), ty = zy + (zh - h1 - h2) / 2; string u = (passt ? "" : q.Einheit + ", ") + (q.Art == 1 ? "weniger ist besser, " : "") + q.Tipp;
+                Mal.Zeile(g, q.Name, Mal.F(9.5f, false), UI.Text, new Rectangle(x, ty, w0 - UI.S(6), h1), -1); Mal.Zeile(g, u, Mal.F(8.75f, false), UI.Muted, new Rectangle(x, ty + h1, w0 - UI.S(6), h2), -1); l.Treffer(new Rectangle(x, zy + 1, w0 - UI.S(6), zh - 2), "", q.Name + " in " + q.Einheit + ": " + u, null);
+                double best = double.NaN, max = 0; int da = 0; foreach (double v in q.V) if (!double.IsNaN(v)) { da++; max = Math.Max(max, v); if (double.IsNaN(best) || (q.Art == 1 ? v < best : v > best)) best = v; }
+                for (int i = 0; i < n; i++)
+                {
+                    Rectangle c = new Rectangle(x + w0 + i * ws + UI.S(12), zy, ws - UI.S(12), zh); if (double.IsNaN(q.V[i])) { Mal.Zeile(g, "n/v", Mal.F(9.5f, false), UI.Muted, c, 1); continue; }
+                    bool top = q.Art != 2 && da > 1 && q.V[i] == best, alleGleich = max == best && q.Art == 1; Font fw = Mal.F(10f, true); string t = Mal.Zahl(q.V[i], q.Stellen) + (passt ? " " + q.Einheit : ""); int tw = Mal.Breite(g, t, fw), wh = Mal.Zeilenhoehe(g, fw), wy = zy + UI.S(5); Color vf, hf; UI.BadgeColors("ok", out vf, out hf);
+                    if (top && !alleGleich) Mal.Flaeche(g, new Rectangle(c.Right - tw - UI.S(7), wy, tw + UI.S(14), wh), hf, 5); Mal.Zeile(g, t, fw, top && !alleGleich ? vf : UI.Text, new Rectangle(c.X, wy, c.Width, wh), 1);
+                    string ab = ""; if (i > 0 && !double.IsNaN(q.V[0])) ab = q.Einheit == "°C" || q.Einheit == "%" ? (q.V[i] - q.V[0]).ToString("+0.#;-0.#;0", Mal.De).Replace("-", "\u2212") + (q.Einheit == "%" ? " %-Pkt." : " °C") : q.V[0] > 0 ? Mal.Abstand(q.V[i], q.V[0]) : "";
+                    // Schmale Spalten zeigen nur den Abstand, der Balken entfällt dort
+                    int aw = Mal.Breite(g, ab, Mal.F(8.75f, false)), by = zy + zh - UI.S(9) - h2 / 2; if (ab.Length > 0) Mal.Zeile(g, ab, Mal.F(8.75f, false), UI.Muted, new Rectangle(c.Right - aw - 2, by - h2 / 2, aw + 2, h2), 1); int bw = Math.Min(UI.S(150), c.Width - Math.Max(aw, UI.S(54)) - UI.S(8)); double anteil = q.Art == 1 ? (q.V[i] > 0 ? best / q.V[i] : 1) : max > 0 ? q.V[i] / max : 0;
+                    if (bw >= UI.S(30) && q.Art != 2 && da > 1) Mal.Balken(g, new Rectangle(c.Right - Math.Max(aw, UI.S(54)) - UI.S(8) - bw, by - UI.S(2), bw, UI.S(5)), Math.Max(0, Math.Min(1, anteil)), VglFarbe(i), double.NaN);
+                    l.Treffer(new Rectangle(c.X, zy + 1, c.Width, zh - 2), "", VglName(i) + ", " + q.Name + ": " + Mal.Zahl(q.V[i], q.Stellen) + " " + q.Einheit + (ab.Length > 0 ? ", " + ab + " gegenüber " + VglName(0) : "") + (top ? ". Bester Wert." : ""), null);
+                }
+                zy += zh;
+            }
+            y += k.Height + gap;
+        }
+        if (gezeigt == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), vglNurAbweichung ? "Kein Messwert liegt 10 % oder mehr auseinander." : "Diese Läufe enthalten keine Messwerte."); y += k.Height + gap; }
+        return y - gap;
+    }
+
+    // ------------------------------------------------------------ Sensoren
+    // Messreihe eines Laufs auf ein gemeinsames Raster gelegt: je Stelle der nächste Messpunkt, höchstens 4 s entfernt
+    internal static List<double> AufRaster(BerichtVerlauf v, string spalte, List<double> raster)
+    {
+        List<double> r = new List<double>(), y = v.Reihe(spalte); double t0 = v.Anzahl > 0 ? v.T[0] : 0; List<double> t = new List<double>(), w = new List<double>(); for (int i = 0; i < v.Anzahl && i < y.Count; i++) if (!double.IsNaN(y[i])) { t.Add(v.T[i] - t0); w.Add(y[i]); }
+        foreach (double x in raster) { int i = Leinwand.Naechster(t, x); r.Add(i >= 0 && Math.Abs(t[i] - x) <= 4 ? w[i] : double.NaN); } return r;
+    }
+
+    int MaleVglSensoren(Leinwand l, Graphics g, int w)
+    {
+        int n = vglLaeufe.Count, gap = UI.S(14); BerichtVerlauf[] vl = new BerichtVerlauf[n], vb = new BerichtVerlauf[n]; bool hl = false, hb = false; for (int i = 0; i < n; i++) { LaufBericht b = VglDaten(i).Bericht; vl[i] = b.VerlaufLasttest; vb[i] = b.VerlaufBenchmark; hl |= vl[i].Anzahl > 1; hb |= vb[i].Anzahl > 1; }
+        if (!hl && !hb) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), "Zu keinem dieser Läufe sind Sensorkurven gespeichert."); return k.Bottom; }
+        bool last = hl && (vglSensorLast || !hb); BerichtVerlauf[] v = last ? vl : vb; int x = 0, y = 0; Rectangle kn = Rectangle.Empty;
+        if (hl) { kn = Diagramm.Wahl(l, g, "Lasttest", last, x, 0, "Lasttest", "Kurven während des Lasttests.", delegate { vglSensorLast = true; OrdneVergleich(true); }); x = kn.Right + UI.S(8); } if (hb) kn = Diagramm.Wahl(l, g, "Benchmark", !last, x, 0, "Benchmark", "Kurven während des Benchmarks. Die Abschnitte sind je Lauf verschieden lang.", delegate { vglSensorLast = false; OrdneVergleich(true); });
+        string ohne = ""; double ende = 0; for (int i = 0; i < n; i++) if (v[i].Anzahl > 1) ende = Math.Max(ende, v[i].T[v[i].Anzahl - 1] - v[i].T[0]); else ohne += (ohne.Length > 0 ? ", " : "") + VglName(i);
+        Mal.Zeile(g, ohne.Length > 0 ? "Ohne Kurven: " + ohne : "Zeit ab Beginn der Messung", Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), 0, w - kn.Right - UI.S(12), kn.Height), 1); y = kn.Height + gap;
+        // Farben der Läufe einmal oben, damit die Diagramme ohne eigene Legende auskommen
+        Rectangle lk = new Rectangle(0, y, w, UI.S(44)); Mal.Karte(g, lk); MaleVglKopf(l, g, "", UI.S(18), y, 0, (w - UI.S(36)) / n, lk.Height, true); y += lk.Height + gap;
+        double st = Math.Max(1, Math.Ceiling(ende / 400)); List<double> raster = new List<double>(); for (double t = 0; t <= ende + 1e-6; t += st) raster.Add(t);
+        string[][] art = new string[][] { new string[] { "CpuTemp", "Prozessor, Temperatur", "°C" }, new string[] { "Temp", "Grafik, Temperatur", "°C" }, new string[] { "CpuW", "Prozessor, Leistung", "W" }, new string[] { "W", "Grafik, Leistung", "W" }, new string[] { "MHz", "Prozessor, Takt", "MHz" }, new string[] { "MHz", "Grafik, Takt", "MHz" }, new string[] { "Fps", "Bilder je Sekunde", "Bilder/s" }, new string[] { "Fan", "Schnellster Lüfter", "U/min" } }; List<object[]> k2 = new List<object[]>();
+        for (int a = 0; a < art.Length; a++) { bool gpu = a == 1 || a == 3 || a == 5; List<KurvenReihe> r = new List<KurvenReihe>(); for (int i = 0; i < n; i++) { string s = gpu ? GpuSpalte(v[i], art[a][0]) : art[a][0]; if (v[i].Anzahl > 1 && v[i].Hat(s)) r.Add(new KurvenReihe(VglName(i), art[a][2], VglFarbe(i), AufRaster(v[i], s, raster))); } if (r.Count > 0) k2.Add(new object[] { art[a][1], r }); }
+        for (int q = 0; q < k2.Count; q++)
+        {
+            bool allein = q % 2 == 0 && q == k2.Count - 1; int kw = allein ? w : (w - gap) / 2; Rectangle k = new Rectangle(q % 2 == 0 ? 0 : w - kw, y, kw, UI.S(236)); List<KurvenReihe> r = (List<KurvenReihe>)k2[q][1]; string t = (string)k2[q][0], m = "max. "; for (int i = 0; i < r.Count; i++) m += (i > 0 ? " / " : "") + Mal.Zahl(r[i].Max, 0); m += " " + r[0].Einheit; if (Mal.Breite(g, m, Mal.F(9f, false)) > kw - UI.S(60) - Mal.Breite(g, t, Mal.F(11f, true))) m = "";
+            Rectangle i0 = Mal.KarteMitTitel(g, k, t, m); Diagramm.Kurve(l, g, i0, raster, r, double.NaN, "", t.IndexOf("Temperatur", StringComparison.Ordinal) < 0, true, null); if (q % 2 == 1 || allein) y += k.Height + gap;
+        }
+        return y - gap;
+    }
+
+    // ------------------------------------------------------------ Hardware
+    int MaleVglHardware(Leinwand l, Graphics g, int w)
+    {
+        int n = vglLaeufe.Count; List<KeyValuePair<string, string[]>> z = new List<KeyValuePair<string, string[]>>(); Action<string, Func<int, string>> f = delegate(string name, Func<int, string> h) { string[] v = new string[n]; bool da = false; for (int i = 0; i < n; i++) { v[i] = (h(i) ?? "").Trim(); da |= v[i].Length > 0; } if (da) z.Add(new KeyValuePair<string, string[]>(name, v)); };
+        Func<string, Func<int, string>> feld = delegate(string p) { return delegate(int i) { return vglLaeufe[i].FeldText(p); }; };
+        f("Computername", delegate(int i) { return vglLaeufe[i].IsReference ? "Referenz" : vglLaeufe[i].Computer; }); f("Prozessor", delegate(int i) { return DbEntry.CleanCpuName(vglLaeufe[i].Cpu); }); f("Kerne / Threads", delegate(int i) { DbEntry e = vglLaeufe[i]; return e.Kerne > 0 ? e.Kerne + " / " + e.Threads : ""; }); f("Arbeitsspeicher", delegate(int i) { return vglLaeufe[i].Ram; }); f("RAM-Module", delegate(int i) { return VglRamModule(i); }); f("RAM-Timings", delegate(int i) { return vglLaeufe[i].FeldText("Hardware.RAMTimings").Replace("; ", "\n"); }); f("Grafik", delegate(int i) { return GpuKurz(vglLaeufe[i].Gpu); });
+        f("Laufwerke", delegate(int i) { return String.Join("\n", DiskPills(vglLaeufe[i].Disk).ToArray()).Replace("  ·  ", ", "); }); f("Mainboard", feld("Hardware.Mainboard")); f("BIOS", delegate(int i) { return vglLaeufe[i].IsReference ? "" : LaufStand(vglLaeufe[i])[1]; }); f("Betriebssystem", delegate(int i) { return vglLaeufe[i].FeldText("Hardware.Betriebssystem").Replace("Microsoft ", ""); }); f("Windows installiert", delegate(int i) { System.Text.RegularExpressions.Match m = Finde(vglLaeufe[i].FeldText("Hardware.WindowsInstalliert"), @"^([\d.]+)(?:.*zuletzt ([\d.]+))?"); return !m.Success ? "" : m.Groups[1].Value + (m.Groups[2].Success ? "\nUpdate " + m.Groups[2].Value : ""); }); f("Grafiktreiber", delegate(int i) { return vglLaeufe[i].IsReference ? "" : LaufStand(vglLaeufe[i])[2]; });
+        f("Verbrauch, geschätzt", delegate(int i) { Verbrauch v = Verbrauch.Aus(vglLaeufe[i]); return (v.Voll.Da ? "~" + Mal.Zahl(v.Voll.AC, 0) + " W unter Last" + (v.OhneGrafik ? ", ohne Grafikkarte" : "") : "") + (v.Voll.Da && v.Leer.Da ? "\n" : "") + (v.Leer.Da ? "~" + Mal.Zahl(v.Leer.AC, 0) + " W im Leerlauf" : ""); });
+        f("Befunde", delegate(int i) { DbEntry e = vglLaeufe[i]; return e.NK < 0 ? "" : e.NK + " kritisch\n" + (e.NW == 1 ? "1 Warnung" : e.NW + " Warnungen") + "\n" + (e.NI == 1 ? "1 Hinweis" : e.NI + " Hinweise"); }); f("Gemessen", delegate(int i) { DbEntry e = vglLaeufe[i]; return e.IsReference ? "" : DatumKurz(e.Datum) + (e.FeldText("Version").Length > 0 ? "\nVersion " + e.FeldText("Version") : ""); });
+        Font fz = Mal.F(9.5f, false); int p2 = UI.S(18), w0 = Math.Max(UI.S(120), Math.Min(UI.S(180), w * 16 / 100)), ws = (w - 2 * p2 - w0) / n, summe = 0; List<int> hoehe = new List<int>(); foreach (KeyValuePair<string, string[]> q in z) { int h = 0; foreach (string s in q.Value) h = Math.Max(h, VglAbsatz(g, s, fz, UI.Text, 0, -10000, ws - UI.S(16))); h = Math.Max(UI.S(34), h + UI.S(16)); hoehe.Add(h); summe += h; }
+        Rectangle k = new Rectangle(0, 0, w, UI.S(10) + UI.S(34) + summe + UI.S(8)); Mal.Karte(g, k); int y = UI.S(10); MaleVglKopf(l, g, "Merkmal", p2, y, w0, ws, UI.S(34), true); y += UI.S(34);
+        for (int r = 0; r < z.Count; r++)
+        {
+            using (Pen pn = new Pen(UI.Line)) g.DrawLine(pn, p2, y, w - p2, y); Mal.Zeile(g, z[r].Key, fz, UI.Muted, new Rectangle(p2, y + UI.S(8), w0 - UI.S(8), Mal.Zeilenhoehe(g, fz)), -1);
+            for (int i = 0; i < n; i++) { string s = z[r].Value[i]; VglAbsatz(g, s.Length > 0 ? s : "keine Angabe", fz, s.Length > 0 ? UI.Text : UI.Muted, p2 + w0 + i * ws, y + UI.S(8), ws - UI.S(16)); } y += hoehe[r];
+        }
+        return k.Height;
+    }
+    // Genaue Module; Läufe vor v4.20 tragen sie nur im Bericht
+    string VglRamModule(int i)
+    {
+        string t = vglLaeufe[i].FeldText("Hardware.RAMModule"); if (t.Length > 0) return t.Replace("; ", "\n"); if (vglLaeufe[i].IsReference) return "";
+        BerichtAbschnitt a = VglDaten(i).Bericht.Abschnitt("Arbeitsspeicher"); BerichtBlock b = a == null ? null : a.Tabelle("Teilenummer"); if (b == null) return ""; Dictionary<string, int> n = new Dictionary<string, int>(); List<string> folge = new List<string>();
+        for (int z = 0; z < b.Zeilen.Count; z++) { string k = b.Zelle(z, "Teilenummer"); if (k.Length == 0) continue; if (!n.ContainsKey(k)) { n[k] = 0; folge.Add(k); } n[k]++; }
+        StringBuilder s = new StringBuilder(); foreach (string k in folge) s.Append(s.Length > 0 ? "\n" : "").Append(n[k]).Append("x ").Append(k); return s.ToString();
+    }
+    static int VglAbsatz(Graphics g, string s, Font f, Color c, int x, int y, int w) { int h = 0; foreach (string t in (s ?? "").Split('\n')) h += y < -5000 ? Mal.AbsatzHoehe(g, t, f, w, 0) : Mal.Absatz(g, t, f, c, x, y + h, w, 0); return h; }
+
+    // ------------------------------------------------------------ Befunde
+    // Jeder Befund eine Zeile, je Lauf eine Marke: So fällt auf, was mehrere Geräte betrifft und was nur eines
+    int MaleVglBefunde(Leinwand l, Graphics g, int w)
+    {
+        int n = vglLaeufe.Count, gap = UI.S(14); List<string> folge = new List<string>(); Dictionary<string, BefundInfo[]> alle = new Dictionary<string, BefundInfo[]>(); int hinweise = 0; string ohne = "";
+        for (int i = 0; i < n; i++)
+        {
+            ErgebnisDaten d = VglDaten(i); if (d.Infos.Count == 0 && !(d.NK == 0 && d.NW == 0 && d.NI == 0)) ohne += (ohne.Length > 0 ? ", " : "") + VglName(i);
+            foreach (BefundInfo b in d.Infos) { string s = BefundHilfe.Schluessel(b.Bereich, b.Text); BefundInfo[] a; if (!alle.TryGetValue(s, out a)) { a = new BefundInfo[n]; alle[s] = a; folge.Add(s); } if (a[i] == null) a[i] = b; }
+        }
+        List<object[]> z = new List<object[]>(); foreach (string s in folge) { BefundInfo erster = null; int zahl = 0, rang = 9; foreach (BefundInfo b in alle[s]) if (b != null) { zahl++; int r = b.Stufe == "KRITISCH" ? 0 : b.Stufe == "WARNUNG" ? 1 : 2; if (r < rang) { rang = r; erster = b; } } if (rang == 2) hinweise++; if (rang < 2 || vglMitHinweisen) z.Add(new object[] { rang * 100 - zahl, z.Count, erster, alle[s] }); }
+        z.Sort(delegate(object[] a, object[] b) { int c = ((int)a[0]).CompareTo((int)b[0]); return c != 0 ? c : ((int)a[1]).CompareTo((int)b[1]); });
+        Rectangle kn = Diagramm.Wahl(l, g, "Kritisch und Warnungen", !vglMitHinweisen, 0, 0, "Ohne Hinweise", "Zeigt nur Befunde, bei denen etwas zu tun ist.", delegate { vglMitHinweisen = false; OrdneVergleich(true); }); if (hinweise > 0) kn = Diagramm.Wahl(l, g, "Mit " + hinweise + " Hinweisen", vglMitHinweisen, kn.Right + UI.S(8), 0, "Mit Hinweisen", "Zeigt auch reine Hinweise.", delegate { vglMitHinweisen = true; OrdneVergleich(true); });
+        if (ohne.Length > 0) Mal.Zeile(g, "Ohne gespeicherte Befunde: " + ohne, Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), 0, w - kn.Right - UI.S(12), kn.Height), 1); int y = kn.Height + gap;
+        if (z.Count == 0) { Rectangle k0 = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k0, "Befunde", ""), alle.Count > 0 ? "Keine kritischen Befunde und keine Warnungen." : "Zu diesen Läufen sind keine Befunde gespeichert."); return k0.Bottom; }
+        int p = UI.S(18), ws = Math.Min(UI.S(130), (w - 2 * p) * 60 / 100 / n), w0 = w - 2 * p - n * ws, zh = UI.S(46), kopf = UI.S(34); Rectangle k = new Rectangle(0, y, w, UI.S(8) + kopf + z.Count * zh + UI.S(8)); Mal.Karte(g, k); int zy = y + UI.S(8); MaleVglKopf(l, g, "Befund", p, zy, w0, ws, kopf, false); zy += kopf;
+        foreach (object[] o in z)
+        {
+            BefundInfo b = (BefundInfo)o[2]; BefundInfo[] a = (BefundInfo[])o[3]; using (Pen pn = new Pen(UI.Line)) g.DrawLine(pn, p, zy, w - p, zy); int h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(8.75f, false)), ty = zy + (zh - h1 - h2) / 2; Color v, h; UI.BadgeColors(b.StufeFarbe, out v, out h);
+            Mal.Zeile(g, b.Titel, Mal.F(9.5f, true), UI.Text, new Rectangle(p, ty, w0 - UI.S(10), h1), -1); Mal.Zeile(g, b.StufeWort + ", " + b.Bereich, Mal.F(8.75f, false), v, new Rectangle(p, ty + h1, w0 - UI.S(10), h2), -1); l.Treffer(new Rectangle(p, zy + 1, w0 - UI.S(10), zh - 2), "", b.Text, null);
+            for (int i = 0; i < n; i++)
+            {
+                if (a[i] == null) { Mal.Zeile(g, "\u2013", Mal.F(9.5f, false), UI.Muted, new Rectangle(p + w0 + i * ws, zy, ws, zh), 1); continue; } int d = UI.S(28); Rectangle m = new Rectangle(p + w0 + (i + 1) * ws - d, zy + (zh - d) / 2, d, d); Mal.Marke(g, a[i].Symbol, a[i].StufeFarbe, m); int nr = i; BefundInfo ziel = a[i];
+                l.Treffer(m, "Befund " + VglName(i), VglName(i) + ": " + a[i].Text + " Öffnet den Befund.", delegate { ErgebnisDaten e = VglDaten(nr); int q = e.Infos.IndexOf(ziel); ZeigeLauf(e.Eintrag, ANS_BEFUNDE); ergBefund = Math.Max(0, q); OrdneErgebnis(true); });
+            }
+            zy += zh;
+        }
+        return k.Bottom;
     }
 }
 // Dialog "Lauf weitergeben" (Teilklasse DiagGui): Bericht, KI-Datei oder Paket des gezeigten Laufs speichern (ab v4.19)
@@ -20682,6 +21247,24 @@ public class BerichtMesswert
 {
     public string Gruppe = "", Messung = "", Einheit = "", Status = "", Vergleich = "", Hinweis = "", Laufwerk = "", Art = "";
     public double Wert, Referenz = double.NaN;                  // Referenz in Prozent (100 = gleichauf, mehr ist besser)
+}
+
+// Dauer des Systemstarts laut Windows (Ereignis 100), Sekunden; NaN = nicht angegeben
+public class BerichtStart
+{
+    public double Gesamt = double.NaN, Bios = double.NaN, Kernel = double.NaN, Desktop = double.NaN;
+    public List<KeyValuePair<string, double>> Bremsen = new List<KeyValuePair<string, double>>();   // Programme mit langem Start, längste zuerst
+    public bool Da { get { return Gesamt > 0; } }
+}
+
+public class BerichtAkku
+{
+    public string Name = ""; public double Design = double.NaN;                                     // Wattstunden
+    public List<string[]> Angaben = new List<string[]>();                                           // Name, Wert
+    public double Voll = double.NaN;                                                                // aktuelle volle Ladung, Wattstunden
+    // Manche Akkus melden Windows eine volle Ladung, die weit über ihrem eigenen Verlauf liegt; der Verschleiß stimmt dann nicht
+    public bool Widerspruch { get { return Voll > 0 && Verlauf.Count > 1 && Verlauf[Verlauf.Count - 1].Value < Voll * 0.8; } }
+    public List<KeyValuePair<DateTime, double>> Verlauf = new List<KeyValuePair<DateTime, double>>();   // volle Ladung in Wattstunden
 }
 
 // Verlauf aus dem Anhang: Zeit in Sekunden und je Spalte ein Wert (NaN = nicht gemessen)
@@ -21119,6 +21702,69 @@ public class LaufBericht
         }
     }
 
+    BerichtStart systemstart;
+    public BerichtStart Systemstart
+    {
+        get
+        {
+            if (systemstart != null) return systemstart;
+            systemstart = new BerichtStart(); BerichtAbschnitt a = Abschnitt("System"); if (a == null) return systemstart;
+            System.Text.RegularExpressions.Match m = Rx(a.Rohtext, @"Gesamte Startzeit\s*:\s*([\d.,]+) s[^\r\n]*"); if (!m.Success) return systemstart;
+            systemstart.Gesamt = ZahlDe(m.Groups[1].Value); string z = m.Value;
+            systemstart.Bios = ZahlDe(Rx(z, @"BIOS: ([\d.,]+) s").Groups[1].Value); systemstart.Kernel = ZahlDe(Rx(z, @"Kernel: ([\d.,]+) s").Groups[1].Value); systemstart.Desktop = ZahlDe(Rx(z, @"Desktop: ([\d.,]+) s").Groups[1].Value);
+            m = Rx(a.Rohtext, @"Autostart-Verz.gerer[^\r\n]*((?:\r?\n {3,}\S[^\r\n]*: [\d.,]+ s[^\r\n]*)+)");
+            if (m.Success) foreach (System.Text.RegularExpressions.Match q in System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, @"(?m)^ {3,}(\S[^\r\n]*?)""?: ([\d.,]+) s")) { double v = ZahlDe(q.Groups[2].Value); if (!(v > 0)) continue; string name = q.Groups[1].Value.Trim(); int schon = systemstart.Bremsen.FindIndex(delegate(KeyValuePair<string, double> x) { return String.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase); });
+                // Dasselbe Programm kann in zwei Schreibweisen vorkommen; es zählt der längste Start
+                if (schon < 0) systemstart.Bremsen.Add(new KeyValuePair<string, double>(name, v)); else if (v > systemstart.Bremsen[schon].Value) systemstart.Bremsen[schon] = new KeyValuePair<string, double>(name, v); }
+            systemstart.Bremsen.Sort(delegate(KeyValuePair<string, double> x, KeyValuePair<string, double> y) { return y.Value.CompareTo(x.Value); });
+            return systemstart;
+        }
+    }
+
+    List<BerichtAkku> akkus;
+    public List<BerichtAkku> Akkus
+    {
+        get
+        {
+            if (akkus != null) return akkus;
+            akkus = new List<BerichtAkku>(); BerichtAbschnitt a = Abschnitt("Akku"); if (a == null) return akkus;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a.Rohtext, @"(?m)^Akku\s*:\s*(.+?)\s*$((?:\r?\n[^\r\n:]+:[^\r\n]*)*)"))
+            {
+                BerichtAkku b = new BerichtAkku(); b.Name = m.Groups[1].Value; string t = m.Groups[2].Value; b.Design = ErsteZahl(Rx(t, @"Designkapazit.t\s*:\s*([\d.]+) mWh").Groups[1].Value) / 1000;
+                double voll = ErsteZahl(Rx(t, @"Volle Ladekapazit.t\s*:\s*([\d.]+) mWh").Groups[1].Value) / 1000; b.Voll = voll > 0 ? voll : double.NaN; string v = Rx(t, @"Verschlei.\s*:\s*([\d.,]+ %)").Groups[1].Value, z = Rx(t, @"Ladezyklen\s*:\s*([^\r\n]+)").Groups[1].Value.Trim(), l = Rx(t, @"Laufzeit \(volle Ladung\)\s*:\s*([^\r\n]+)").Groups[1].Value.Trim();
+                if (voll > 0) b.Angaben.Add(new string[] { "Volle Ladung", voll.ToString("N1", De) + " Wh" }); if (b.Design > 0) b.Angaben.Add(new string[] { "Ab Werk", b.Design.ToString("N1", De) + " Wh" }); if (v.Length > 0) b.Angaben.Add(new string[] { "Verschleiß", v }); if (z.Length > 0) b.Angaben.Add(new string[] { "Ladezyklen", z }); if (l.Length > 0) b.Angaben.Add(new string[] { "Laufzeit", l });
+                foreach (BerichtBlock k in a.Bloecke)
+                {
+                    if (!k.IstTabelle || !k.Titel.StartsWith("Kapazit", StringComparison.Ordinal) || !k.Titel.EndsWith(b.Name, StringComparison.Ordinal)) continue;
+                    for (int i = 0; i < k.Zeilen.Count; i++) { DateTime d; string[] zr = k.Zelle(i, "Zeitraum").Split(' '); double w = ZahlDe(k.Zelle(i, "Volle Ladung mWh")); if (w > 0 && DateTime.TryParseExact(zr[zr.Length - 1], "yyyy-MM-dd", Inv, DateTimeStyles.None, out d)) b.Verlauf.Add(new KeyValuePair<DateTime, double>(d, w / 1000)); }
+                }
+                if (b.Angaben.Count > 0) akkus.Add(b);
+            }
+            return akkus;
+        }
+    }
+
+    // Höchster Verschleiß eines Laufwerks laut Zuverlässigkeitszähler: Name und Prozent, null = nicht lesbar. Nennt SMART
+    // für dasselbe Laufwerk eine Restlebensdauer, gilt sie (wie Resolve-DatentraegerVerschleiss): Manche Laufwerke melden
+    // Windows 100 % Verschleiß, obwohl SMART 100 % Rest nennt. SmartGiltFuer trägt dann den Namen des Laufwerks.
+    public string SmartGiltFuer = "";
+    double SmartVerschleiss(string laufwerk)
+    {
+        BerichtAbschnitt a = Abschnitt("SMART-Daten"); BerichtBlock b = a == null ? null : a.Tabelle("Restleben %"); if (b == null || laufwerk.Length < 4) return double.NaN; int n = 0; double r = double.NaN;
+        for (int i = 0; i < b.Zeilen.Count; i++) if (b.Zelle(i, "Laufwerk").StartsWith(laufwerk, StringComparison.OrdinalIgnoreCase)) { n++; r = ZahlDe(b.Zelle(i, "Restleben %")); }
+        return n == 1 && r >= 0 && r <= 100 ? 100 - r : double.NaN;
+    }
+    public KeyValuePair<string, double>? HoechsterVerschleiss()
+    {
+        KeyValuePair<string, double>? r = null; BerichtAbschnitt a = Abschnitt("Datenträger und Volumes"); if (a == null) return r;
+        foreach (BerichtBlock k in a.Bloecke)
+        {
+            if (k.Spalte("Verschleiß %") < 0 || k.Spalte("Laufwerk") < 0) continue;
+            for (int i = 0; i < k.Zeilen.Count; i++) { double v = ZahlDe(k.Zelle(i, "Verschleiß %")), sm = SmartVerschleiss(k.Zelle(i, "Laufwerk")); if (!double.IsNaN(sm)) { if (v - sm > 20) SmartGiltFuer = k.Zelle(i, "Laufwerk"); v = sm; } if (!double.IsNaN(v) && (r == null || v > r.Value.Value)) r = new KeyValuePair<string, double>(k.Zelle(i, "Laufwerk"), v); }
+        }
+        return r;
+    }
+
     // Einzeltests: stehen im HTML-Bericht und zeilenweise in der KI-Datei ("Test | Ergebnis | Details")
     List<string[]> tests;
     public List<string[]> Tests
@@ -21145,6 +21791,129 @@ public class LaufBericht
             catch { }
             return tests;
         }
+    }
+}
+// Geschätzter Stromverbrauch eines Laufs für Ergebnis und Vergleich (ab v4.20).
+//
+// Gemessen werden nur Prozessor und Grafikkarte; Mainboard, Arbeitsspeicher, Laufwerke, Lüfter und der Verlust im Netzteil
+// sind Zuschläge. Das Modell steht in Kern\Berichtshilfen.ps1 (Get-EstimatedSystemPower, Get-PsuEfficiency); hier steht es
+// noch einmal, weil sich Netzteil und Laufzeiten in der Oberfläche ändern lassen und Läufe vor v3.63 keine Schätzung tragen.
+// Sensoren.Tests.ps1 vergleicht beide Fassungen. Eine Stufe ohne eigenen Messwert bleibt leer (Vorgabe 11): Bis v4.10
+// speicherte der Lauf im Leerlauf eine angenommene Leistung der Grafikkarte, solche Werte erscheinen nicht.
+
+public class VerbrauchStufe
+{
+    public bool Da;                                             // Verbrauch liegt vor
+    public string Grund = "";                                   // warum er fehlt
+    public double DC, AC, Eta = double.NaN, Last = double.NaN;  // intern, an der Steckdose, Wirkungsgrad und Auslastung des Netzteils in Prozent
+    public double Cpu, Gpu, Ram, Board, Disk, Fan, Vrm;
+    public double Rest { get { return Board + Fan + Vrm; } }
+}
+
+public class Verbrauch
+{
+    public bool Notebook, Gespeichert, Eingegeben, OhneGrafik;  // OhneGrafik: Grafikkarte vorhanden, ihre Leistung aber nicht lesbar
+    public int Watt; public string Klasse = "80 PLUS Bronze";   // Netzteil, mit dem der Lauf gerechnet hat
+    public VerbrauchStufe Leer = new VerbrauchStufe(), Voll = new VerbrauchStufe();
+    public double EffCpu = double.NaN, EffGpu = double.NaN, EffSystem = double.NaN;
+    public bool Da { get { return Leer.Da || Voll.Da; } }
+
+    public static readonly string[] Klassen = new string[] { "Unbekannt", "80 PLUS White", "80 PLUS Bronze", "80 PLUS Silver", "80 PLUS Gold", "80 PLUS Platinum", "80 PLUS Titanium" };
+    // Wirkungsgrad bei 5, 10, 20, 50 und 100 % Auslastung
+    static readonly double[][] kurven = new double[][] {
+        new double[] { 78, 82, 86, 88, 85 }, new double[] { 76, 80, 84, 86, 83 }, new double[] { 79, 83, 86.5, 88.5, 85.5 }, new double[] { 81, 85, 88.5, 90.5, 88 },
+        new double[] { 83.5, 87.5, 90.5, 92.5, 90 }, new double[] { 85.5, 89.5, 92.5, 94, 91.5 }, new double[] { 88, 91.5, 94.5, 96, 93.5 } };
+    static readonly double[] stellen = new double[] { 5, 10, 20, 50, 100 };
+
+    // Klasse in der Schreibweise der Liste ("Gold" -> "80 PLUS Gold"); unbekannte Angaben gelten als Bronze wie im Bericht
+    public static int KlasseIndex(string k)
+    {
+        for (int i = 0; i < Klassen.Length; i++) if (!String.IsNullOrEmpty(k) && (Klassen[i].Equals(k.Trim(), StringComparison.OrdinalIgnoreCase) || Klassen[i].EndsWith(" " + k.Trim(), StringComparison.OrdinalIgnoreCase))) return i;
+        return 2;
+    }
+
+    // Wirkungsgrad in Prozent; ohne Nennleistung (watt = 0) ein fester Punkt der Kurve: 10 % Auslastung im Leerlauf, sonst 50 %
+    public static double Wirkungsgrad(double dc, int watt, string klasse, bool leerlauf, out double last)
+    {
+        double[] p = kurven[KlasseIndex(klasse)]; last = double.NaN;
+        if (watt <= 0) return p[leerlauf ? 1 : 3];
+        double x = dc / watt * 100; last = Math.Round(x, 1);
+        if (x < 5) return Math.Round(Math.Max(70, 70 + x * (p[0] - 70) / 5), 1);
+        for (int i = 0; i < 4; i++) if (x <= stellen[i + 1]) return Math.Round(p[i] + (x - stellen[i]) * (p[i + 1] - p[i]) / (stellen[i + 1] - stellen[i]), 1);
+        return Math.Round(Math.Max(p[4] - 2, p[4] - (x - 100) * 0.1), 1);
+    }
+
+    // Dieselbe Stufe mit einem anderen Netzteil; Notebooks rechnen fest mit 90 %
+    public VerbrauchStufe Mit(VerbrauchStufe s, int watt, string klasse)
+    {
+        if (!s.Da || Notebook) return s;
+        VerbrauchStufe n = (VerbrauchStufe)Kopie(s); n.Eta = Wirkungsgrad(s.DC, watt, klasse, Object.ReferenceEquals(s, Leer), out n.Last); n.AC = Math.Round(s.DC / (n.Eta / 100)); return n;
+    }
+    static VerbrauchStufe Kopie(VerbrauchStufe s) { VerbrauchStufe n = new VerbrauchStufe(); n.Da = s.Da; n.Grund = s.Grund; n.DC = s.DC; n.AC = s.AC; n.Eta = s.Eta; n.Last = s.Last; n.Cpu = s.Cpu; n.Gpu = s.Gpu; n.Ram = s.Ram; n.Board = s.Board; n.Disk = s.Disk; n.Fan = s.Fan; n.Vrm = s.Vrm; return n; }
+
+    // Kilowattstunden im Jahr aus Stunden je Tag
+    public static double KwhImJahr(double wattLeer, double stundenLeer, double wattVoll, double stundenVoll) { return (wattLeer * stundenLeer + wattVoll * stundenVoll) * 365 / 1000; }
+
+    // Erster Messwert größer 0 unter mehreren Feldern, sonst NaN
+    static double Erster(DbEntry e, params string[] felder) { foreach (string f in felder) { double v = e.FeldZahl(f); if (v > 0) return v; } return double.NaN; }
+    static double Null(double v) { return double.IsNaN(v) ? 0 : v; }
+
+    // Eigenständige Grafikkarte: Name ohne "Graphics" am Ende (so heißen die Prozessorgrafiken von AMD und Intel)
+    public static bool IstGrafikkarte(string gpu)
+    {
+        string s = (gpu ?? "").Trim(); if (s.Length == 0 || System.Text.RegularExpressions.Regex.IsMatch(s, @"(?i)Graphics(\s*\d*)?$|\b\d{3}M\b|Basic Display|Adreno|Hyper-V|VMware|VirtualBox")) return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(s, @"(?i)NVIDIA|GeForce|Quadro|Tesla|\bRTX\b|\bGTX\b|Radeon|FirePro|\bArc\b");
+    }
+
+    public static Verbrauch Aus(DbEntry e)
+    {
+        Verbrauch v = new Verbrauch(); if (e == null) return v;
+        double cpuLeer = Erster(e, "Sensoren.Leerlauf.CpuW"), gpuLeer = Erster(e, "Sensoren.Leerlauf.GpuW"), cpuVoll = Erster(e, "Sensoren.Last.CpuWMax", "Sensoren.Benchmark.CpuWMax"), gpuVoll = Erster(e, "Sensoren.Last.GpuWMax", "Sensoren.Benchmark.GpuWMax");
+        string gpu = e.FeldText("Hardware.GPUGemessen"); if (gpu.Length == 0) gpu = e.Gpu; bool karte = IstGrafikkarte(gpu) || IstGrafikkarte(e.Gpu);
+        v.Gespeichert = e.Feld("Sensoren.Verbrauch") != null;
+        System.Collections.ICollection akku = e.Feld("Akku") as System.Collections.ICollection;
+        v.Notebook = v.Gespeichert ? e.FeldText("Sensoren.Verbrauch.IsNotebook") == "True" : akku != null && akku.Count > 0;
+        v.Eingegeben = e.FeldText("Sensoren.Verbrauch.PsuEingegeben") == "True"; double w = e.FeldZahl("Sensoren.Verbrauch.PsuWattage"); if (w > 0 && v.Eingegeben) v.Watt = (int)w;
+        string k = e.FeldText("Sensoren.Verbrauch.PsuRating"); if (k.Length > 0) v.Klasse = Klassen[KlasseIndex(k)];
+        v.OhneGrafik = karte && double.IsNaN(gpuVoll);
+        if (v.Gespeichert) { Lies(e, "Leerlauf", v.Leer); Lies(e, "Volllast", v.Voll); }
+        else { int riegel = Riegel(e.Ram); if (cpuLeer > 0) v.Schaetze(e, v.Leer, cpuLeer, Null(gpuLeer), gpu, riegel, true); if (cpuVoll > 0) v.Schaetze(e, v.Voll, cpuVoll, Null(gpuVoll), gpu, riegel, false); }
+        // Nur mit eigenen Messwerten: Leerlauf braucht Prozessor und, falls vorhanden, Grafikkarte
+        if (double.IsNaN(cpuLeer)) Fehlt(v.Leer, "Die Leistung des Prozessors im Leerlauf wurde nicht gemessen."); else if (karte && double.IsNaN(gpuLeer)) Fehlt(v.Leer, "Die Leistung der Grafikkarte im Leerlauf wurde nicht gemessen.");
+        if (double.IsNaN(cpuVoll)) Fehlt(v.Voll, "Die Leistung des Prozessors unter Last wurde nicht gemessen."); else if (!v.Voll.Da) Fehlt(v.Voll, "Zu diesem Lauf ist kein Verbrauch unter Last gespeichert.");
+        if (!v.Leer.Da && v.Leer.Grund.Length == 0) Fehlt(v.Leer, "Zu diesem Lauf ist kein Verbrauch im Leerlauf gespeichert.");
+        double mt = e.Get("CPU|MT"), fps = e.Get("GPU|REND"), s;
+        if (mt > 0 && cpuVoll > 0) { s = e.FeldZahl("Sensoren.Verbrauch.Effizienz.CpuMT_PerWatt"); v.EffCpu = s > 0 ? s : Math.Round(mt / cpuVoll, 1); }
+        // Bis v3.6x stand hier ein Wert in Punkten je Watt (über 10); er passt nicht zu Bildern je Watt
+        if (fps > 0 && gpuVoll > 0) { s = e.FeldZahl("Sensoren.Verbrauch.Effizienz.Gpu_PerWatt"); v.EffGpu = s > 0 && s <= 10 ? s : Math.Round(fps / gpuVoll, 2); }
+        if (e.OverallScore > 0 && cpuVoll > 0) { s = e.FeldZahl("Sensoren.Verbrauch.Effizienz.System_PerWatt"); if (s > 0) v.EffSystem = s; }
+        return v;
+    }
+    static void Fehlt(VerbrauchStufe s, string grund) { s.Da = false; s.Grund = grund; }
+    static int Riegel(string ram) { System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(ram ?? "", @"(\d+)x"); return m.Success ? Math.Max(1, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) : 2; }
+
+    static void Lies(DbEntry e, string stufe, VerbrauchStufe s)
+    {
+        string p = "Sensoren.Verbrauch." + stufe + "."; double dc = e.FeldZahl(p + "P_DC"), ac = e.FeldZahl(p + "P_AC"); if (!(dc > 0) || !(ac > 0)) return;
+        s.Da = true; s.DC = dc; s.AC = ac; s.Eta = e.FeldZahl(p + "WirkungsgradProzent"); s.Last = e.FeldZahl(p + "LoadPercent");
+        s.Cpu = Null(e.FeldZahl(p + "CpuW")); s.Gpu = Null(e.FeldZahl(p + "GpuW")); s.Ram = Null(e.FeldZahl(p + "RamW")); s.Board = Null(e.FeldZahl(p + "BoardW")); s.Disk = Null(e.FeldZahl(p + "DiskW")); s.Fan = Null(e.FeldZahl(p + "FanW")); s.Vrm = Null(e.FeldZahl(p + "VrmW"));
+    }
+
+    // Läufe ohne gespeicherte Schätzung: dieselben Zuschläge wie Get-EstimatedSystemPower
+    void Schaetze(DbEntry e, VerbrauchStufe s, double cpu, double gpu, string gpuName, int riegel, bool leer)
+    {
+        if (System.Text.RegularExpressions.Regex.IsMatch(gpuName ?? "", "(?i)AMD|Radeon") && IstGrafikkarte(gpuName) && gpu > 0) gpu = gpu < 30 ? gpu + 4 : Math.Round(gpu * 1.15, 1);
+        s.Cpu = Math.Round(cpu, 1); s.Gpu = Math.Round(gpu, 1); s.Vrm = Math.Round(cpu * (leer ? 0.05 : 0.10), 1);
+        if (Notebook) { s.Board = leer ? 7 : 9; s.Ram = leer ? 2.5 : 4.5; }
+        else
+        {
+            int nvme = 0, sata = 0, hdd = 0; System.Collections.IEnumerable l = e.Feld("Laufwerke") as System.Collections.IEnumerable;
+            if (l != null && !(l is string)) foreach (object o in l) { Dictionary<string, object> d = o as Dictionary<string, object>; object n; string t = ""; if (d != null) foreach (string f in new string[] { "Klasse", "Laufwerk" }) if (d.TryGetValue(f, out n)) t += " " + n; if (System.Text.RegularExpressions.Regex.IsMatch(t, "(?i)NVMe")) nvme++; else if (System.Text.RegularExpressions.Regex.IsMatch(t, @"(?i)HDD|Festplatte|ST\d{3,}|WD\d{3,}")) hdd++; else sata++; }
+            if (nvme + sata + hdd == 0) nvme = 1;
+            s.Board = leer ? 10 : 14; s.Ram = riegel * (leer ? 1.5 : 4); s.Disk = Math.Round(nvme * (leer ? 1.8 : 5.5) + sata * (leer ? 0.8 : 2.5) + hdd * (leer ? 4.5 : 7.5), 1); s.Fan = 3 * (leer ? 0.6 : 1.5);
+        }
+        s.DC = Math.Round(s.Cpu + s.Gpu + s.Vrm + s.Board + s.Ram + s.Disk + s.Fan, 1); s.Da = true;
+        if (Notebook) { s.Eta = 90; s.AC = Math.Round(s.DC / 0.9, 1); } else { s.Eta = Wirkungsgrad(s.DC, Watt, Klasse, leer, out s.Last); s.AC = Math.Round(s.DC / (s.Eta / 100)); }
     }
 }
 // Einordnung der Befunde für die Ergebnisseite (ab v4.19): betroffene Komponente, passender Abschnitt des Berichts und
@@ -21979,7 +22748,7 @@ public static class Diagramm
                 if (achse) { g.DrawLine(n, p.X, y, p.Right, y); Mal.Zeile(g, Achse(v, st, einheit), f, UI.Muted, new Rectangle(r.X, y - zh / 2, links - UI.S(10), zh), 1); }
             }
         g.SetClip(new Rectangle(p.X, r.Y, p.Width, r.Height));
-        for (int i = reihen.Count - 1; i >= 0; i--) Linie(g, p, t, reihen[i].Y, t0, t1, y0, y1, reihen[i].Farbe, UI.SF(2f), i == 0 ? 90 : 45);
+        for (int i = reihen.Count - 1; i >= 0; i--) Linie(g, p, t, reihen[i].Y, t0, t1, y0, y1, reihen[i].Farbe, UI.SF(2f), reihen.Count > 2 ? 0 : i == 0 ? 90 : 45);
         if (!double.IsNaN(grenze)) using (Pen n = new Pen(UI.Warn, UI.SF(1.5f))) { n.DashPattern = new float[] { 5f, 4f }; float y = (float)(p.Bottom - (grenze - y0) / (y1 - y0) * p.Height); g.DrawLine(n, p.X, y, p.Right, y); }
         g.Clip = alt;
         int ty = r.Bottom - zh;
@@ -26047,6 +26816,8 @@ public class DbEntry
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*Qualcomm\s+Oryon\s+CPU.*$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*(-?\s*\d+-Core)?\s*(Processor|Prozessor).*$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*\d+-Core.*$", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+(w/|with)\s+Radeon.*$", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"^\d+(st|nd|rd|th)\s+Gen\s+", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+CPU$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\b(Intel|AMD)\b\s*", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+-\s+", " ").Trim();
@@ -27321,6 +28092,13 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.20", "31.12.2026", "Vorabversion: Energie, vollständiger Vergleich und RAM-Angaben",
+            "• Neu, Ergebnis: Ansicht Energie mit Stromverbrauchsrechner (Netzteil, Stunden je Tag, Strompreis), Aufschlüsselung je Bauteil, Auslastung des Netzteils, Effizienz und Akku. Die Werte sind aus gemessener Leistung geschätzt und so gekennzeichnet.\r\n" +
+            "• Neu, Vergleich: fünf Ansichten (Übersicht, Messwerte, Sensoren, Hardware, Befunde) für bis zu sechs Läufe, mit allen Messwerten des HTML-Dashboards, Kurven übereinander und dem Umschalter „Nur Unterschiede ab 10 %“. Läufe lassen sich auf der Seite hinzufügen, entfernen und als Basis setzen.\r\n" +
+            "• Neu, Arbeitsspeicher: Hersteller, genaues Modell und Latenz (CL) je Modul, dazu die Timings aus dem SPD-Chip (Grundprofil nach JEDEC). Die gerade eingestellten Timings gibt Windows nicht preis.\r\n" +
+            "• Ergebnis: Kennzahlen in der Übersicht (Zuverlässigkeit, Systemstart, Verbrauch, Verschleiß), Filter in den Befunden, Höchst- und Mittelwerte der Sensoren, Zeitbedarf je Schritt, Temperatur und Verbrauch im Verlauf.\r\n" +
+            "• Behoben: Verschleiß eines Laufwerks nach SMART, wenn Windows einen anderen Wert meldet. Prozessornamen ohne „13th Gen“ und ohne Zusatz der eingebauten Grafik.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.19", "31.12.2026", "Vorabversion: Ergebnisse vollständig im Hauptfenster",
             "• Neu, Ergebnis: Der ganze Bericht eines Laufs steht im Hauptfenster, in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Nach einem Lauf öffnet kein Browser mehr.\r\n" +
             "• Neu: Jeder Lauf der Datenbank lässt sich im Fenster öffnen, auch ältere (Doppelklick in der Datenbank oder Auswahl des Laufs oben auf der Seite). Fehlt der Textbericht, liest das Programm die KI-Datei; fehlen Messreihen, steht das da.\r\n" +
@@ -29416,6 +30194,8 @@ function Get-CpuAnzeigename([string]$Name) {
     $s = $s -replace '\s*Qualcomm\s+Oryon\s+CPU.*$', ''
     $s = $s -replace '\s*(-?\s*\d+-Core)?\s*(Processor|Prozessor).*$', ''
     $s = $s -replace '\s*\d+-Core.*$', ''
+    $s = $s -replace '\s+(w/|with)\s+Radeon.*$', ''
+    $s = $s -replace '^\d+(st|nd|rd|th)\s+Gen\s+', ''
     $s = $s -replace '\s+CPU$', ''
     $s = $s -replace '\b(Intel|AMD)\b\s*', ''
     $s = ($s -replace '\s+-\s+', ' ').Trim()
@@ -39540,6 +40320,9 @@ function Save-DbEntry {
     $biosText = ([string]$script:Facts['BIOS/UEFI']).Trim()
     $biosVer = $(if ($biosText -match '^(.+?)\s+vom\s') { $Matches[1].Trim() } else { $biosText })
     if ($biosVer) { $hw['BiosVersion'] = $biosVer }
+    # ab v4.20: Modell und Timings des Arbeitsspeichers für den Vergleich
+    if ($script:Facts['RAM-Module']) { $hw['RAMModule'] = [string]$script:Facts['RAM-Module'] }
+    if ($script:Facts['RAM-Timings']) { $hw['RAMTimings'] = [string]$script:Facts['RAM-Timings'] }
     if (Get-Command 'Get-SystemPowerProfile' -ErrorAction SilentlyContinue) {
         $pProfile = Get-SystemPowerProfile
         if ($pProfile -and $script:SensorDb) { $script:SensorDb['Verbrauch'] = $pProfile }
@@ -40752,6 +41535,83 @@ function Get-DisplayDiagnostics {
 
     return [pscustomobject]$res
 }
+# Angaben zu den RAM-Modulen (ab v4.20, Idee 56): lesbarer Hersteller, Latenz laut Teilenummer und die Timings aus dem
+# SPD-Chip der Module (gelesen von LibreHardwareMonitor). Die gerade eingestellten Timings gibt Windows nicht preis.
+
+# Windows nennt oft nur die JEDEC-Kennung (04CD, 80CE000080CE) oder "Unknown"; die Teilenummer verrät dann den Hersteller
+function Get-RamHersteller([string]$Name, [string]$Teil = '') {
+    $n = ([string]$Name).Trim(); $p = ([string]$Teil).Trim()
+    switch -Regex ($p) {
+        '^F[2345]-\d{4,5}' { return 'G.Skill' }
+        '^CM[A-Z0-9]*X[345]M\d' { return 'Corsair' }
+        '^(KHX|KF[345]|KVR|KSM)\d' { return 'Kingston' }
+        '^(BLS?|CP|CT)\d+G' { return 'Crucial' }
+        '^AX[45]U' { return 'ADATA' }
+        '^M(378|393|471|425|323|321)[A-Z]' { return 'Samsung' }
+        '^HM[A-Z]{1,2}\d' { return 'SK hynix' }
+        '^MT[A-Z]*\d+[A-Z]' { return 'Micron' }
+    }
+    if ($n -match '^[0-9A-Fa-f]{4,}$') {
+        $jedec = @{ '80CE' = 'Samsung'; 'CE80' = 'Samsung'; '80AD' = 'SK hynix'; 'AD80' = 'SK hynix'; '802C' = 'Micron'; '2C80' = 'Micron'; '04CD' = 'G.Skill'; '029E' = 'Corsair'; '0198' = 'Kingston'; '859B' = 'Crucial'; '04CB' = 'ADATA'; '04EF' = 'Team Group' }
+        $k = $n.Substring(0, 4).ToUpperInvariant()
+        if ($jedec.ContainsKey($k)) { return $jedec[$k] }
+        return ('unbekannt (Kennung {0})' -f $n)
+    }
+    if (-not $n -or $n -match '^(Unknown|Undefined|Not Specified)$') { return 'unbekannt' }
+    if ($n -match '^G\.?\s?Skill') { return 'G.Skill' }
+    if ($n -match '^Micron') { return 'Micron' }
+    if ($n -cmatch '^CORSAIR$') { return 'Corsair' }
+    return $n
+}
+
+# Latenz, die der Hersteller in die Teilenummer schreibt: "CL16", bei G.Skill DDR5 auch tRCD ("CL30-38"); sonst leer
+function Get-RamLatenzLautTeil([string]$Teil) {
+    $p = ([string]$Teil).Trim().ToUpperInvariant()
+    switch -Regex ($p) {
+        '^F[345]-\d{4}C(\d{2})' { return ('CL{0}' -f [int]$Matches[1]) }
+        '^F5-\d{4}[A-Z](\d{2})(\d{2})[A-Z]' { return ('CL{0}-{1}' -f [int]$Matches[1], [int]$Matches[2]) }
+        '^CM[A-Z0-9]*X[345]M\d[A-Z]\d{4}[CZ](\d{2})' { return ('CL{0}' -f [int]$Matches[1]) }
+        '^KHX\d{4}C(\d{2})' { return ('CL{0}' -f [int]$Matches[1]) }
+        '^KF[345]\d{2}[CS](\d{2})' { return ('CL{0}' -f [int]$Matches[1]) }
+        '^(BLS?|CP|CT)\d+G\d{2}C(\d{2})' { return ('CL{0}' -f [int]$Matches[2]) }
+        '^TF\w*?\d{4}HC(\d{2})' { return ('CL{0}' -f [int]$Matches[1]) }
+        '^AX[45]U\d{4}(C|\d+G)(\d{2})' { return ('CL{0}' -f [int]$Matches[2]) }
+    }
+    return ''
+}
+
+# Kurzfassung der bestückten Module, gleiche zusammengefasst: "2x 16 GB Corsair CMH32GX5M2D6000C36 (CL36)"
+function Get-RamModulText($Mods) {
+    $g = [ordered]@{}
+    foreach ($m in @($Mods)) {
+        $teil = ([string]$m.PartNumber).Trim(); $cl = Get-RamLatenzLautTeil $teil
+        $t = ('{0} GB {1} {2}{3}' -f [math]::Round([double]$m.Capacity / 1GB), (Get-RamHersteller $m.Manufacturer $teil), $(if ($teil) { $teil } else { 'ohne Teilenummer' }), $(if ($cl) { ' ({0})' -f $cl } else { '' }))
+        if ($g.Contains($t)) { $g[$t]++ } else { $g[$t] = 1 }
+    }
+    return (@($g.Keys | ForEach-Object { '{0}x {1}' -f $g[$_], $_ }) -join '; ')
+}
+
+# Zeiten aus dem SPD-Chip (Nanosekunden oder Pikosekunden) in Takte umrechnen. Rundung nach JEDEC (Faktor 0,997), bei DDR5 gibt
+# es nur gerade CL-Werte. $Zeilen: Geraet, Name ("tAA (CAS Latency Time)"), Wert. Unplausible Module entfallen.
+function ConvertTo-RamTimings($Zeilen) {
+    $stufen = 1600, 1866, 2133, 2400, 2666, 2933, 3200, 4000, 4400, 4800, 5200, 5600, 6000, 6400, 6800, 7200, 8000, 8400, 8800
+    foreach ($g in @(@($Zeilen) | Where-Object { $_ } | Group-Object { [string]$_.Geraet })) {
+        $w = @{}
+        foreach ($z in $g.Group) { $k = ([string]$z.Name -split '\s')[0]; if (-not $w.ContainsKey($k)) { $w[$k] = [double]$z.Wert } }
+        if (-not ($w['tCKAVGmin'] -gt 0 -and $w['tAA'] -gt 0)) { continue }
+        $f = $(if ($w['tCKAVGmin'] -gt 50) { 0.001 } else { 1.0 })
+        $tck = $w['tCKAVGmin'] * $f
+        if ($tck -lt 0.2 -or $tck -gt 1.5) { continue }
+        $mts = 2000 / $tck
+        $stufe = @($stufen | Sort-Object { [math]::Abs($_ - $mts) })[0]
+        if ([math]::Abs($stufe - $mts) -gt $mts * 0.02) { continue }
+        $takte = { param($k) if ($w[$k] -gt 0) { [int][math]::Floor($w[$k] * $f / $tck * 0.997 + 1) } else { 0 } }
+        $cl = & $takte 'tAA'; $rcd = & $takte 'tRCD'; $rp = & $takte 'tRP'; $ras = & $takte 'tRAS'
+        if ($stufe -ge 4000 -and $cl % 2) { $cl++ }
+        if ($cl -lt 9 -or $cl -gt 90) { continue }
+        [pscustomobject]@{ Modul = $g.Name; MTs = $stufe; CL = $cl; tRCD = $rcd; tRP = $rp; tRAS = $ras; Text = ('{0}-{1}-{2}-{3}' -f $cl, $rcd, $rp, $ras) }
+    }
+}
 #region ---------- Vorbereitung: smartmontools ----------
 $script:SmartLicense = 'GPL-2.0-or-later'
 $script:SmartSource  = 'smartmontools.org, per winget (smartmontools.smartmontools)'
@@ -41291,6 +42151,22 @@ public static class DiagSensors
         return res.ToArray();
     }
 
+    // Zeiten aus dem SPD-Chip der RAM-Module (ab v4.20). Feste Angaben des Moduls, keine Messwerte: Sie stehen deshalb nicht
+    // unter den Sensoren, sondern einmal je Modul in SpdZeiten ("Modul|Name" -> Wert).
+    static readonly Dictionary<string, double> spd = new Dictionary<string, double>();
+    static void MerkeSpd(object hw, string geraet, object s)
+    {
+        object v = pSValue.GetValue(s, null); if (v == null) return;
+        double d = Convert.ToDouble(v, CultureInfo.InvariantCulture); if (Double.IsNaN(d) || d <= 0) return;
+        lock (spd) spd[geraet + "|" + Convert.ToString(pSName.GetValue(s, null))] = d;
+    }
+    public static SensorReading[] SpdZeiten()
+    {
+        List<SensorReading> r = new List<SensorReading>();
+        lock (spd) foreach (KeyValuePair<string, double> k in spd) { int i = k.Key.LastIndexOf('|'); SensorReading s = new SensorReading(); s.Quelle = "LHM"; s.Gruppe = "RAM"; s.Geraet = k.Key.Substring(0, i); s.Name = k.Key.Substring(i + 1); s.Wert = k.Value; r.Add(s); }
+        return r.ToArray();
+    }
+
     static void ReadHardware(object hw, string parentName, List<SensorReading> res, int depth, bool update)
     {
         if (hw == null || depth > 3 || IsBlocked(hw)) return;
@@ -41309,7 +42185,8 @@ public static class DiagSensors
                 {
                     try
                     {
-                        string unit; string kind = Kind(Convert.ToString(pSType.GetValue(s, null)), out unit);
+                        string unit, art = Convert.ToString(pSType.GetValue(s, null)); string kind = Kind(art, out unit);
+                        if (art == "Timing" && grp == "RAM") MerkeSpd(hw, name, s);
                         if (kind.Length == 0) continue;
                         object v = pSValue.GetValue(s, null);
                         SensorReading r = new SensorReading();
@@ -45202,8 +46079,9 @@ Invoke-Section 'Arbeitsspeicher' {
             'Bauform'       = $ffMap[[int]$_.FormFactor]
             'Nenntakt'      = $_.Speed
             'Betriebstakt'  = $_.ConfiguredClockSpeed
-            'Hersteller'    = $_.Manufacturer
+            'Hersteller'    = Get-RamHersteller $_.Manufacturer $_.PartNumber
             'Teilenummer'   = ($_.PartNumber -as [string]).Trim()
+            'Latenz'        = Get-RamLatenzLautTeil $_.PartNumber
             'Seriennummer'  = $_.SerialNumber
         }
     } | Out-Report
@@ -45212,8 +46090,10 @@ Invoke-Section 'Arbeitsspeicher' {
         $m0 = $mods[0]
         $typ0 = $(if ($typeMap.ContainsKey([int]$m0.SMBIOSMemoryType)) { $typeMap[[int]$m0.SMBIOSMemoryType] } else { '' })
         $script:Facts['Arbeitsspeicher'] = ('{0} ({1}x {2} {3}, {4} MT/s)' -f (Format-Size $total), $mods.Count, (Format-Size $m0.Capacity), $typ0, $m0.ConfiguredClockSpeed)
+        $script:Facts['RAM-Module'] = Get-RamModulText $mods
     }
     Add-Line
+    Add-Line '  Takt in MT/s. Latenz (CL): Angabe des Herstellers in der Teilenummer, gültig mit aktivem XMP- oder EXPO-Profil.'
     Add-Line ('  Installiert: {0} in {1} von {2} Steckplätzen, maximal unterstützt: {3}' -f (Format-Size $total), $mods.Count, $arr.MemoryDevices, (Format-Size ([double]$arr.MaxCapacityEx * 1KB)))
     $usedPct = 100 - ($os.FreePhysicalMemory / $os.TotalVisibleMemorySize * 100)
     Add-Line ('  Nutzbar: {0}, frei: {1}, belegt: {2:N0} %' -f (Format-Size ($os.TotalVisibleMemorySize * 1KB)), (Format-Size ($os.FreePhysicalMemory * 1KB)), $usedPct)
@@ -45528,6 +46408,14 @@ Invoke-Section 'Sensoren (Momentaufnahme)' {
         Add-Sub 'Grenzwerte laut Hersteller (keine Messwerte)'
         $limits | ForEach-Object { [pscustomobject][ordered]@{ Gruppe = $_.Gruppe; Gerät = $_.Geraet; Grenzwert = $_.Name; Wert = (& $fmtV $_.Wert $_.Einheit) } } | Out-Report
         Add-Line '  Warn- und Abschalttemperaturen sind Vorgaben des Herstellers, keine gemessenen Temperaturen.'
+    }
+    # ab v4.20: Timings der RAM-Module; die Bibliothek liest sie beim Öffnen aus dem SPD-Chip
+    $spdZeiten = @(); try { $spdZeiten = @(ConvertTo-RamTimings ([DiagSensors]::SpdZeiten())) } catch { }
+    if ($spdZeiten.Count) {
+        Add-Sub 'Speichertimings laut SPD-Chip'
+        $spdZeiten | ForEach-Object { [pscustomobject][ordered]@{ Modul = $_.Modul; 'Grundprofil MT/s' = $_.MTs; CL = $_.CL; tRCD = $_.tRCD; tRP = $_.tRP; tRAS = $_.tRAS } } | Out-Report
+        Add-Line '  Grundprofil nach JEDEC in Takten. Mit XMP oder EXPO laufen die Module mit den Timings dieses Profils; die gerade eingestellten Werte gibt Windows nicht preis (CPU-Z zeigt sie).'
+        $script:Facts['RAM-Timings'] = ((@($spdZeiten | ForEach-Object { 'JEDEC {0} MT/s: {1}' -f $_.MTs, $_.Text }) | Select-Object -Unique) -join '; ')
     }
     $bad = @($rd | Where-Object { $_.Status -eq 'unplausibel' })
     foreach ($b in $bad) { Add-Line ('  Verworfen: {0} {1}: {2}' -f $b.Geraet, $b.Name, $b.Hinweis) }

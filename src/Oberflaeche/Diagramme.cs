@@ -123,7 +123,7 @@ public static class Diagramm
                 if (achse) { g.DrawLine(n, p.X, y, p.Right, y); Mal.Zeile(g, Achse(v, st, einheit), f, UI.Muted, new Rectangle(r.X, y - zh / 2, links - UI.S(10), zh), 1); }
             }
         g.SetClip(new Rectangle(p.X, r.Y, p.Width, r.Height));
-        for (int i = reihen.Count - 1; i >= 0; i--) Linie(g, p, t, reihen[i].Y, t0, t1, y0, y1, reihen[i].Farbe, UI.SF(2f), i == 0 ? 90 : 45);
+        for (int i = reihen.Count - 1; i >= 0; i--) Linie(g, p, t, reihen[i].Y, t0, t1, y0, y1, reihen[i].Farbe, UI.SF(2f), reihen.Count > 2 ? 0 : i == 0 ? 90 : 45);
         if (!double.IsNaN(grenze)) using (Pen n = new Pen(UI.Warn, UI.SF(1.5f))) { n.DashPattern = new float[] { 5f, 4f }; float y = (float)(p.Bottom - (grenze - y0) / (y1 - y0) * p.Height); g.DrawLine(n, p.X, y, p.Right, y); }
         g.Clip = alt;
         int ty = r.Bottom - zh;

@@ -2,6 +2,22 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.20 (31.12.2026), Vorabversion
+
+**Zweite Vorabversion.** Was HTML-Bericht und Dashboard zeigen, steht jetzt auch im Hauptfenster (Ideen 55 und 56). Die Update-Funktion bietet sie nicht an.
+
+### Neu
+* **Energie:** Stromverbrauchsrechner, Verbrauch je Bauteil, Netzteil, Effizienz und Akku als eigene Ansicht der Ergebnisseite.
+* **Vergleich:** Übersicht, Messwerte, Sensoren, Hardware und Befunde für bis zu sechs Läufe; Läufe hinzufügen, entfernen, Basis wechseln.
+* **Arbeitsspeicher:** Hersteller, Modell, Latenz laut Teilenummer und Timings aus dem SPD-Chip, im Bericht und im Vergleich.
+
+### Verbessert
+* **Übersicht, Befunde, Sensoren, Verlauf, Details:** Kennzahlen, Filter, Höchst- und Mittelwerte, Systemstart als Grafik, Zeitbedarf je Schritt.
+
+### Behoben
+* **Verschleiß:** SMART gilt auch in der Oberfläche vor dem Windows-Zähler.
+* **Prozessornamen:** ohne „13th Gen“ und ohne den Zusatz „w/ Radeon …“.
+
 ## v4.19 (31.12.2026), Vorabversion
 
 **Vorabversion zum Ausprobieren.** Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer (Idee 55).

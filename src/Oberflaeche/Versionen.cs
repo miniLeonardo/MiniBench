@@ -11,6 +11,13 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.20", "31.12.2026", "Vorabversion: Energie, vollständiger Vergleich und RAM-Angaben",
+            "• Neu, Ergebnis: Ansicht Energie mit Stromverbrauchsrechner (Netzteil, Stunden je Tag, Strompreis), Aufschlüsselung je Bauteil, Auslastung des Netzteils, Effizienz und Akku. Die Werte sind aus gemessener Leistung geschätzt und so gekennzeichnet.\r\n" +
+            "• Neu, Vergleich: fünf Ansichten (Übersicht, Messwerte, Sensoren, Hardware, Befunde) für bis zu sechs Läufe, mit allen Messwerten des HTML-Dashboards, Kurven übereinander und dem Umschalter „Nur Unterschiede ab 10 %“. Läufe lassen sich auf der Seite hinzufügen, entfernen und als Basis setzen.\r\n" +
+            "• Neu, Arbeitsspeicher: Hersteller, genaues Modell und Latenz (CL) je Modul, dazu die Timings aus dem SPD-Chip (Grundprofil nach JEDEC). Die gerade eingestellten Timings gibt Windows nicht preis.\r\n" +
+            "• Ergebnis: Kennzahlen in der Übersicht (Zuverlässigkeit, Systemstart, Verbrauch, Verschleiß), Filter in den Befunden, Höchst- und Mittelwerte der Sensoren, Zeitbedarf je Schritt, Temperatur und Verbrauch im Verlauf.\r\n" +
+            "• Behoben: Verschleiß eines Laufwerks nach SMART, wenn Windows einen anderen Wert meldet. Prozessornamen ohne „13th Gen“ und ohne Zusatz der eingebauten Grafik.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.19", "31.12.2026", "Vorabversion: Ergebnisse vollständig im Hauptfenster",
             "• Neu, Ergebnis: Der ganze Bericht eines Laufs steht im Hauptfenster, in sechs Ansichten: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Nach einem Lauf öffnet kein Browser mehr.\r\n" +
             "• Neu: Jeder Lauf der Datenbank lässt sich im Fenster öffnen, auch ältere (Doppelklick in der Datenbank oder Auswahl des Laufs oben auf der Seite). Fehlt der Textbericht, liest das Programm die KI-Datei; fehlen Messreihen, steht das da.\r\n" +

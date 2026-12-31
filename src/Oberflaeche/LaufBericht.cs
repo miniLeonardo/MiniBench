@@ -56,6 +56,24 @@ public class BerichtMesswert
     public double Wert, Referenz = double.NaN;                  // Referenz in Prozent (100 = gleichauf, mehr ist besser)
 }
 
+// Dauer des Systemstarts laut Windows (Ereignis 100), Sekunden; NaN = nicht angegeben
+public class BerichtStart
+{
+    public double Gesamt = double.NaN, Bios = double.NaN, Kernel = double.NaN, Desktop = double.NaN;
+    public List<KeyValuePair<string, double>> Bremsen = new List<KeyValuePair<string, double>>();   // Programme mit langem Start, längste zuerst
+    public bool Da { get { return Gesamt > 0; } }
+}
+
+public class BerichtAkku
+{
+    public string Name = ""; public double Design = double.NaN;                                     // Wattstunden
+    public List<string[]> Angaben = new List<string[]>();                                           // Name, Wert
+    public double Voll = double.NaN;                                                                // aktuelle volle Ladung, Wattstunden
+    // Manche Akkus melden Windows eine volle Ladung, die weit über ihrem eigenen Verlauf liegt; der Verschleiß stimmt dann nicht
+    public bool Widerspruch { get { return Voll > 0 && Verlauf.Count > 1 && Verlauf[Verlauf.Count - 1].Value < Voll * 0.8; } }
+    public List<KeyValuePair<DateTime, double>> Verlauf = new List<KeyValuePair<DateTime, double>>();   // volle Ladung in Wattstunden
+}
+
 // Verlauf aus dem Anhang: Zeit in Sekunden und je Spalte ein Wert (NaN = nicht gemessen)
 public class BerichtVerlauf
 {
@@ -489,6 +507,69 @@ public class LaufBericht
             }
             return bildzeiten;
         }
+    }
+
+    BerichtStart systemstart;
+    public BerichtStart Systemstart
+    {
+        get
+        {
+            if (systemstart != null) return systemstart;
+            systemstart = new BerichtStart(); BerichtAbschnitt a = Abschnitt("System"); if (a == null) return systemstart;
+            System.Text.RegularExpressions.Match m = Rx(a.Rohtext, @"Gesamte Startzeit\s*:\s*([\d.,]+) s[^\r\n]*"); if (!m.Success) return systemstart;
+            systemstart.Gesamt = ZahlDe(m.Groups[1].Value); string z = m.Value;
+            systemstart.Bios = ZahlDe(Rx(z, @"BIOS: ([\d.,]+) s").Groups[1].Value); systemstart.Kernel = ZahlDe(Rx(z, @"Kernel: ([\d.,]+) s").Groups[1].Value); systemstart.Desktop = ZahlDe(Rx(z, @"Desktop: ([\d.,]+) s").Groups[1].Value);
+            m = Rx(a.Rohtext, @"Autostart-Verz.gerer[^\r\n]*((?:\r?\n {3,}\S[^\r\n]*: [\d.,]+ s[^\r\n]*)+)");
+            if (m.Success) foreach (System.Text.RegularExpressions.Match q in System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, @"(?m)^ {3,}(\S[^\r\n]*?)""?: ([\d.,]+) s")) { double v = ZahlDe(q.Groups[2].Value); if (!(v > 0)) continue; string name = q.Groups[1].Value.Trim(); int schon = systemstart.Bremsen.FindIndex(delegate(KeyValuePair<string, double> x) { return String.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase); });
+                // Dasselbe Programm kann in zwei Schreibweisen vorkommen; es zählt der längste Start
+                if (schon < 0) systemstart.Bremsen.Add(new KeyValuePair<string, double>(name, v)); else if (v > systemstart.Bremsen[schon].Value) systemstart.Bremsen[schon] = new KeyValuePair<string, double>(name, v); }
+            systemstart.Bremsen.Sort(delegate(KeyValuePair<string, double> x, KeyValuePair<string, double> y) { return y.Value.CompareTo(x.Value); });
+            return systemstart;
+        }
+    }
+
+    List<BerichtAkku> akkus;
+    public List<BerichtAkku> Akkus
+    {
+        get
+        {
+            if (akkus != null) return akkus;
+            akkus = new List<BerichtAkku>(); BerichtAbschnitt a = Abschnitt("Akku"); if (a == null) return akkus;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a.Rohtext, @"(?m)^Akku\s*:\s*(.+?)\s*$((?:\r?\n[^\r\n:]+:[^\r\n]*)*)"))
+            {
+                BerichtAkku b = new BerichtAkku(); b.Name = m.Groups[1].Value; string t = m.Groups[2].Value; b.Design = ErsteZahl(Rx(t, @"Designkapazit.t\s*:\s*([\d.]+) mWh").Groups[1].Value) / 1000;
+                double voll = ErsteZahl(Rx(t, @"Volle Ladekapazit.t\s*:\s*([\d.]+) mWh").Groups[1].Value) / 1000; b.Voll = voll > 0 ? voll : double.NaN; string v = Rx(t, @"Verschlei.\s*:\s*([\d.,]+ %)").Groups[1].Value, z = Rx(t, @"Ladezyklen\s*:\s*([^\r\n]+)").Groups[1].Value.Trim(), l = Rx(t, @"Laufzeit \(volle Ladung\)\s*:\s*([^\r\n]+)").Groups[1].Value.Trim();
+                if (voll > 0) b.Angaben.Add(new string[] { "Volle Ladung", voll.ToString("N1", De) + " Wh" }); if (b.Design > 0) b.Angaben.Add(new string[] { "Ab Werk", b.Design.ToString("N1", De) + " Wh" }); if (v.Length > 0) b.Angaben.Add(new string[] { "Verschleiß", v }); if (z.Length > 0) b.Angaben.Add(new string[] { "Ladezyklen", z }); if (l.Length > 0) b.Angaben.Add(new string[] { "Laufzeit", l });
+                foreach (BerichtBlock k in a.Bloecke)
+                {
+                    if (!k.IstTabelle || !k.Titel.StartsWith("Kapazit", StringComparison.Ordinal) || !k.Titel.EndsWith(b.Name, StringComparison.Ordinal)) continue;
+                    for (int i = 0; i < k.Zeilen.Count; i++) { DateTime d; string[] zr = k.Zelle(i, "Zeitraum").Split(' '); double w = ZahlDe(k.Zelle(i, "Volle Ladung mWh")); if (w > 0 && DateTime.TryParseExact(zr[zr.Length - 1], "yyyy-MM-dd", Inv, DateTimeStyles.None, out d)) b.Verlauf.Add(new KeyValuePair<DateTime, double>(d, w / 1000)); }
+                }
+                if (b.Angaben.Count > 0) akkus.Add(b);
+            }
+            return akkus;
+        }
+    }
+
+    // Höchster Verschleiß eines Laufwerks laut Zuverlässigkeitszähler: Name und Prozent, null = nicht lesbar. Nennt SMART
+    // für dasselbe Laufwerk eine Restlebensdauer, gilt sie (wie Resolve-DatentraegerVerschleiss): Manche Laufwerke melden
+    // Windows 100 % Verschleiß, obwohl SMART 100 % Rest nennt. SmartGiltFuer trägt dann den Namen des Laufwerks.
+    public string SmartGiltFuer = "";
+    double SmartVerschleiss(string laufwerk)
+    {
+        BerichtAbschnitt a = Abschnitt("SMART-Daten"); BerichtBlock b = a == null ? null : a.Tabelle("Restleben %"); if (b == null || laufwerk.Length < 4) return double.NaN; int n = 0; double r = double.NaN;
+        for (int i = 0; i < b.Zeilen.Count; i++) if (b.Zelle(i, "Laufwerk").StartsWith(laufwerk, StringComparison.OrdinalIgnoreCase)) { n++; r = ZahlDe(b.Zelle(i, "Restleben %")); }
+        return n == 1 && r >= 0 && r <= 100 ? 100 - r : double.NaN;
+    }
+    public KeyValuePair<string, double>? HoechsterVerschleiss()
+    {
+        KeyValuePair<string, double>? r = null; BerichtAbschnitt a = Abschnitt("Datenträger und Volumes"); if (a == null) return r;
+        foreach (BerichtBlock k in a.Bloecke)
+        {
+            if (k.Spalte("Verschleiß %") < 0 || k.Spalte("Laufwerk") < 0) continue;
+            for (int i = 0; i < k.Zeilen.Count; i++) { double v = ZahlDe(k.Zelle(i, "Verschleiß %")), sm = SmartVerschleiss(k.Zelle(i, "Laufwerk")); if (!double.IsNaN(sm)) { if (v - sm > 20) SmartGiltFuer = k.Zelle(i, "Laufwerk"); v = sm; } if (!double.IsNaN(v) && (r == null || v > r.Value.Value)) r = new KeyValuePair<string, double>(k.Zelle(i, "Laufwerk"), v); }
+        }
+        return r;
     }
 
     // Einzeltests: stehen im HTML-Bericht und zeilenweise in der KI-Datei ("Test | Ergebnis | Details")
