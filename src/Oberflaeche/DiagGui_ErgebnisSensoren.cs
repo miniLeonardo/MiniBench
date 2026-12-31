@@ -31,7 +31,7 @@ public partial class DiagGui
         if (!hb && !hl)
         {
             Rectangle k = new Rectangle(0, 0, w, UI.S(120)); bool hatte = erg.Eintrag != null && (erg.Eintrag.Module.IndexOf("Benchmark", StringComparison.Ordinal) >= 0 || erg.Eintrag.Module.IndexOf("Lasttest", StringComparison.Ordinal) >= 0);
-            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu diesem Lauf fehlen die Sensorkurven: Der Anhang (Anhang.zip) liegt nicht im Berichtsordner, oder der Lauf stammt aus einer Version, die sie noch nicht gespeichert hat." : "Dieser Lauf enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
+            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu diesem Lauf fehlen die Sensorkurven: Die Rohdaten liegen nicht im Berichtsordner, oder der Lauf stammt aus einer Version, die sie noch nicht gespeichert hat." : "Dieser Lauf enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
         }
         bool last = hl && (ergSensorLast || !hb); BerichtVerlauf v = last ? vl : vb;
         y += MaleSensorKacheln(l, g, w, gap, v, last) + gap;

@@ -485,7 +485,7 @@ Invoke-Section 'SMART-Daten (smartmontools)' {
     $script:SmartLeben = @($summary | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Modell = (([string]$_.Laufwerk) -replace '\s*\[[^\]]*\]$', ''); Seriennummer = [string]$_.Seriennummer; Leben = $_.'Restleben %' } })
     $summary | Out-Report
     if ($skipped.Count) { Add-Line ('  Ohne Medium oder ohne Kapazität übersprungen: {0}' -f ($skipped -join ', ')) }
-    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) liegen im Anhang.'
+    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) stehen in den Rohdaten der Laufdatei.'
 }
 
 # ab v4.18: Verschleiß der Windows-Zähler nach den SMART-Daten bewerten (auch ohne smartctl, dann gelten die Windows-Werte)
@@ -500,7 +500,7 @@ Invoke-Section 'Akku' {
     $full   = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue)
     $cyc    = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorAction SilentlyContinue)
     $stat   = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue)
-    # Akkubericht von Windows: XML zum Auswerten (Zahlen ohne Tausendertrennzeichen), HTML für den Anhang
+    # Akkubericht von Windows: XML zum Auswerten (Zahlen ohne Tausendertrennzeichen), HTML für die Rohdaten
     $xmlPath = Join-Path $RawDir 'Akkubericht.xml'; $htmlPath = Join-Path $RawDir 'Akkubericht.html'
     [void](Invoke-External -File 'powercfg.exe' -Arguments ('/batteryreport /xml /output "{0}" /duration 28' -f $xmlPath) -TimeoutSec 120)
     [void](Invoke-External -File 'powercfg.exe' -Arguments ('/batteryreport /output "{0}" /duration 28' -f $htmlPath) -TimeoutSec 120)
@@ -545,7 +545,7 @@ Invoke-Section 'Akku' {
         if ($f) { Add-Finding $f.Stufe 'Akku' $f.Text }
     }
     if ($script:BatteryInfo.Count) { $b0 = $script:BatteryInfo[0]; $script:Facts['Akku'] = ('{0}: {1}{2}' -f $b0.Name, $(if ($null -ne $b0.VerschleissProzent) { '{0:N0} % Verschleiß' -f $b0.VerschleissProzent } else { 'Verschleiß nicht ermittelbar' }), $(if ($null -ne $b0.Zyklen -and $b0.Zyklen -gt 0) { ', {0:N0} Zyklen' -f $b0.Zyklen } else { '' })) }
-    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html im Anhang'
+    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html in den Rohdaten der Laufdatei'
 }
 
 Invoke-Section 'Sensoren (Momentaufnahme)' {
@@ -672,7 +672,7 @@ Invoke-Section 'Geräte und Treiber' {
     if ($drvList.Count) {
         try { $drvList | Export-Csv -Path (Join-Path $RawDir 'Treiber.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
         $drvList | Where-Object { $_.DeviceClass -in 'DISPLAY', 'NET', 'SCSIADAPTER', 'HDC' } | Out-Report
-        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv im Anhang' -f $drvList.Count)
+        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv in den Rohdaten der Laufdatei' -f $drvList.Count)
     }
     Add-Sub 'Unsignierte Treiber'
     $uns = @($drv | Where-Object { $_.IsSigned -eq $false -and $_.DeviceName })
@@ -750,7 +750,7 @@ Invoke-Section 'Installierte Software' {
     $sw = @(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } |
         Select-Object @{n = 'Name'; e = { $_.DisplayName.Trim() } }, @{n = 'Version'; e = { $_.DisplayVersion } }, @{n = 'Hersteller'; e = { $_.Publisher } }, @{n = 'Installiert'; e = { $_.InstallDate } } |
         Sort-Object Name -Unique)
-    Add-Line ('  {0} Programme, vollständige Liste: Software.csv im Anhang' -f $sw.Count)
+    Add-Line ('  {0} Programme, vollständige Liste: Software.csv in den Rohdaten der Laufdatei' -f $sw.Count)
     try { $sw | Export-Csv -Path (Join-Path $RawDir 'Software.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
     $recent = @($sw | Where-Object { $_.Installiert -match '^\d{8}$' -and $_.Installiert -ge (Get-Date).AddDays(-30).ToString('yyyyMMdd') })
     if ($recent.Count) { Add-Line '  In den letzten 30 Tagen installiert:'; $recent | Sort-Object Installiert -Descending | Out-Report }
@@ -1021,9 +1021,9 @@ Invoke-Section 'Energie' -Skippable {
             Resume-StandbyLock
         }
         Add-Line (($en.Output -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch 'Energiebericht\.html|energy-report' } | ForEach-Object { '  ' + $_.Trim() }) -join "`r`n")
-        Add-Line '  Details: Energiebericht.html im Anhang'
+        Add-Line '  Details: Energiebericht.html in den Rohdaten der Laufdatei'
         $enSum = (($en.Output -split "`r?`n") | Where-Object { $_ -match '^\s*\d+\s' } | ForEach-Object { $_.Trim() }) -join ', '
-        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details im Anhang)' } else { 'Details im Anhang' })
+        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details in der Laufdatei)' } else { 'Details in der Laufdatei' })
         if ($bj) { Add-Line (Get-BgNote $bj); Add-Line '  Hinweis: Im Energiebericht ist die Last der parallel laufenden Prüfungen mit erfasst.' }
         else {
             Write-Step 'DxDiag-Bericht wird erstellt ...'
@@ -1221,7 +1221,9 @@ Invoke-Section ('Ereignisprotokolle (letzte {0} Tage)' -f $EventDays) {
         }
         if ($ev.Count -and $c.A -in 'Datenträger', 'Dateisystem') { $note += (Get-DiskRefText $ev) }
         if ($ev.Count) {
-            Add-Finding $lvl $c.A ('{0}: {1}x, zuletzt {2:dd.MM.yyyy HH:mm}.{3}' -f $c.N, $ev.Count, $ev[0].TimeCreated, $note)
+            # Der Bereich steht schon vor dem Befund, "Datenträger: Datenträger: ..." las sich doppelt (ab v4.24)
+            $fn = $c.N; if ($fn.StartsWith('Datenträger: ')) { $fn = $fn.Substring(13); $fn = $fn.Substring(0, 1).ToUpper() + $fn.Substring(1) }
+            Add-Finding $lvl $c.A ('{0}: {1}x, zuletzt {2:dd.MM.yyyy HH:mm}.{3}' -f $fn, $ev.Count, $ev[0].TimeCreated, $note)
             $script:EventDetails += , @{ Name = $c.N; Events = ($ev | Select-Object -First 5) }
         }
         [pscustomobject]@{ 'Prüfung' = $c.N; Anzahl = $ev.Count; Zuletzt = $(if ($ev.Count) { $ev[0].TimeCreated }) }

@@ -4,8 +4,8 @@ public partial class DiagGui
     // ------------------------------------------------------------ Ergebnisseite (ab v3.9, Seite ab v4.08, Ansichten ab v4.19)
     // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
     // Energie (ab v4.20), Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
-    // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus dem Berichtsordner (Textbericht,
-    // ersatzweise KI-Datei, dazu Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
+    // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus der Laufdatei (bis v4.23 aus Textbericht,
+    // KI-Datei und Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
     // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
     internal ReiterLeiste ergReiter;
     internal Leinwand ergFlaeche;
@@ -39,7 +39,7 @@ public partial class DiagGui
         public DbEntry Vor, VorBench, VorDiagnose;                           // Lauf davor, letzter davor mit Benchmark, letzter davor mit Befunden
         public Dictionary<string, bool> VorBefunde;                          // Schlüssel der Befunde des Laufs davor, null = unbekannt
         LaufBericht bericht;
-        public LaufBericht Bericht { get { if (bericht == null) bericht = LaufBericht.Lade(Ordner); return bericht; } }
+        public LaufBericht Bericht { get { if (bericht == null) bericht = LaufBericht.Lade(Ordner, Eintrag != null ? Eintrag.Platzhalter : null); return bericht; } }
         public string Name { get { return Eintrag != null ? Eintrag.DisplayName : Environment.MachineName; } }
         public int Wichtig { get { int n = 0; foreach (BefundInfo b in Infos) if (b.Wichtig) n++; return n; } }
         // Prozent der Referenz insgesamt: gewichtet wie die Punktzahl (Prozessor und Grafik doppelt, Arbeitsspeicher einfach)
@@ -79,7 +79,7 @@ public partial class DiagGui
         Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
         btnErgWeiter = UI.Secondary("Weitergeben ...");
         btnErgWeiter.Click += delegate { ZeigeWeitergeben(); };
-        Tip(btnErgWeiter, "Speichert diesen Lauf als Bericht (HTML oder Text), KI-Datei oder Minibench-Paket, oder öffnet den HTML-Bericht im Browser.");
+        Tip(btnErgWeiter, "Speichert diesen Lauf als Laufdatei (auch für eine KI), Bericht (HTML oder Text) oder Minibench-Paket, oder öffnet ihn im Browser.");
         btnErgRef = UI.Secondary("Referenz");
         btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
         Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
@@ -286,6 +286,7 @@ public partial class DiagGui
     {
         if (d.Ordner.Length == 0 || !Directory.Exists(d.Ordner)) return;
         string html = System.IO.Path.Combine(d.Ordner, "Diagnosebericht.html"); if (File.Exists(html)) d.Html = html;
+        d.Ki = LaufBericht.Laufdatei(d.Ordner); if (d.Ki.Length > 0) return;
         try { foreach (string k in Directory.GetFiles(d.Ordner, "KI-Analyse_*.txt")) if (k.IndexOf("Kurz", StringComparison.OrdinalIgnoreCase) < 0) { d.Ki = k; break; } } catch { }
     }
 
@@ -369,10 +370,10 @@ public partial class DiagGui
         if (d.Pct.Count == 0 && b.Gruppen.Count > 0) { foreach (KeyValuePair<string, double> kv in b.Gruppen) d.Pct[kv.Key] = kv.Value; d.HatVergleich = true; }
         if (d.RefName.Length == 0) d.RefName = b.RefName;
         if (d.NK < 0 && b.NK >= 0) { d.NK = b.NK; d.NW = b.NW; d.NI = b.NI; }
-        // Der Bericht nennt alle Befunde; der Datenbankeintrag älterer Läufe höchstens die wichtigsten. In der KI-Datei stehen
-        // Platzhalter statt Namen, dort gewinnt eine gleich lange Liste der Datenbank.
+        // Der Bericht nennt alle Befunde; der Datenbankeintrag älterer Läufe höchstens die wichtigsten. Stehen im Bericht
+        // Platzhalter statt Namen, gewinnt eine gleich lange Liste der Datenbank.
         List<string[]> alle = d.Befunde;
-        if (b.Befunde.Count > alle.Count || (b.Befunde.Count == alle.Count && !b.AusKiDatei && !d.VomLauf)) alle = NachDringlichkeit(b.Befunde);
+        if (b.Befunde.Count > alle.Count || (b.Befunde.Count == alle.Count && !b.Anonym && !d.VomLauf)) alle = NachDringlichkeit(b.Befunde);
         d.Befunde = alle; d.Infos.Clear();
         foreach (string[] z in alle) d.Infos.Add(BefundHilfe.Erklaere(z[0], z[1], z[2]));
         if (d.Dauer.Length == 0 && b.Dauer.Length > 0) { TimeSpan t; if (TimeSpan.TryParse(b.Dauer, CultureInfo.InvariantCulture, out t)) d.Dauer = LaufDauerText(t); }
@@ -386,7 +387,7 @@ public partial class DiagGui
         {
             if (d.Laeufe[k].Module.IndexOf("Diagnose", StringComparison.OrdinalIgnoreCase) < 0) continue;
             List<string[]> vb = new List<string[]>(); foreach (string z in d.Laeufe[k].BefundListe) vb.Add(BefundTeile(z));
-            if (vb.Count == 0) { string o = EintragOrdner(d.Laeufe[k]); if (o.Length > 0) vb = LaufBericht.Lade(o).Befunde; }
+            if (vb.Count == 0) { string o = EintragOrdner(d.Laeufe[k]); if (o.Length > 0) vb = LaufBericht.Lade(o, d.Laeufe[k].Platzhalter).Befunde; }
             if (vb.Count == 0) continue;
             d.VorBefunde = new Dictionary<string, bool>(); d.VorDiagnose = d.Laeufe[k];
             foreach (string[] z in vb) d.VorBefunde[BefundHilfe.Schluessel(z[1], z[2])] = true;

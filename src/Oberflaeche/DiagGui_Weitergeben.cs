@@ -1,16 +1,17 @@
-﻿// Dialog "Lauf weitergeben" (Teilklasse DiagGui): Bericht, KI-Datei oder Paket des gezeigten Laufs speichern (ab v4.19)
+﻿// Dialog "Lauf weitergeben" (Teilklasse DiagGui): Laufdatei, Bericht oder Paket des gezeigten Laufs speichern (ab v4.19).
+// Ab v4.24 schreibt ein Lauf nur noch seine Laufdatei. Bericht als HTML und als Text entstehen hier auf Knopfdruck daraus.
 public partial class DiagGui
 {
-    internal class WeitergabeArt { public string Titel = "", Kurz = "", Symbol = "", Datei = "", Filter = "", Privat = "", Vorschlag = ""; public bool Da { get { return Datei.Length > 0; } } }
+    internal class WeitergabeArt { public string Titel = "", Kurz = "", Symbol = "", Datei = "", Filter = "", Privat = "", Vorschlag = ""; public Func<string> Erzeuge; public bool Da { get { return Datei.Length > 0 || Erzeuge != null; } } }
 
-    // Was sich von diesem Lauf weitergeben lässt; Datei leer = nicht vorhanden
+    // Was sich von diesem Lauf weitergeben lässt; ohne Datei und ohne Erzeuge nicht vorhanden
     internal List<WeitergabeArt> Weitergaben()
     {
         List<WeitergabeArt> r = new List<WeitergabeArt>(); if (erg == null) return r; string txt = erg.Ordner.Length > 0 ? System.IO.Path.Combine(erg.Ordner, "Diagnosebericht.txt") : "", stamm = System.Text.RegularExpressions.Regex.Replace(erg.Name, @"[^\w\-]+", "_").Trim('_') + "_" + DatumVon(erg.Datum).ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
         string offen = "Enthält Namen von PC und Benutzer sowie Seriennummern."; WeitergabeArt a;
-        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zum Mitgeben und Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "Bericht (Text)"; a.Kurz = "Für Ticket oder E-Mail"; a.Symbol = "\uE8E4"; a.Datei = File.Exists(txt) ? txt : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".txt"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "KI-Datei"; a.Kurz = "Auftrag, Bericht, Rohdaten"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, außer die Einstellung dafür war beim Lauf ausgeschaltet."; a.Vorschlag = "KI-Analyse_" + stamm + ".txt"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zum Mitgeben und Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; string n = erg.Name; a.Erzeuge = delegate { return BerichtHtml.Erzeuge(b, n); }; } a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Bericht (Text)"; a.Kurz = "Für Ticket oder E-Mail"; a.Symbol = "\uE8E4"; a.Datei = File.Exists(txt) ? txt : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; a.Erzeuge = delegate { return b.Rohtext.Replace("\r\n", "\n").Replace("\n", "\r\n"); }; } a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".txt"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Laufdatei"; a.Kurz = "Alles, auch für eine KI"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Eine Datei mit Bericht, Rohdaten und Auftrag für ein KI-Modell. Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, außer die Einstellung dafür war beim Lauf ausgeschaltet."; a.Vorschlag = erg.Ki.Length > 0 && System.IO.Path.GetFileName(erg.Ki).StartsWith("Lauf_", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(erg.Ki) : "KI-Analyse_" + stamm + ".txt"; r.Add(a);
         a = new WeitergabeArt(); a.Titel = "Lauf als Paket"; a.Kurz = "Für ein anderes Minibench"; a.Symbol = "\uE7B8"; a.Datei = erg.Eintrag != null && File.Exists(erg.Eintrag.Path) ? erg.Eintrag.Path : Directory.Exists(erg.Ordner) ? erg.Ordner : ""; a.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip"; a.Privat = "Datenbankeintrag und Berichtsordner. " + offen; a.Vorschlag = stamm + ".minibench"; r.Add(a);
         return r;
     }
@@ -25,7 +26,7 @@ public partial class DiagGui
         Panel rand = new Panel(); rand.Bounds = new Rectangle(0, l.Bottom, UI.S(270), f.ClientSize.Height - l.Bottom);     // linke Spalte neben den Knöpfen
         Tip(l, "Art der Weitergabe wählen.");
         Button zu = UI.Secondary("Abbrechen"), auf = UI.Secondary("Im Browser öffnen"), sp = UI.Primary("Speichern unter ..."); zu.DialogResult = DialogResult.Cancel; f.CancelButton = zu;
-        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert die gewählte Datei an einem Ort deiner Wahl. Das Original bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
+        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert die gewählte Fassung an einem Ort deiner Wahl. Die Laufdatei bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
         Action knoepfe = delegate
         {
             WeitergabeArt a = arten[wahl]; auf.Text = wahl == 0 ? "Im Browser öffnen" : wahl == 3 ? "Ordner öffnen" : "Öffnen"; auf.Enabled = a.Da && (wahl != 3 || Directory.Exists(erg.Ordner)); sp.Enabled = a.Da; int x = f.ClientSize.Width - UI.S(24), y = UI.S(396);
@@ -44,7 +45,7 @@ public partial class DiagGui
             }
             y += 2 * kh + gap + UI.S(14); Mal.Absatz(g, arten[wahl].Privat, Mal.F(9f, false), UI.Text, x, y, b, 3); return h;
         };
-        auf.Click += delegate { WeitergabeArt a = arten[wahl]; if (a.Da) OpenShell(wahl == 3 ? erg.Ordner : a.Datei); };
+        auf.Click += delegate { WeitergabeArt a = arten[wahl]; if (!a.Da) return; string ziel = wahl == 3 ? erg.Ordner : a.Datei.Length > 0 ? a.Datei : SchreibeAnsicht(wahl == 0 ? "Bericht.html" : "Bericht.txt", a.Erzeuge()); if (ziel.Length > 0) OpenShell(ziel); };
         sp.Click += delegate { if (SpeichereWeitergabe(arten[wahl], wahl == 3, f)) f.DialogResult = DialogResult.OK; };
         foreach (Button b in new Button[] { zu, auf, sp }) { b.AutoSize = false; b.Margin = new Padding(0); f.Controls.Add(b); }
         f.Controls.Add(l); f.Controls.Add(rand); UI.ThemeDialog(f); l.BackColor = UI.Bg; rand.BackColor = Mal.Grund; l.Neu(); knoepfe(); return f;
@@ -60,11 +61,19 @@ public partial class DiagGui
                 f.Cursor = Cursors.WaitCursor; List<string> zeilen; string res = ""; try { res = RunHelper("-ExportLauf " + Q(a.Datei) + " -ExportZiel " + Q(d.FileName), out zeilen); } finally { f.Cursor = Cursors.Default; }
                 UI.Hinweis(zeilen.Count > 0 ? String.Join("\r\n", zeilen.ToArray()) : res.StartsWith("1") ? "Paket gespeichert." : "Das Paket konnte nicht gespeichert werden.", "Lauf weitergeben", f); return res.StartsWith("1");
             }
+            if (a.Datei.Length == 0) { try { File.WriteAllText(d.FileName, a.Erzeuge(), new UTF8Encoding(true)); return true; } catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; } }
             // Speichern über das Original im Berichtsordner würde es nur mit sich selbst überschreiben
             if (String.Equals(System.IO.Path.GetFullPath(d.FileName), System.IO.Path.GetFullPath(a.Datei), StringComparison.OrdinalIgnoreCase)) return true;
             try { File.Copy(a.Datei, d.FileName, true); return true; }
             catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; }
         }
+    }
+
+    // Erzeugte Fassung zum Ansehen ablegen: immer dieselbe Datei im Datenordner (Cache), damit sich nichts ansammelt
+    string SchreibeAnsicht(string name, string inhalt)
+    {
+        try { string o = System.IO.Path.Combine(System.IO.Path.Combine(dataDir, "Cache"), "Ansicht"); Directory.CreateDirectory(o); string f = System.IO.Path.Combine(o, name); File.WriteAllText(f, inhalt, new UTF8Encoding(true)); return f; }
+        catch (Exception ex) { UI.Hinweis("Die Ansicht konnte nicht erstellt werden: " + ex.Message, "Lauf weitergeben", this); return ""; }
     }
 
     // Schematische Vorschau der Datei (kein Inhalt des Laufs)
@@ -74,7 +83,7 @@ public partial class DiagGui
         if (art == 3)
         {
             Rectangle k = new Rectangle(r.X + r.Width / 4, r.Y + r.Height / 4, r.Width / 2, r.Height * 2 / 5); Mal.Flaeche(g, k, Color.FromArgb(214, 178, 122), 4); Mal.Flaeche(g, new Rectangle(k.X, k.Y, k.Width, k.Height / 4), Color.FromArgb(190, 150, 92), 4); Mal.Flaeche(g, new Rectangle(k.X + k.Width / 2 - k.Width / 14, k.Y, k.Width / 7, k.Height / 2), Color.FromArgb(240, 226, 196), 2);
-            Mal.Zeile(g, "Datenbank, Berichte,", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Anhang", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
+            Mal.Zeile(g, "Laufdatei und", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Datenbankeintrag", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
         }
         double[] zl = new double[] { 1, 0.82, 0.93, 0.66, 1, 0.76, 0.9, 0.58, 0.97, 0.7, 0.88, 0.8, 0.95, 0.62 }; int zh = UI.S(5), za = UI.S(14);
         if (art == 0)

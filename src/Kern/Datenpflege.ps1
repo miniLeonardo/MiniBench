@@ -57,9 +57,9 @@ function Get-DatenpflegeEinordnung($Entry) {
     return $null
 }
 
-# Berichtsordner vollständig? (Bericht als TXT oder HTML vorhanden)
+# Berichtsordner vollständig? (Laufdatei, bis v4.23 Bericht als TXT oder HTML)
 function Test-BerichtVollstaendig([string]$Dir) {
-    return ((Test-Path -LiteralPath (Join-Path $Dir 'Diagnosebericht.txt')) -or (Test-Path -LiteralPath (Join-Path $Dir 'Diagnosebericht.html')))
+    return (Test-LaufOrdner $Dir)
 }
 
 # Zielpfad ohne Überschreiben: bei Namensgleichheit _2, _3 ...
@@ -141,11 +141,13 @@ function Invoke-Datenpflege {
     }
 
     # 2. Berichtsordner ohne Datenbankeintrag: ohne Bericht (abgebrochen, leer) oder Lasttest vor v2.67
-    #    (Version und Module stehen im Kopf von Diagnosebericht.txt)
+    #    (Version und Module stehen in der Laufdatei, bis v4.23 im Kopf von Diagnosebericht.txt)
     foreach ($d in @(Get-ChildItem -LiteralPath $repDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'Vergleiche' } | Sort-Object Name)) {
         if ($taken.Contains($d.Name) -or $busy.Contains($d.Name)) { continue }
         if (Test-BerichtVollstaendig $d.FullName) {
-            $kopf = ''; try { $kopf = (Get-Content -LiteralPath (Join-Path $d.FullName 'Diagnosebericht.txt') -TotalCount 8 -Encoding UTF8 -ErrorAction Stop) -join "`n" } catch { }
+            $lf = Get-Laufdatei $d.FullName; $kopf = ''
+            if ($lf) { $li = Read-Laufdatei $lf; $kopf = "DIAGNOSEBERICHT PC v{0}`nModule : {1}" -f $li.Version, $li.Module }
+            else { try { $kopf = (Get-Content -LiteralPath (Join-Path $d.FullName 'Diagnosebericht.txt') -TotalCount 8 -Encoding UTF8 -ErrorAction Stop) -join "`n" } catch { } }
             if ($kopf -match 'DIAGNOSEBERICHT\s+\S+\s+v([\d.]+)') {
                 $kv = $Matches[1]
                 if ($kopf -match 'Module\s*:\s*.*Lasttest' -and -not (Test-MessreiheAktuell $kv)) { & $add $d.FullName (Join-Path ('Lasttest_vor_v{0}' -f $script:MessreiheAb) 'Berichte') ('Lasttest aus v{0}, mit Lasttests ab v{1} nicht vergleichbar' -f $kv, $script:MessreiheAb) 'Messreihe' }

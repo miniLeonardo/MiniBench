@@ -15,8 +15,10 @@ src                 Quelltext. Reihenfolge der Teile in src\Bauplan.txt. Kern in
                     Versionshistorie in src\Oberflaeche\Versionen.cs, Sensoren in src\Kern\Sensoren.ps1 und .cs,
                     Geräteliste in DiagGui_Geraete.cs, Ergebnisseite mit LaufBericht.cs, BefundHilfe.cs, Leinwand.cs, Diagramme.cs, Verbrauch.cs,
                     Datenpflege in src\Kern\Datenpflege.ps1, Softwarepakete (winget) in src\Kern\Softwarepakete.ps1,
+                    Laufdatei (einzige Ausgabedatei je Lauf, ab v4.24) in src\Kern\Laufdatei.ps1, HTML auf Knopfdruck in BerichtHtml.cs,
                     Netzlaufwerk (Abgleich, Entfernen, Umbenennen von Läufen) in src\Kern\Ablage.ps1.
-Bauen.cmd           fügt src zu Aktueller Build\LeosMinibench.ps1 zusammen, führt die Tests aus, baut die .exe, schreibt
+Bauen.cmd           fügt src zu Aktueller Build\LeosMinibench.ps1 zusammen, führt die Tests aus, übersetzt die Oberfläche vorab,
+                    baut die .exe damit, schreibt
                     Stand.txt, passt README.md an (Version, Testanzahl), verschiebt den vorigen Build nach
                     Archiv\v<alte Version>, räumt Aktueller Build\Minibench-Daten auf, committet nach bestandenen
                     Tests lokal (Nachricht aus Versionen.cs). Übertragen nach GitHub mit Veroeffentlichen.ps1.
@@ -93,6 +95,8 @@ Minibench-Daten     Datenordner neben der exe: Berichte, Datenbank (JSON, PC-Dia
     Windows ohne Animationen, Remotesitzung) sofort den Endstand. Keine eigenen Zeitgeber für Übergänge.
 23. Vorschläge, die Leonardo abgelehnt hat, stehen in Doku\Projektstand.md (Abgelehnte Vorschläge): nicht umsetzen und
     nicht erneut vorschlagen.
+24. Ein Lauf schreibt in seinen Berichtsordner genau eine Datei (Lauf_*.txt). Neue Ergebnisse kommen dort hinein, nicht in
+    eine weitere Datei; Personenbezogenes meldet Add-Private, damit es als Platzhalter darin steht.
 
 ## Regeln für Tests
 1. Nach Fachgebiet, nicht nach Version. Verhaltenstests (Funktion im Testmodul aufrufen, Ergebnis prüfen) vor Regex auf

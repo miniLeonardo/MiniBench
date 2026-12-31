@@ -647,7 +647,7 @@ function New-HtmlReport {
     $cls = @{ KRITISCH = 'crit'; WARNUNG = 'warn'; INFO = 'info'; OK = 'ok'; FEHLER = 'crit'; 'ÜBERSPRUNGEN' = 'skip'; REPARIERT = 'ok'; NEUSTART = 'info' }
     if ($NK) { $vc = 'crit'; $vt = 'Kritische Befunde' } elseif ($NW) { $vc = 'warn'; $vt = 'Warnungen vorhanden' } else { $vc = 'ok'; $vt = 'Keine Auffälligkeiten' }
     $modus = Get-ModeLabel
-    $kiLeaf = $(if ($kiFile) { Split-Path $kiFile -Leaf } else { 'KI-Analyse.txt' })
+    $kiLeaf = $(if ($laufdatei) { Split-Path $laufdatei -Leaf } else { 'Lauf_*.txt' })
     $css = Get-ReportCss
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
@@ -925,7 +925,7 @@ function New-HtmlReport {
         [void]$sb.Append('</tbody></table></div></details>')
     }
     [void]$sb.Append((Get-ReportJs))
-    [void]$sb.Append(('<footer>Ausgabeordner: {0} &middot; Protokolle und Rohdaten liegen in Anhang.zip. Für eine erweiterte Auswertung die Datei {1} in ein KI-Modell hochladen: Sie enthält Auftrag, Bericht und Rohdaten.{2}</footer></main></body></html>' -f (ConvertTo-HtmlText $OutputDir), (ConvertTo-HtmlText $kiLeaf), $(if ($script:DbSaved) { ' &middot; Datenbankeintrag: ' + (ConvertTo-HtmlText $script:DbSaved) } else { '' })))
+    [void]$sb.Append(('<footer>Ausgabeordner: {0} &middot; Alle Ergebnisse, Protokolle und Rohdaten stehen in der Datei {1}. Sie lässt sich für eine erweiterte Auswertung in ein KI-Modell hochladen.{2}</footer></main></body></html>' -f (ConvertTo-HtmlText $OutputDir), (ConvertTo-HtmlText $kiLeaf), $(if ($script:DbSaved) { ' &middot; Datenbankeintrag: ' + (ConvertTo-HtmlText $script:DbSaved) } else { '' })))
     [IO.File]::WriteAllText($Path, $sb.ToString(), (New-Object Text.UTF8Encoding($true)))
 }
 

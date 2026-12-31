@@ -58,7 +58,7 @@ public partial class DiagGui
         lblResult = Lbl("", 10.5f, true, UI.Text); lblResult.Anchor = AnchorStyles.Left; lblResult.AutoEllipsis = true;
         FlowLayoutPanel btns = new FlowLayoutPanel(); btns.AutoSize = true; btns.WrapContents = false; btns.BackColor = UI.Bg; btns.Anchor = AnchorStyles.Right;
         btnStopWait = UI.Secondary("Test beenden"); btnSkipStep = UI.SkipStepButton(); btnCancel = UI.Secondary("Abbrechen");
-        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("KI-Datei zeigen");
+        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("Laufdatei zeigen");
         btnExportRun = UI.Secondary("Lauf exportieren …"); btnHtml = UI.Primary("Bericht öffnen");
         btnHtml.Margin = new Padding(UI.S(UI.Abstand5), 0, 0, 0); btnHtml.MinimumSize = new Size(UI.S(150), UI.S(44));
         foreach (Button sb in new Button[] { btnStopWait, btnSkipStep, btnCancel, btnFolder, btnNew, btnKi, btnExportRun }) { sb.Margin = new Padding(UI.S(8), UI.S(6), 0, 0); sb.MinimumSize = new Size(0, UI.S(32)); }
@@ -488,7 +488,7 @@ public partial class DiagGui
         {
             barAll.Value = 100; barAll.Fill = nK > 0 ? UI.Crit : (nW > 0 ? Color.FromArgb(214, 140, 20) : UI.Ok); barAll.Invalidate();
             lblStep.Text = "Abgeschlossen";
-            lblCounter.Text = "Bericht und KI-Dateien liegen im Datenordner";
+            lblCounter.Text = "Das Ergebnis liegt als eine Datei im Datenordner";
             lblResult.Text = nK > 0 ? "Kritische Befunde gefunden" : (nW > 0 ? "Warnungen vorhanden" : "Keine Auff\u00E4lligkeiten");
             lblResult.ForeColor = nK > 0 ? UI.Crit : (nW > 0 ? UI.Warn : UI.Ok);
             btnHtml.Visible = File.Exists(htmlPath); btnFolder.Visible = Directory.Exists(outDir); btnKi.Visible = File.Exists(kiPath);
@@ -500,8 +500,8 @@ public partial class DiagGui
                 tabs.Selected = 1;
             }
             // ab v4.01 immer im Programmfenster (vorher nur mit der Option 1-Fenstermodus)
-            // ab v4.19 auch ohne HTML-Bericht: Die Ergebnisseite liest Textbericht und Anhang
-            else if (File.Exists(htmlPath) || (!String.IsNullOrEmpty(outDir) && File.Exists(System.IO.Path.Combine(outDir, "Diagnosebericht.txt"))))
+            // ab v4.24 liest die Ergebnisseite die Laufdatei; ohne sie (Schreibfehler) Textbericht und Anhang
+            else if (LaufBericht.HatBericht(outDir))
             {
                 PopulateResultDashboard();
                 runView.Visible = false;

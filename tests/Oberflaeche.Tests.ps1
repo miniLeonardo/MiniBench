@@ -127,6 +127,7 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Lauf.Textbericht' }
         @{ Fall = 'Lauf.KiDatei' }
         @{ Fall = 'Lauf.Anhang' }
+        @{ Fall = 'Lauf.Laufdatei' }
         @{ Fall = 'Ergebnis.Ansichten' }
         @{ Fall = 'Ergebnis.Laufwahl' }
         @{ Fall = 'Vergleich.Seite' }

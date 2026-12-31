@@ -97,7 +97,7 @@ function Initialize-Bench {
     try { [void](Start-BenchSensors) } catch { }
 }
 
-# Vergleich mit den gewählten Systemen: Bericht, Oberfläche (Reiter Leistung) und KI-Datei
+# Vergleich mit den gewählten Systemen: Bericht, Oberfläche (Reiter Leistung) und Laufdatei
 function Add-BenchComparison {
     if (-not $script:CmpSystems.Count) { return }
     $script:CmpRows = @(Get-CompareRows)
@@ -730,7 +730,7 @@ Invoke-Section 'Benchmark: Auswertung und Vergleich' {
             $script:BenchResults | Select-Object @{n = 'Computer'; e = { $env:COMPUTERNAME } }, @{n = 'Modell'; e = { $script:Facts['System'] } }, @{n = 'Datum'; e = { (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv) } },
                 Gruppe, Komponente, Messung, @{n = 'Wert'; e = { $_.Wert.ToString($inv) } }, Einheit, Index, Status, Referenz, Vergleich, Hinweis |
                 Export-Csv -Path (Join-Path $RawDir 'Benchmark.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
-            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv im Anhang'
+            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv in den Rohdaten der Laufdatei'
         } catch { }
         $bw = @($script:BenchResults | Where-Object Status -eq 'Warnung').Count
         $grps = @($script:BenchGroupOrder | Where-Object { (Get-BenchGroup $_).Anzahl })

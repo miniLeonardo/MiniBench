@@ -5,11 +5,11 @@ BeforeAll {
     # Kern\Datenordner.ps1 nur als einzelne Funktionen laden: der Teil ermittelt beim Laden sofort den Datenordner
     # (unter Windows Dokumente\Leos Minibench samt Referenzdateien, unter Linux scheitert Join-Path an einem leeren
     # Dokumente-Pfad und das Testmodul lädt gar nicht).
-    Import-MinibenchTestModule -Parts 'Kern\Risiko.ps1', 'Kern\Modulvertrag.ps1', 'Kern\Geraeteidentitaet.ps1', 'Kern\Datenpflege.ps1', 'Kern\Referenzen_Eingebettet.ps1', 'Kern\Referenz_Vergleich.ps1', 'Kern\Berichtshilfen.ps1' `
+    Import-MinibenchTestModule -Parts 'Kern\Risiko.ps1', 'Kern\Modulvertrag.ps1', 'Kern\Geraeteidentitaet.ps1', 'Kern\Laufdatei.ps1', 'Kern\Datenpflege.ps1', 'Kern\Referenzen_Eingebettet.ps1', 'Kern\Referenz_Vergleich.ps1', 'Kern\Berichtshilfen.ps1' `
         -Functions 'Read-JsonFile', 'ConvertTo-ValueTable', 'Get-DbEntries', 'Get-DbLatest', 'Get-SafeName', 'Save-DbEntry', 'Get-CurrentRefValues', 'Import-BenchReference', 'Get-Median', 'Add-Line',
                    'Test-WritableDir', 'Resolve-DataDir', 'Test-IsNetworkPath', 'Initialize-DbDir',
                    'Test-EntryIsNotebook', 'Test-DbEntryIsBattery', 'Update-BenchReferenceMedians',
-                   'Import-LegacyFolder', 'Import-SingleRunItem', 'Import-ArchiveRun', 'Import-JsonRun', 'Import-LegacyRun', 'Import-RunFromDirWithJson', 'Get-ImportGeraetId', 'Get-DbDuplikatMeldung', 'Get-DbDeviceRuns', 'Get-AblageName', 'Get-FreierName', 'Get-LaufName' `
+                   'Import-LegacyFolder', 'Import-SingleRunItem', 'Import-LaufdateiRun', 'Import-ArchiveRun', 'Import-JsonRun', 'Import-LegacyRun', 'Import-RunFromDirWithJson', 'Get-ImportGeraetId', 'Get-DbDuplikatMeldung', 'Get-DbDeviceRuns', 'Get-AblageName', 'Get-FreierName', 'Get-LaufName' `
         -Setup @'
 $script:DbFormat = 'PC-Diagnose-DB/2'
 $script:Report = New-Object System.Text.StringBuilder
@@ -916,6 +916,27 @@ Describe 'Lauf importieren und Verknüpfung (.minibench, .zip, .json, Ordner)' {
 
         $msg2 = MinibenchTest\Import-SingleRunItem $pkg
         $msg2 | Should -Match 'bereits in der Datenbank'
+    }
+    # ab v4.24: Die Laufdatei allein genügt für den Import; statt des PC-Namens steht ein Platzhalter darin
+    It 'importiert eine einzelne Laufdatei: <Fall>' -ForEach @(
+        @{ Fall = 'Gerät unbekannt'; Bekannt = $false; Pc = 'PC-A1B2C3' }
+        @{ Fall = 'Gerät bekannt'; Bekannt = $true; Pc = 'WERKSTATT-7' }
+    ) {
+        $env = New-ImportTestEnv; $kennung = 'G-a1b2c3d4e5f6'
+        if ($Bekannt) { [IO.File]::WriteAllText((Join-Path $env.DbDir 'WERKSTATT-7_20261001_100000.json'), (@{ Format = 'PC-Diagnose-DB/2'; Name = 'W'; Computer = 'WERKSTATT-7'; Geraet = @{ Id = $kennung; Guete = 'hoch' }; Datum = '2026-10-01 10:00'; Werte = @{ 'CPU|MT' = 1 } } | ConvertTo-Json -Depth 4)) }
+        $r = '#' * 100
+        $js = @{ Format = 'PC-Diagnose-DB/2'; Name = 'Test <PC>'; Computer = '<PC>'; Geraet = @{ Id = $kennung; Guete = 'hoch' }; Datum = '2026-12-31 15:07'; Ordner = 'Berichte\<PC>_20261231_1507'; Werte = @{ 'CPU|MT' = 1200 } } | ConvertTo-Json -Depth 5 -Compress
+        $f = Join-Path (New-TestDir 'laufdatei') 'Lauf_20261231_1507.txt'
+        $text = "$r`r`n#  LEOS MINIBENCH 4.24: ERGEBNIS EINES LAUFS`r`n$r`r`nx`r`n`r`n$r`r`n#  ÜBERBLICK`r`n$r`r`nErstellt : 31.12.2026 15:07 bis 15:16 Uhr`r`n`r`n$r`r`n#  DATENBANKEINTRAG (JSON)`r`n$r`r`n$js`r`n"
+        [IO.File]::WriteAllText($f, $text, [Text.Encoding]::UTF8)
+        MinibenchTest\Import-SingleRunItem $f | Should -Match 'keine vollständige Laufdatei'
+        [IO.File]::WriteAllText($f, ($text + "`r`n$r`r`n#  ENDE DER DATEN`r`n$r`r`n"), [Text.Encoding]::UTF8)
+        MinibenchTest\Import-SingleRunItem $f | Should -Match 'erfolgreich importiert'
+        $neu = @(Get-ChildItem -LiteralPath $env.DbDir -Filter "$($Pc)_20261231*.json"); $neu.Count | Should -Be 1
+        $e = Get-Content -LiteralPath $neu[0].FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        $e.Computer | Should -Be $Pc; $e.Name | Should -Be "Test $Pc"
+        Join-Path (Join-Path $env.Root $e.Ordner) 'Lauf_20261231_1507.txt' | Should -Exist
+        MinibenchTest\Import-SingleRunItem $f | Should -Match 'bereits in der Datenbank'
     }
     # ab v4.14 (Idee 5): gleiche Gerätekennung und gleiches Datum gelten auch unter anderem Computernamen als doppelt
     It 'erkennt einen Lauf desselben Geräts unter anderem Computernamen als doppelt' {

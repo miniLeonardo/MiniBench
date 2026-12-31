@@ -6,12 +6,12 @@
 
 **Portable Diagnose-, Benchmark-, Stresstest-, Reparatur- und Optimierungs-Suite für Windows 10 & 11.**
 
-[![Version](https://img.shields.io/badge/Version-4.23%20Vorabversion-0284c7.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-4.24%20Vorabversion-0284c7.svg)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/Changelog-MD-6366f1.svg)](CHANGELOG.md)
 [![Lizenz](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Plattform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078d4.svg)]()
 [![Laufzeit](https://img.shields.io/badge/PowerShell-5.1%20%7C%20C%23%205-1e293b.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-1320%2B%20bestanden-22c55e.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-1330%2B%20bestanden-22c55e.svg)](tests/)
 [![Portabel](https://img.shields.io/badge/USB-Zero--Footprint-f59e0b.svg)]()
 
 <br/>
@@ -27,7 +27,7 @@
 
 <br/><br/>
 
-<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.23 Oberfläche" width="850" />
+<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.24 Oberfläche" width="850" />
 
 <br/><br/>
 
@@ -90,7 +90,7 @@ Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\�
 * **Keine Rückstände (Zero-Footprint):** Alle erzeugten Daten verbleiben im Ordner `Minibench-Daten\` auf dem Stick. Am Ende jedes Durchlaufs prüft eine Rückstandskontrolle das Zielsystem und entfernt temporäre Spuren vollständig.
 * **Vollständiges Rollback:** Jede Systemänderung wird mit Zeitstempel, Originalwert und Gegenbefehl im Änderungsprotokoll dokumentiert. Über die Seite *Änderungen* können Anpassungen gezielt zurückgesetzt werden.
 * **Sicherheitseingriffe:** Vor tiefgreifenden Eingriffen wird automatisch ein Windows-Systemwiederherstellungspunkt angelegt. Zerstörende Aktionen (z. B. Laufwerksbereinigungen) erfordern die Bestätigung der Seriennummer.
-* **Anonymisierte KI-Diagnosedatei:** Erzeugt zu jedem Lauf eine datenschutzkonforme `KI-Datei.txt`, die direkt in moderne Sprachmodelle (Gemini, Claude, ChatGPT) eingefügt werden kann, um gezielte Handlungsempfehlungen zu erhalten.
+* **Eine Datei je Lauf (ab 4.24):** `Lauf_<Datum>_<Uhrzeit>.txt` enthält Befunde, Bericht, Messreihen und Rohdaten. Namen und Seriennummern sind durch Platzhalter ersetzt, die Datei lässt sich deshalb direkt in ein KI-Modell (Gemini, Claude, ChatGPT) hochladen. HTML- und Textbericht entstehen auf Knopfdruck.
 
 ---
 

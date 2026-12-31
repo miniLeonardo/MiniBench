@@ -5,10 +5,17 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.23 (31.12.2026), Vorabversion
-Commit "Vorabversion v4.23: Startseite mit den verbauten Teilen, Befunde des Bedientests", unter Windows (ULB-PC10039) mit Bauen.cmd
-gebaut. Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.23 und
+## Stand: Version 4.24 (31.12.2026), Vorabversion
+Commit "Vorabversion v4.24: Eine Datei je Lauf, schnellerer erster Start", unter Windows (ULB-PC10039) mit Bauen.cmd
+gebaut. Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.24 und
 $Vorabversion = $false in src\Kern\Version.ps1; dort steht auch, was das Kennzeichen bewirkt.
+
+Inhalt von 4.24 (Doku\Änderungen_v4.24.txt): Ein Lauf schreibt nur Lauf_<Datum>_<Uhrzeit>.txt (Aufbau und Leser in
+Kern\Laufdatei.ps1, Erzeuger New-Laufdatei in Bericht\KI-Datei.ps1, Leser der Oberfläche LaufBericht.LiesLaufdatei). Wer
+den Aufbau ändert, ändert alle drei. Namen stehen als Platzhalter darin, Zuordnung im Datenbankeintrag (Platzhalter).
+HTML und Text entstehen unter Weitergeben (BerichtHtml.cs); New-HtmlReport läuft nur noch mit -HtmlBericht. Entscheidung
+Leonardo: HTML-Bericht rein optional, möglichst eine Datei. Bauen.cmd legt der exe die übersetzte Oberfläche bei
+(-OberflaecheUebersetzen, LegeOberflaecheAb).
 
 Inhalt von 4.23 (Doku\Änderungen_v4.23.txt): Aufgabenteilung (Rückmeldung Leonardo): Start = was in diesem PC steckt, was
 auffällt, was zu tun ist; Ergebnisse = Messwerte, Verlauf, Vergleich, Bericht. Nichts davon auf Start wiederholen. Zeichnung
@@ -236,11 +243,16 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
     ("übernommen aus Testen.cmd" in Stand.txt). Ursache des abgeschnittenen "(ausgefa" nicht gefunden (siehe Grenzen).
 28. 4.19 (Vorabversion) von Hand bestätigen: ein echter Lauf bis zur Ergebnisseite, ältere Läufe und Läufe anderer Geräte
     öffnen, Vergleich, Weitergeben (Speichern jeder Art), Bedienung mit der Tastatur, 125 und 150 % auf einem Bildschirm
-    mit dieser Skalierung. Entscheidung Leonardo offen: ob der HTML-Bericht später nur noch auf Wunsch entsteht.
+    mit dieser Skalierung. HTML-Bericht seit 4.24 nur auf Wunsch.
 29. 4.20 (Vorabversion) von Hand bestätigen: Speichertimings laut SPD-Chip auf einem PC mit PawnIO (DDR4 und DDR5),
     Stromverbrauchsrechner, Vergleich mit Hinzufügen und Entfernen.
 30. 4.22 (Vorabversion) von Hand bestätigen: Geräteliste mit Maus und Tastatur, Auf- und Zuklappen im schmalen Fenster,
     Vergleich über Haken, Entf und F2 in der Liste, Abgleich mit dem Netzlaufwerk aus "Verwalten", 125 und 150 %.
+31. 4.24 (Vorabversion) von Hand bestätigen: ein echter Lauf mit Benchmark und Lasttest (genau eine Datei im
+    Berichtsordner, echte Namen auf der Ergebnisseite), erster Start ohne "übersetzt" in Start.log, Import einer
+    Laufdatei auf einem zweiten Stick, Prozessorgrafik auf ULB-PC10039 nur einmal gemessen.
+32. Lauf vom 31.12.2026 auf ULB-PC10039: eine thermische Drosselung ergibt zehn einzelne Leistungswarnungen. Vorschlag an
+    Leonardo: Befunde mit gemeinsamer Ursache bündeln. Offen ist auch, ob New-HtmlReport entfallen kann.
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
@@ -358,7 +370,7 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
     bleibt eine waagerechte Bildlaufleiste stehen. Eine Leinwand nach dem Ändern der Breite mit Neu() ganz malen.
 
 ## Letzter Commit
-Vorabversion v4.23 (lokal von Bauen.cmd). Vorgänger: e2de32a Vorabversion v4.22, 6bf4ea4 Vorabversion v4.21, 1b333d4 Vorabversion v4.20, ab6b9e9 Vorabversion v4.19, f0d8ef7 Release v4.18. Davor:
+Vorabversion v4.24 (lokal von Bauen.cmd). Vorgänger: 5b62cc2 Vorabversion v4.23, e2de32a Vorabversion v4.22, 6bf4ea4 Vorabversion v4.21, 1b333d4 Vorabversion v4.20, ab6b9e9 Vorabversion v4.19, f0d8ef7 Release v4.18. Davor:
 Release-Commit v4.18 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
 2e81a04 Doku: Befunde 23 bis 26 aus den Läufen vom 07.12.2026 (6600K),
 73ce80a Doku: Ideen 28 bis 37 nach der Durchsicht von 4.17,

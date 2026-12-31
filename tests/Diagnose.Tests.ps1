@@ -128,6 +128,13 @@ Describe 'XMP/EXPO-Erkennung (Test-RamProfile)' {
         $f[0].Befund | Should -Match 'XMP/EXPO/DOCP inaktiv'
     }
 
+    It 'verlöteter LPDDR-Speicher bekommt keinen Rat zum XMP-Profil (ab v4.24)' {
+        Set-ModuleVar 'Findings' (New-Object System.Collections.Generic.List[object])
+        MinibenchTest\Test-RamProfile @([pscustomobject]@{ PartNumber = 'K3KL8L80CM-MGCT'; ConfiguredClockSpeed = 6000; Speed = 6400 }) 'LPDDR5'
+        @(Get-ModuleVar 'Findings').Count | Should -Be 0
+        (Get-ModuleVar 'Report').ToString() | Should -Match 'Verlöteter Speicher'
+    }
+
     It 'erkennt aktives Profil, wenn Takt dem Nenntakt entspricht' {
         Set-ModuleVar 'Findings' (New-Object System.Collections.Generic.List[object])
         $mods = @(

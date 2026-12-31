@@ -124,6 +124,13 @@ Describe 'Rendertest: Grafikeinheiten erkennen und auswählen' {
         $a = @(MinibenchTest\Get-RenderAdapters $raw)
         $a.Count | Should -Be 1; $a[0].Art | Should -Be 'dGPU'
     }
+    # Praxistest 31.12.2026: MirrorOp meldet die Prozessorgrafik ein zweites Mal, mit eigener LUID
+    It 'eine virtuelle Anzeige unter dem Namen der Prozessorgrafik zählt nicht, zwei echte gleiche Karten schon (ab v4.24)' {
+        $raw = @((New-Ad 0 'Intel(R) Iris(R) Xe Graphics' 0x8086 11), (New-Ad 1 'Intel(R) Iris(R) Xe Graphics' 0x8086 22))
+        @(MinibenchTest\Get-RenderAdapters $raw @('MirrorOp Virtual Graphics Adaptor', 'Intel(R) Iris(R) Xe Graphics')).Count | Should -Be 1
+        @(MinibenchTest\Get-RenderAdapters $raw @('Intel(R) Iris(R) Xe Graphics', 'Intel(R) Iris(R) Xe Graphics')).Count | Should -Be 2
+        @(MinibenchTest\Get-RenderAdapters $raw @()).Count | Should -Be 2 -Because 'ohne Geräteliste wird nichts aussortiert'
+    }
     It 'ohne Hardware (Remotedesktop): leer' {
         @(MinibenchTest\Get-RenderAdapters @((New-Ad 0 'Microsoft Basic Render Driver' 0x1414 1 $true))).Count | Should -Be 0
     }

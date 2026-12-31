@@ -19,12 +19,12 @@ BeforeDiscovery {
         # ab v2.65: Auswahl der Grafikeinheit, Datenträger zusammen mit Grafik (Praxistest 02.10.: startete nicht)
         @{ Name = 'Lasttest nur Prozessorgrafik'; Argumente = @('-Module', 'Lasttest', '-LastGpuMinuten', '1', '-GpuAnzeige', 'Aus', '-GpuAuswahl', 'Prozessorgrafik'); Abschnitt = 'LASTTEST'; Muster = 'Grafik\s+: \d\d:\d\d:\d\d, Intel\(R\) UHD Graphics 730 \(Prozessorgrafik\)' }
         @{ Name = 'Lasttest Datenträger und Grafik'; Argumente = @('-Module', 'Lasttest', '-LastDiskMinuten', '1', '-LastDiskLaufwerk', 'C', '-LastGpuMinuten', '1', '-GpuAnzeige', 'Aus'); Abschnitt = 'LASTTEST'; Umgebung = @{ MINIBENCH_TEST_VOLUME = '1' }; Muster = '(?s)Grafik\s+: \d\d:\d\d:\d\d, NVIDIA.*Datenträger\s+: \d\d:\d\d:\d\d, Laufwerk C:' }
-        @{ Name = 'Diagnose im schnellen Modus'; Argumente = @('-Module', 'Diagnose', '-DiagProfil', 'Benutzerdefiniert', '-DiagOptionen', 'Updatesuche,Energieanalyse,RamTest', '-SchnellerModus'); Abschnitt = 'SYSTEM UND BETRIEBSSYSTEM'; Muster = 'Ablauf       : schneller Modus' }
+        @{ Name = 'Diagnose im schnellen Modus'; Argumente = @('-Module', 'Diagnose', '-DiagProfil', 'Benutzerdefiniert', '-DiagOptionen', 'Updatesuche,Energieanalyse,RamTest', '-SchnellerModus'); Abschnitt = 'SYSTEM UND BETRIEBSSYSTEM'; Muster = 'Ablauf\s+: schneller Modus' }
         # ab v2.8: Modul Optimierung (Registry gibt es unter Linux nicht, die Einträge enden als Fehler; geprüft wird der Ablauf)
         @{ Name = 'Optimierung'; Argumente = @('-Module', 'Optimierung', '-Optimierungen', 'WerbeId,TelemetrieDienste,Feedback,UnbekannteId', '-OptOhneWiederherstellungspunkt'); Abschnitt = 'OPTIMIERUNG: ERGEBNIS'; Muster = '(?s)Unbekannt und übergangen \(anderer Katalogstand\?\): UnbekannteId.*Kennzahlen vorher und nachher.*von 3 Einträgen angewendet' }
         # ab v3.86: Neue Integrationsfaelle fuer Wartung und Diagnose vollstaendig
         @{ Name = 'Wartung'; Argumente = @('-Module', 'Wartung', '-Reparaturen', 'Temp,Prefetch,Leerlaufaufgaben', '-OhneWiederherstellungspunkt'); Abschnitt = 'REPARATUR' }
-        @{ Name = 'Diagnose vollstaendig'; Argumente = @('-Module', 'Diagnose', '-DiagProfil', 'Benutzerdefiniert', '-DiagOptionen', 'Ereignisse,Integritaet,Netzwerk'); Abschnitt = 'SYSTEM UND BETRIEBSSYSTEM' }
+        @{ Name = 'Diagnose vollstaendig'; Argumente = @('-HtmlBericht', '-Module', 'Diagnose', '-DiagProfil', 'Benutzerdefiniert', '-DiagOptionen', 'Ereignisse,Integritaet,Netzwerk'); Abschnitt = 'SYSTEM UND BETRIEBSSYSTEM' }
     )
     $global:LaufFehlerFaelle = @(
         @{ Name = 'Lasttest Grafik mit Treiber-Reset'; Argumente = @('-Module', 'Lasttest', '-LastGpuMinuten', '1', '-GpuAnzeige', 'Aus'); Umgebung = @{ MINIBENCH_TEST_GPU_FEHLER = 'reset' }; Muster = 'Treiber-Reset \(TDR\) während des Lasttests auf NVIDIA GeForce RTX 3060' }
@@ -79,10 +79,11 @@ Describe 'Gesamtlauf <Name>' -ForEach $global:LaufFaelle -Skip:$global:LaufSkip 
     It 'Bericht enthält das erwartete Ergebnis' -Skip:(-not $Muster) {
         $script:L.Bericht | Should -Match $Muster
     }
-    It 'lokaler Arbeitsordner ist nach dem Lauf gelöscht und Anhang.zip liegt im Berichtsordner' {
+    It 'lokaler Arbeitsordner ist nach dem Lauf gelöscht, im Berichtsordner liegt genau eine Datei (ab v4.24)' {
         @(Get-ChildItem -LiteralPath (Join-Path $script:L.Wurzel 'Temp') -Recurse -Directory -Filter 'Lauf_*' -ErrorAction SilentlyContinue).Count | Should -Be 0
-        Join-Path $script:L.Ordner 'Anhang.zip' | Should -Exist
-        Join-Path $script:L.Ordner 'Anhang' | Should -Not -Exist
+        $namen = @(Get-ChildItem -LiteralPath $script:L.Ordner -Force | ForEach-Object { $_.Name -replace '^Lauf_\d{8}_\d{4}\.txt$', 'Laufdatei' } | Sort-Object)
+        $namen | Should -Be $(if ($Argumente -contains '-HtmlBericht') { @('Diagnosebericht.html', 'Laufdatei') } else { @('Laufdatei') })
+        @(Get-ChildItem -LiteralPath (Split-Path $script:L.Ordner -Parent) -File).Count | Should -Be 0 -Because 'das Dashboard entsteht nur noch auf Wunsch'
     }
     It 'endet mit DONE und einem Bericht' {
         $script:L.Ereignisse | Where-Object { $_ -like '@@DONE|*' } | Should -Not -BeNullOrEmpty -Because ($script:L.Fehlerausgabe + ($script:L.Ausgabe | Select-Object -Last 15) -join "`n")
@@ -90,7 +91,7 @@ Describe 'Gesamtlauf <Name>' -ForEach $global:LaufFaelle -Skip:$global:LaufSkip 
     }
     It 'Bericht hat Inhalt: Abschnitt des Moduls, Befunde und Testergebnisse' {
         $script:L.Bericht | Should -Match ([regex]::Escape($Abschnitt))
-        $script:L.Bericht | Should -Match 'ERGEBNIS: \d+ kritisch'
+        $script:L.Bericht | Should -Match 'Ergebnis\s*: \d+ kritisch'
         ($script:L.Bericht -split "`r?`n").Count | Should -BeGreaterThan 40
     }
     It 'kein Abschnitt bricht ab und kein Modul bleibt ohne Ergebnis' {
@@ -112,25 +113,21 @@ Describe 'Gesamtlauf <Name>' -ForEach $global:LaufFaelle -Skip:$global:LaufSkip 
         [int]$k.Abschnitte | Should -BeGreaterThan 0
         [int]$k.Zeiten | Should -BeGreaterThan 0
         [int]$k.Tests | Should -BeGreaterThan 0
-        # genau so viele Messreihen, wie im Anhang stehen (im Zeitraffer endet eine kurze Last auch ohne Sensorwert)
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zeilen = @{ 'Benchmark.csv' = 0; 'Lasttest-Verlauf.csv' = 0 }
-        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $script:L.Ordner 'Anhang.zip'))
-        try {
-            foreach ($e in $zip.Entries) {
-                if (-not $zeilen.ContainsKey($e.Name)) { continue }
-                $r = New-Object IO.StreamReader($e.Open(), [Text.Encoding]::UTF8)
-                try { $zeilen[$e.Name] = [math]::Max(0, @($r.ReadToEnd().Trim() -split "`r?`n" | Where-Object { $_ }).Count - 1) } finally { $r.Dispose() }
-            }
-        } finally { $zip.Dispose() }
+        # genau so viele Messreihen, wie in den Rohdaten stehen (im Zeitraffer endet eine kurze Last auch ohne Sensorwert)
+        $zeilen = @{ 'Benchmark.csv' = 0; 'Lasttest-Verlauf.csv' = 0 }; $datei = ''
+        foreach ($z in ($script:L.Bericht -split "`r?`n")) {
+            if ($z -match '^--- DATEI: (.+?) -+$') { $datei = $Matches[1]; continue }
+            if ($z -like '####*') { $datei = '' }
+            if ($datei -and $z -and $zeilen.ContainsKey($datei)) { $zeilen[$datei]++ }
+        }
+        foreach ($n in @($zeilen.Keys)) { if ($zeilen[$n]) { $zeilen[$n]-- } }
         [int]$k.Lasttest | Should -Be $zeilen['Lasttest-Verlauf.csv'] -Because 'jede Zeile von Lasttest-Verlauf.csv ist ein Messpunkt'
         [int]$k.Messwerte | Should -Be $zeilen['Benchmark.csv'] -Because 'jede Zeile von Benchmark.csv ist ein Messwert'
-        if ($Argumente[1] -match 'Benchmark') { [int]$k.Messwerte | Should -BeGreaterThan 0 }
+        if (($Argumente -join ' ') -match '-Module Benchmark') { [int]$k.Messwerte | Should -BeGreaterThan 0 }
     }
-    It 'HTML-Bericht entsteht' {
+    It 'HTML-Bericht entsteht nur auf Wunsch' {
+        if ($Argumente -notcontains '-HtmlBericht') { $script:L.Html | Should -BeNullOrEmpty; return }
         $script:L.Html | Should -Match '<html'
-        # ab v2.7: Benchmark mit eigenem Abschnitt Sensoren
-        if ($Argumente -contains 'Benchmark' -or $Argumente -contains 'Benchmark,Lasttest') { $script:L.Html | Should -Match '<h2>Sensoren während des Benchmarks</h2>' }
     }
 }
 

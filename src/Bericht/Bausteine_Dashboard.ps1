@@ -59,6 +59,9 @@ function Export-BenchDashboardData {
                 }
             }
             if ($lines.Count -gt 1) { break }
+            # ab v4.24: Messreihen aus der Laufdatei
+            foreach ($fn in $FileNames) { $lines = @(Get-LaufdateiZeilen $cand $fn); if ($lines.Count -gt 1) { break } }
+            if ($lines.Count -gt 1) { break }
 
             $zipPath = Join-Path $cand 'Anhang.zip'
             if (Test-Path -LiteralPath $zipPath) {
@@ -175,6 +178,8 @@ function Export-BenchDashboardData {
         }
         foreach ($cand in $candidates) {
             if (-not (Test-Path -LiteralPath $cand)) { continue }
+            $laufPfad = Get-Laufdatei $cand
+            if ($laufPfad) { $lt = Get-LaufdateiBericht $laufPfad; if ($lt) { return $lt } }
             $txtPath = Join-Path $cand 'Diagnosebericht.txt'
             if (Test-Path -LiteralPath $txtPath) {
                 try { return [System.IO.File]::ReadAllText($txtPath, [System.Text.Encoding]::UTF8) } catch { }
@@ -807,6 +812,11 @@ function Export-BenchDashboardData {
                 $reportUrl = $reportUrl -replace '^Berichte/', ''
             }
             $reportUrl = $reportUrl.TrimStart('/')
+            # ab v4.24: Läufe ohne HTML-Bericht verweisen auf ihre Laufdatei, nicht auf eine Seite, die es nicht gibt
+            if ($repDir -and $reportUrl -match '^([^/]+)/Diagnosebericht\.html$' -and -not (Test-Path -LiteralPath (Join-Path $repDir ($reportUrl -replace '/', '\')))) {
+                $lf = Get-Laufdatei (Join-Path $repDir $Matches[1])
+                if ($lf) { $reportUrl = ($reportUrl -replace '/.*$', '/') + (Split-Path $lf -Leaf) }
+            }
         }
 
                 $pProf = if (Get-Command Get-SystemPowerProfile -ErrorAction SilentlyContinue) { Get-SystemPowerProfile -Entry $j } else { $null }

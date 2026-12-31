@@ -1,8 +1,9 @@
-﻿// Liest den Berichtsordner eines Laufs für die Ergebnisseite (ab v4.19, Idee 55): Kopf, Befunde, Zeiten und Abschnitte aus
-// Diagnosebericht.txt, Messwerte, Sensorverlauf und Bildzeiten aus Anhang.zip, die Einzeltests aus der KI-Datei.
+﻿// Liest das Ergebnis eines Laufs für die Ergebnisseite. Ab v4.24 steht alles in einer Datei, Lauf_<Datum>_<Uhrzeit>.txt
+// (Aufbau in Kern\Laufdatei.ps1): Überblick, Befunde, Zeiten, Einzeltests, Bericht und die Messreihen als Rohdaten.
 //
-// Alte und neue Läufe gehen denselben Weg: Der Textbericht hat seit Version 2 denselben Aufbau, deshalb braucht es keine
-// eigene Datei für die Oberfläche. Der Aufbau des Textberichts ist damit ein Vertrag (Selbsttest Lauf.Textbericht).
+// Läufe bis v4.23 bleiben lesbar (ab v4.19, Idee 55): Kopf, Befunde, Zeiten und Abschnitte aus Diagnosebericht.txt, Messwerte,
+// Sensorverlauf und Bildzeiten aus Anhang.zip, die Einzeltests aus der KI-Datei. Der Bericht hat seit Version 2 denselben
+// Aufbau, deshalb gehen alte und neue Läufe denselben Weg (Selbsttests Lauf.Textbericht und Lauf.Laufdatei).
 // Fehlt eine Datei oder passt eine Zeile nicht, bleibt die Liste leer; die Seite sagt dann, was fehlt. Nichts wird geschätzt.
 
 // Tabelle, Schlüsselzeilen oder freier Text eines Abschnitts
@@ -96,7 +97,11 @@ public class BerichtVerlauf
 public class LaufBericht
 {
     public string Ordner = "", Rohtext = "";
-    public bool HatText, HatAnhang, AusKiDatei;
+    public bool HatText, HatAnhang;
+    public bool Anonym;                                         // statt Namen und Seriennummern stehen Platzhalter im Text
+    public string Datei = "";                                   // Laufdatei (ab v4.24), sonst leer
+    string[] laufZeilen;                                        // ihr Inhalt, Platzhalter aufgelöst
+    readonly Dictionary<string, string> rohdaten = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     // Kopf
     public string Start = "", Ende = "", Dauer = "", Module = "", Energie = "", Version = "", Zuverlaessigkeit = "";
     public int NK = -1, NW = -1, NI = -1;
@@ -131,25 +136,72 @@ public class LaufBericht
         return m.Success ? ZahlDe(m.Value) : double.NaN;
     }
 
-    public static LaufBericht Lade(string ordner)
+    // Neueste Laufdatei eines Ordners, leer = keine
+    public static string Laufdatei(string ordner)
+    {
+        try
+        {
+            if (String.IsNullOrEmpty(ordner) || !Directory.Exists(ordner)) return "";
+            string[] f = Directory.GetFiles(ordner, "Lauf_*.txt"); Array.Sort(f, StringComparer.OrdinalIgnoreCase); return f.Length > 0 ? f[f.Length - 1] : "";
+        }
+        catch { return ""; }
+    }
+    public static bool HatBericht(string ordner) { return Laufdatei(ordner).Length > 0 || (!String.IsNullOrEmpty(ordner) && File.Exists(System.IO.Path.Combine(ordner, "Diagnosebericht.txt"))); }
+
+    public static LaufBericht Lade(string ordner) { return Lade(ordner, null); }
+    // namen: Zuordnung Platzhalter -> Klartext aus dem Datenbankeintrag (Feld Platzhalter), null = nicht vorhanden
+    public static LaufBericht Lade(string ordner, Dictionary<string, string> namen)
     {
         LaufBericht b = new LaufBericht(); b.Ordner = ordner ?? "";
         if (b.Ordner.Length == 0 || !Directory.Exists(b.Ordner)) return b;
+        b.Datei = Laufdatei(b.Ordner);
+        try { if (b.Datei.Length > 0 && b.LiesLaufdatei(namen)) return b; }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("LaufBericht: " + ex.Message); }
         b.HatAnhang = File.Exists(System.IO.Path.Combine(b.Ordner, "Anhang.zip")) || File.Exists(System.IO.Path.Combine(b.Ordner, "Benchmark.csv")) || Directory.Exists(System.IO.Path.Combine(b.Ordner, "Anhang"));
         string txt = System.IO.Path.Combine(b.Ordner, "Diagnosebericht.txt");
         try
         {
             if (File.Exists(txt)) b.LiesText(File.ReadAllText(txt, Encoding.UTF8));
-            else foreach (string ki in b.KiDateien()) { string t = TextAusKi(File.ReadAllLines(ki, Encoding.UTF8)); if (t.Length > 0) { b.AusKiDatei = true; b.LiesText(t); break; } }
+            else foreach (string ki in b.KiDateien()) { string t = TextAusKi(File.ReadAllLines(ki, Encoding.UTF8)); if (t.Length > 0) { b.Anonym = true; b.LiesText(t); break; } }
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("LaufBericht: " + ex.Message); }
         return b;
     }
 
-    // KI-Dateien des Laufs, die vollständige zuerst (die Kurzfassung enthält den Bericht nicht)
+    bool LiesLaufdatei(Dictionary<string, string> namen)
+    {
+        string t = File.ReadAllText(Datei, Encoding.UTF8); bool ersetzt = Rx(t.Substring(0, Math.Min(t.Length, 1500)), "Namen und Seriennummern: durch Platzhalter").Success;
+        if (ersetzt && namen != null && namen.Count > 0) t = Klartext(t, namen); else Anonym = ersetzt;
+        string[] z = t.Replace("\r\n", "\n").Split('\n'); string bericht = TextAusKi(z); if (bericht.Length == 0) { Anonym = false; return false; }
+        laufZeilen = z; bool roh = false; string name = ""; StringBuilder inhalt = new StringBuilder();
+        for (int i = 0; i < z.Length; i++)
+        {
+            bool titel = z[i].StartsWith("#  ", StringComparison.Ordinal) && i > 0 && z[i - 1].StartsWith("####", StringComparison.Ordinal);
+            System.Text.RegularExpressions.Match m = roh && !titel ? Rx(z[i], @"^--- DATEI: (.+?)(?: \[gekürzt[^\]]*\])? -+$") : System.Text.RegularExpressions.Match.Empty;
+            if (titel || m.Success) { if (name.Length > 0) rohdaten[name] = inhalt.ToString(); name = ""; inhalt.Length = 0; }
+            if (titel) roh = z[i].StartsWith("#  ROHDATEN", StringComparison.Ordinal); else if (m.Success) name = m.Groups[1].Value.Trim(); else if (name.Length > 0 && !(z[i].StartsWith("####", StringComparison.Ordinal) && z[i].Trim('#').Length == 0)) inhalt.Append(z[i]).Append('\n');
+        }
+        if (name.Length > 0) rohdaten[name] = inhalt.ToString();
+        HatAnhang = rohdaten.Count > 0; LiesText(bericht); return true;
+    }
+
+    // Platzhalter wie <PC> oder <SERIENNR-2> durch den Klartext ersetzen; unbekannte bleiben stehen
+    public static string Klartext(string text, Dictionary<string, string> namen)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(text ?? "", @"<[A-ZÄÖÜ][A-ZÄÖÜ-]*(?:-\d+)?>", delegate(System.Text.RegularExpressions.Match m) { string v; return namen.TryGetValue(m.Value, out v) ? v : m.Value; });
+    }
+
+    // KI-Dateien eines Laufs bis v4.23, die vollständige zuerst (die Kurzfassung enthält den Bericht nicht)
     string[] KiDateien() { try { return Directory.Exists(Ordner) ? Directory.GetFiles(Ordner, "KI-Analyse_*.txt") : new string[0]; } catch { return new string[0]; } }
 
-    // Einigen Läufen fehlt der Textbericht (Importe aus Sicherungen). Die KI-Datei enthält ihn vollständig, mit Platzhaltern
+    // Zeilen der Laufdatei, bei älteren Läufen die der KI-Dateien
+    IEnumerable<string[]> KiZeilen()
+    {
+        if (laufZeilen != null) { yield return laufZeilen; yield break; }
+        foreach (string f in KiDateien()) { string[] z; try { z = File.ReadAllLines(f, Encoding.UTF8); } catch { continue; } yield return z; }
+    }
+
+    // Bericht aus der Laufdatei. Auch für ältere Läufe ohne Textbericht (Importe aus Sicherungen): Die KI-Datei enthält ihn vollständig, mit Platzhaltern
     // statt Namen und Seriennummern: Überblick und Befunde als Kopf, danach alle Abschnitte.
     public static string TextAusKi(string[] z)
     {
@@ -159,8 +211,8 @@ public class LaufBericht
             if (z[i].StartsWith("#  ", StringComparison.Ordinal))
             {
                 string t = z[i].Trim('#', ' ');
-                System.Text.RegularExpressions.Match v = Rx(t, @"^LEOS MINIBENCH ([\d.]+)"); if (v.Success) kopf.Append("DIAGNOSEBERICHT  v").Append(v.Groups[1].Value).Append('\n');
-                teil = t.StartsWith("ÜBERBLICK", StringComparison.Ordinal) || t.StartsWith("BEFUNDE", StringComparison.Ordinal) ? 1 : t.StartsWith("VOLLSTÄNDIGER BERICHT", StringComparison.Ordinal) ? 2 : 0;
+                System.Text.RegularExpressions.Match v = Rx(t, @"^LEOS MINIBENCH ([\d.]+)"); if (v.Success) kopf.Append("LEOS MINIBENCH: DIAGNOSEBERICHT   <PC>   v").Append(v.Groups[1].Value).Append('\n');
+                teil = t.StartsWith("ÜBERBLICK", StringComparison.Ordinal) || t.StartsWith("BEFUNDE", StringComparison.Ordinal) || t.StartsWith("ZEITBEDARF", StringComparison.Ordinal) ? 1 : t.StartsWith("VOLLSTÄNDIGER BERICHT", StringComparison.Ordinal) ? 2 : 0;
                 continue;
             }
             if (z[i].StartsWith("####", StringComparison.Ordinal)) continue;
@@ -214,7 +266,7 @@ public class LaufBericht
             m = Rx(s, @"^\s*Erstellt\s*:\s*(\d\d\.\d\d\.\d{4} \d\d:\d\d) bis (?:\d\d\.\d\d\.\d{4} )?(\d\d:\d\d) Uhr(?:\s*\(Dauer ([\d:.]+)\))?");
             if (m.Success) { Start = m.Groups[1].Value; Ende = m.Groups[2].Value; Dauer = m.Groups[3].Value; continue; }
             m = Rx(s, @"^\s*(Module?|Modus)\s*:\s*(.+)$"); if (m.Success && Module.Length == 0) { Module = m.Groups[2].Value.Trim(); continue; }
-            m = Rx(s, @"^\s*Energie[^:]*:\s*(.+)$"); if (m.Success) { Energie = m.Groups[1].Value.Trim(); continue; }
+            m = Rx(s, @"^\s*(?:Energie|Stromverbrauch)(?: \([^)]*\))?\s*:\s*(.+)$"); if (m.Success) { Energie = m.Groups[1].Value.Trim(); continue; }
             m = Rx(s, @"(?i)^\s*ZUVERL.SSIGKEIT\s*:\s*([^;]+)"); if (m.Success) { Zuverlaessigkeit = m.Groups[1].Value.Trim(); continue; }
             m = Rx(s, @"(?i)ERGEBNIS\s*:\s*(\d+) kritisch, (\d+) Warnung(?:en)?, (\d+) Hinweis");
             if (m.Success) { NK = int.Parse(m.Groups[1].Value, Inv); NW = int.Parse(m.Groups[2].Value, Inv); NI = int.Parse(m.Groups[3].Value, Inv); continue; }
@@ -370,18 +422,24 @@ public class LaufBericht
         foreach (System.Text.RegularExpressions.Match g in System.Text.RegularExpressions.Regex.Matches(m.Groups[2].Value, @"(CPU|RAM|GPU|Laufwerke) (\d+) %")) Gruppen[g.Groups[1].Value] = ZahlInv(g.Groups[2].Value);
     }
 
+    static string Anfang(string datei, int zeichen)
+    {
+        char[] puffer = new char[zeichen]; int n;
+        using (StreamReader r = new StreamReader(datei, Encoding.UTF8)) n = r.ReadBlock(puffer, 0, puffer.Length);
+        return new string(puffer, 0, n).Replace("\r", "");
+    }
+
     // Nur die Angaben, die der Verlauf je Lauf braucht: Windows-Build, BIOS und Grafiktreiber. Liest höchstens den Anfang der Datei.
     public static string[] Kurzdaten(string ordner)
     {
         string build = "", bios = "", treiber = "";
         try
         {
-            string f = System.IO.Path.Combine(ordner ?? "", "Diagnosebericht.txt"), t = "";
-            if (File.Exists(f))
+            string f = System.IO.Path.Combine(ordner ?? "", "Diagnosebericht.txt"), t = "", lauf = Laufdatei(ordner);
+            if (lauf.Length > 0) t = TextAusKi(Anfang(lauf, 120000).Split('\n'));
+            else if (File.Exists(f))
             {
-                char[] puffer = new char[40000]; int n;
-                using (StreamReader r = new StreamReader(f, Encoding.UTF8)) n = r.ReadBlock(puffer, 0, puffer.Length);
-                t = new string(puffer, 0, n);
+                t = Anfang(f, 40000);
             }
             else if (Directory.Exists(ordner)) foreach (string ki in Directory.GetFiles(ordner, "KI-Analyse_*.txt")) { t = TextAusKi(File.ReadAllLines(ki, Encoding.UTF8)).Replace("\r", ""); if (t.Length > 0) break; }
             if (t.Length == 0) return new string[] { "", "", "" };
@@ -396,6 +454,7 @@ public class LaufBericht
     // ------------------------------------------------------------ Anhang
     string AnhangText(string name)
     {
+        string inhalt; if (laufZeilen != null) return rohdaten.TryGetValue(name, out inhalt) ? inhalt : "";
         try
         {
             foreach (string p in new string[] { System.IO.Path.Combine(Ordner, name), System.IO.Path.Combine(System.IO.Path.Combine(Ordner, "Anhang"), name) }) if (File.Exists(p)) return File.ReadAllText(p, Encoding.UTF8);
@@ -412,6 +471,7 @@ public class LaufBericht
     List<string> AnhangNamen(string anfang)
     {
         List<string> r = new List<string>();
+        if (laufZeilen != null) { foreach (string k in rohdaten.Keys) if (k.StartsWith(anfang, StringComparison.OrdinalIgnoreCase)) r.Add(k); return r; }
         try
         {
             string zip = System.IO.Path.Combine(Ordner, "Anhang.zip"), od = System.IO.Path.Combine(Ordner, "Anhang");
@@ -547,10 +607,10 @@ public class LaufBericht
             if (steckbrief != null) return steckbrief; steckbrief = new List<string[]>();
             try
             {
-                foreach (string f in KiDateien())
+                foreach (string[] f in KiZeilen())
                 {
                     bool drin = false;
-                    foreach (string z in File.ReadAllLines(f, Encoding.UTF8))
+                    foreach (string z in f)
                     {
                         if (z.StartsWith("#  ", StringComparison.Ordinal)) { if (drin) break; drin = z.Trim('#', ' ').StartsWith("ÜBERBLICK", StringComparison.Ordinal); continue; }
                         if (drin && !z.StartsWith("###", StringComparison.Ordinal)) Zeile(steckbrief, z);
@@ -629,10 +689,10 @@ public class LaufBericht
             tests = new List<string[]>();
             try
             {
-                foreach (string f in KiDateien())
+                foreach (string[] f in KiZeilen())
                 {
                     bool drin = false;
-                    foreach (string z in File.ReadAllLines(f, Encoding.UTF8))
+                    foreach (string z in f)
                     {
                         if (!drin) { if (z.Trim('#', ' ') == "TESTERGEBNISSE") drin = true; continue; }
                         string[] t = z.Split(new string[] { " | " }, 3, StringSplitOptions.None);

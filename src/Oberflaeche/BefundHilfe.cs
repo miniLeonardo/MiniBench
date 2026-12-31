@@ -142,7 +142,7 @@ public static class BefundHilfe
         new Regel("Akku", ".", "", "Akku", -1, "", "Ab 30 % Verschleiß ist die Laufzeit spürbar kürzer, ab 50 % lohnt der Tausch."),
         new Regel("Sensoren", ".", "", "Sensoren", -1, ""),
         new Regel("Optimierung", ".", "", "Optimierung", AEND, "Änderungen öffnen", "Auf der Seite Änderungen lassen sich die Einstellungen dieses Laufs rückgängig machen."),
-        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Den Lauf wiederholen. Bleibt der Fehler, die KI-Datei und Checkpoint.log aus dem Anhang prüfen."),
+        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Den Lauf wiederholen. Bleibt der Fehler, die Laufdatei prüfen (Rohdaten, Checkpoint.log)."),
     };
 
     static bool Passt(string s, string muster) { return System.Text.RegularExpressions.Regex.IsMatch(s ?? "", muster, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
@@ -185,7 +185,9 @@ public static class BefundHilfe
     // Vergleichsschlüssel für "schon beim vorigen Lauf": Bereich und Text ohne Zahlen und Daten
     public static string Schluessel(string bereich, string text)
     {
-        string t = System.Text.RegularExpressions.Regex.Replace(text ?? "", @"[\d.,:]+", "#");
+        // bis v4.23 begannen Ereignisse der Datenträger mit "Datenträger: "; ohne das Wort gelten sie weiter als derselbe Befund
+        string s = text ?? ""; if (s.StartsWith("Datenträger: ", StringComparison.Ordinal)) s = Char.ToUpper(s[13 < s.Length ? 13 : 0]) + s.Substring(Math.Min(s.Length, 14));
+        string t = System.Text.RegularExpressions.Regex.Replace(s, @"[\d.,:]+", "#");
         return (bereich ?? "").Trim() + "|" + (t.Length > 48 ? t.Substring(0, 48) : t);
     }
 }

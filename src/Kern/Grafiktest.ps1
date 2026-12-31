@@ -25,12 +25,16 @@ function Get-RenderPreviewMode([string]$Text) {
 
 # Hardware-Grafikeinheiten laut DXGI: Grafikkarte vor Prozessorgrafik. Software-Adapter (Microsoft Basic Render
 # Driver, WARP) und virtuelle Adapter (Remotedesktop, Hyper-V) zählen nicht.
-function Get-RenderAdapters($Raw = $null) {
+# ab v4.24: Virtuelle Anzeigen (MirrorOp, DisplayLink) meldet DXGI unter dem Namen der Einheit, die für sie rechnet, mit
+# eigener LUID. Der Praxistest vom 31.12.2026 belastete so die Prozessorgrafik zweimal gleichzeitig (17 statt 23 Bilder/s).
+# Je Name zählen deshalb höchstens so viele Einheiten, wie Windows Geräte dieses Namens führt ($Geraete = Namen).
+function Get-RenderAdapters($Raw = $null, [string[]]$Geraete = @()) {
     if ($null -eq $Raw) {
         if (-not $GpuTypesLoaded) { return @() }
         try { $Raw = @([DiagGpu]::Adapters()) } catch { $Raw = @() }
+        try { $Geraete = @(Get-CimInstance Win32_VideoController -Property Name -ErrorAction Stop | ForEach-Object { ([string]$_.Name).Trim() } | Where-Object { $_ }) } catch { $Geraete = @() }
     }
-    $seen = @{}
+    $seen = @{}; $jeName = @{}
     $list = @()
     foreach ($a in @($Raw)) {
         if (-not $a -or $a.Software) { continue }
@@ -39,6 +43,9 @@ function Get-RenderAdapters($Raw = $null) {
         $seen[$key] = $true
         $kind = Get-GpuKind ([string]$a.Name)
         if ($kind -eq 'virtuell') { continue }
+        $n = ([string]$a.Name).Trim(); $da = @($Geraete | Where-Object { $_ -eq $n }).Count
+        if ($da -and [int]$jeName[$n] -ge $da) { continue }
+        $jeName[$n] = 1 + [int]$jeName[$n]
         $list += [pscustomobject]@{
             Index = [int]$a.Index; Name = ([string]$a.Name).Trim(); Art = $kind; Hersteller = [string]$a.Vendor; SpeicherMB = [long]$a.DedicatedMB
             Bezeichnung = $(switch ($kind) { 'dGPU' { 'Grafikkarte' } 'iGPU' { 'Prozessorgrafik' } default { 'Grafik' } })

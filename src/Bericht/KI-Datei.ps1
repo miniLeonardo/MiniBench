@@ -1,23 +1,47 @@
-#region ---------- Datenschutz für die KI-Datei ----------
+﻿#region ---------- Datenschutz für die Laufdatei ----------
+# Ersetzt Namen, Adressen und Seriennummern durch Platzhalter. Ab v4.24 bekommt jeder Wert seinen eigenen Platzhalter, und
+# $script:PlatzhalterZuordnung merkt sich den Klartext: Er kommt nur in den Datenbankeintrag, damit die Ergebnisseite die
+# Namen zeigen kann, während die Laufdatei sich ohne Nacharbeit hochladen lässt.
 function Protect-Text([string]$Text) {
     if (-not $Text) { return $Text }
     $t = $Text
+    if ($null -eq $script:PlatzhalterZuordnung) { $script:PlatzhalterZuordnung = [ordered]@{} }
+    $karte = $script:PlatzhalterZuordnung
+    $merke = { param($Platzhalter, $Klartext) if (-not $karte.Contains($Platzhalter)) { $karte[$Platzhalter] = $Klartext } }
+    # Muster (MAC, SID, E-Mail): gleicher Wert, gleicher Platzhalter
+    $nummeriere = {
+        param([string]$T, [string]$Rx, [string]$Art)
+        $w = @{}
+        foreach ($m in [regex]::Matches($T, $Rx)) {
+            $k = $m.Value.ToUpperInvariant() -replace '-', ':'
+            if ($w.ContainsKey($k)) { continue }
+            $n = 1; while ($karte.Contains(('<{0}-{1}>' -f $Art, $n))) { $n++ }
+            $w[$k] = '<{0}-{1}>' -f $Art, $n; $karte[$w[$k]] = $m.Value
+        }
+        if (-not $w.Count) { return $T }
+        return [regex]::Replace($T, $Rx, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $w[($m.Value.ToUpperInvariant() -replace '-', ':')] })
+    }
     $generic = @('USER', 'ADMIN', 'ADMINISTRATOR', 'BENUTZER', 'OWNER', 'BESITZER', 'PC', 'GAST', 'GUEST', 'SYSTEM')
-    foreach ($u in @($script:UserNames | Where-Object { $_ } | Select-Object -Unique)) {
+    $nr = 0; $vorher = ''
+    foreach ($u in @($script:UserNames | Where-Object { $_ } | Sort-Object -Unique)) {
+        $nr++; $pl = $(if ($nr -eq 1) { '<BENUTZER>' } else { '<BENUTZER-{0}>' -f $nr }); $vorher = $t
         $e = [regex]::Escape($u)
-        $t = [regex]::Replace($t, '(?i)(\\Users\\|\\Benutzer\\)' + $e + '(?=\\|\b)', '$1<BENUTZER>')
-        $t = [regex]::Replace($t, '(?i)(\\)' + $e + '(?![A-Za-z0-9])', '$1<BENUTZER>')
-        if ($u.Length -ge 5 -and $generic -notcontains $u.ToUpperInvariant()) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + $e + '(?![A-Za-z0-9])', '<BENUTZER>') }
+        $t = [regex]::Replace($t, '(?i)(\\Users\\|\\Benutzer\\)' + $e + '(?=\\|\b)', ('$1' + $pl))
+        $t = [regex]::Replace($t, '(?i)(\\)' + $e + '(?![A-Za-z0-9])', ('$1' + $pl))
+        if ($u.Length -ge 5 -and $generic -notcontains $u.ToUpperInvariant()) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + $e + '(?![A-Za-z0-9])', $pl) }
+        if ($t -cne $vorher) { & $merke $pl $u }
     }
     foreach ($kv in @($script:Private.GetEnumerator() | Sort-Object { $_.Key.Length } -Descending)) {
         $e = [regex]::Escape($kv.Key)
         $rx = $(if ($kv.Key -match '^\w' -and $kv.Key -match '\w$') { '(?i)(?<![A-Za-z0-9])' + $e + '(?![A-Za-z0-9])' } else { '(?i)' + $e })
+        $vorher = $t
         $t = [regex]::Replace($t, $rx, $kv.Value.Replace('$', '$$'))
+        if ($t -cne $vorher) { & $merke $kv.Value $kv.Key }
     }
-    if ($env:COMPUTERNAME) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + [regex]::Escape($env:COMPUTERNAME) + '(?![A-Za-z0-9])', '<PC>') }
-    $t = [regex]::Replace($t, '\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b', '<MAC>')
-    $t = [regex]::Replace($t, 'S-1-5-21-\d+-\d+-\d+(-\d+)?', '<SID>')
-    $t = [regex]::Replace($t, '[\w.+-]+@[\w-]+\.[\w.-]+', '<E-MAIL>')
+    if ($env:COMPUTERNAME) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + [regex]::Escape($env:COMPUTERNAME) + '(?![A-Za-z0-9])', '<PC>'); & $merke '<PC>' $env:COMPUTERNAME }
+    $t = & $nummeriere $t '\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b' 'MAC'
+    $t = & $nummeriere $t 'S-1-5-21-\d+-\d+-\d+(-\d+)?' 'SID'
+    $t = & $nummeriere $t '[\w.+-]+@[\w-]+\.[\w.-]+' 'E-MAIL'
     return $t
 }
 
@@ -29,7 +53,7 @@ function Add-PrivateFromRaw {
 }
 #endregion
 
-#region ---------- KI-Analysedatei ----------
+#region ---------- Laufdatei schreiben (Auftrag für die KI, Bericht, Rohdaten, Datenbankeintrag) ----------
 function ConvertFrom-HtmlToText([string]$Html) {
     if (-not $Html) { return '' }
     $h = [regex]::Replace($Html, '(?is)<(script|style)[^>]*>.*?</\1>', '')
@@ -103,15 +127,18 @@ Hinweise zu den Daten
     return $text
 }
 
-function New-KiExport {
-    param([string]$Path, $Sorted, [int]$NK, [int]$NW, [int]$NI, [datetime]$Start, [datetime]$End, [switch]$Compact, [int]$RawBudget = 260000)
+# Aufbau siehe Kern\Laufdatei.ps1. Ohne -Path nur der Text (Tests); -Compact ohne Bericht, Rohdaten und Datenbankeintrag.
+function New-Laufdatei {
+    param([string]$Path, $Sorted, [int]$NK, [int]$NW, [int]$NI, [datetime]$Start, [datetime]$End, [switch]$Compact, [int]$RawBudget = 260000, [string]$DbDatei = '')
     $sb = New-Object System.Text.StringBuilder
     $line = '#' * 100
     $add = { param([string]$t) [void]$sb.AppendLine($t) }
     $head = { param([string]$t) [void]$sb.AppendLine(''); [void]$sb.AppendLine($line); [void]$sb.AppendLine('#  ' + $t); [void]$sb.AppendLine($line) }
     & $add $line
-    & $add ('#  LEOS MINIBENCH {0}: DATEN FÜR DIE KI-AUSWERTUNG{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
+    & $add ('#  LEOS MINIBENCH {0}: ERGEBNIS EINES LAUFS{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
     & $add $line
+    & $add 'Diese Datei enthält alles, was der Lauf ergeben hat. Leos Minibench zeigt sie auf der Seite Ergebnisse; für eine zweite Meinung lässt sie sich unverändert in ein KI-Modell hochladen.'
+    & $add ('Namen und Seriennummern: {0}' -f $(if ($KiOhneAnonymisierung) { 'im Klartext' } else { 'durch Platzhalter ersetzt (Zuordnung nur in der Datenbank von Leos Minibench)' }))
     & $add ''
     & $add (Get-KiPrompt)
 
@@ -119,6 +146,10 @@ function New-KiExport {
     & $add ('Erstellt              : {0:dd.MM.yyyy HH:mm} bis {1:HH:mm} Uhr (Dauer {2:hh\:mm\:ss})' -f $Start, $End, ($End - $Start))
     & $add ('Module                : {0}' -f (Get-ModeLabel))
     & $add ('Ergebnis              : {0} kritisch, {1} Warnungen, {2} Hinweise' -f $NK, $NW, $NI)
+    if (Get-Command Get-RunRisk -ErrorAction SilentlyContinue) { & $add ('Risikostufe           : {0}' -f (Get-RiskLabel (Get-RunRisk))) }
+    if ($script:FastMode) { & $add ('Ablauf                : schneller Modus, parallel liefen {0}' -f $(if ($script:BgJobs.Count) { (@($script:BgJobs.Values | ForEach-Object { '{0} ({1})' -f $_.Titel, $(if ($_.Start -and $_.Ende) { '{0:mm\:ss}' -f ($_.Ende - $_.Start) } else { $_.Status }) })) -join ', ' } else { 'keine Prüfungen (nichts Parallelisierbares gewählt)' })) }
+    if ($ModDiag -and -not $AnalyzeLastRun -and $script:DiagKeys) { & $add ('Prüfungen             : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')) }
+    if ($script:AblaufAkkubetrieb) { & $add 'Akkubetrieb           : Benchmark im Akkubetrieb, Werte niedriger und nicht vergleichbar' }
     if ($script:Stability) { & $add ('Zuverlässigkeit       : {0}{1}' -f $script:Stability.Text, $(if ($script:Stability.Ursachen.Count) { '; ' + ($script:Stability.Ursachen -join ', ') } else { '' })) }
     $pProf = if (Get-Command Get-SystemPowerProfile -ErrorAction SilentlyContinue) { Get-SystemPowerProfile } else { $null }
     if ($pProf -and $pProf.Volllast -and $pProf.Volllast.Verfuegbar) {
@@ -131,6 +162,12 @@ function New-KiExport {
 
     & $head 'BEFUNDE (automatische Bewertung)'
     if ($Sorted.Count) { foreach ($f in $Sorted) { & $add ('[{0}] {1}: {2}' -f $f.Stufe, $f.Bereich, $f.Befund) } } else { & $add 'Keine Auffälligkeiten gefunden.' }
+
+    if (@($script:Timings).Count) {
+        & $head 'ZEITBEDARF'
+        & $add '  Zeitbedarf der Abschnitte:'
+        foreach ($t in $script:Timings) { & $add ('    {0,-55} {1}' -f $t.Abschnitt, $t.Dauer) }
+    }
 
     if ($script:TestResults.Count) {
         & $head 'TESTERGEBNISSE'
@@ -255,21 +292,9 @@ function New-KiExport {
         }
         if ($script:LoadSeries.Count) {
             $S = @($script:LoadSeries)
-            # Thermalzone nur, wenn sie sich bewegt und keine echte CPU-Temperatur da ist; Prozessorgrafik nur, wenn vorhanden
-            $tzMoves = @($S | Where-Object { $_.Temp } | ForEach-Object { $_.Temp } | Select-Object -Unique).Count -gt 1
-            $realT = @($S | Where-Object { $null -ne $_.CpuTemp -and $_.CpuTempQ -ne 'ACPI' }).Count -gt 0
-            $withTz = $tzMoves -and -not $realT
-            $withIg = @($S | Where-Object { $null -ne $_.IGpuTemp -or $null -ne $_.IGpuW }).Count -gt 0
-            $cols = @('Sekunde', 'CPU-Takt MHz', 'CPU-Last %', 'Frequenzgrenze %') + $(if ($withTz) { @('Thermalzone °C') } else { @() }) + @('CPU °C', 'Quelle CPU-Temperatur', 'höchster Kerntakt MHz', 'CPU-Paket W', 'GPU °C', 'GPU MHz', 'GPU W') + $(if ($withIg) { @('Prozessorgrafik °C', 'Prozessorgrafik W') } else { @() }) + @('Lüfter U/min', 'Datenträger °C', 'Datenträger MB/s', 'CPU-Last aktiv')
-            & $add ''
-            & $add ('Verlauf ({0})' -f ($cols -join ';'))
-            if (-not $withTz -and @($S | Where-Object { $_.Temp }).Count) { & $add ('Thermalzone weggelassen: {0}' -f $(if ($realT) { 'echte CPU-Temperatur vorhanden' } else { 'Festwert ohne Aussagekraft' })) }
-            $step = [math]::Max(1, [int][math]::Ceiling($S.Count / 80))
-            for ($i = 0; $i -lt $S.Count; $i += $step) {
-                $x = $S[$i]
-                $v = @($x.T, $x.MHz, $x.Last, $x.MaxFreq) + $(if ($withTz) { @($x.Temp) } else { @() }) + @($x.CpuTemp, $x.CpuTempQ, $x.CpuMHz, $x.CpuW, $x.GpuTemp, $x.GpuMHz, $x.GpuW) + $(if ($withIg) { @($x.IGpuTemp, $x.IGpuW) } else { @() }) + @($x.Fan, $x.DiskTemp, $x.DiskMBs, $(if ($x.Cpu) { 1 } else { 0 }))
-                & $add (($v | ForEach-Object { if ($null -eq $_) { '' } elseif ($_ -is [double]) { ([math]::Round($_, 1)).ToString($script:Inv) } else { [string]$_ } }) -join ';')
-            }
+            & $add ('Verlauf: {0} Messpunkte in den Rohdaten, Datei Lasttest-Verlauf.csv. Spalten: T = Sekunde, MHz = CPU-Takt laut Windows, Last und Leistung in Prozent, MaxFreq = Frequenzgrenze in Prozent, Temp = Thermalzone, CpuTemp und GpuTemp in °C, CpuTempQ = Quelle, CpuW, GpuW und IGpuW in Watt, Fan = Lüfter U/min, Cpu = CPU-Last aktiv' -f $S.Count)
+            $werte = @($S | Where-Object { $_.Temp } | ForEach-Object { $_.Temp } | Select-Object -Unique)
+            if ($werte.Count -and ($werte.Count -eq 1 -or @($S | Where-Object { $null -ne $_.CpuTemp -and $_.CpuTempQ -ne 'ACPI' }).Count)) { & $add ('Spalte Temp (Thermalzone) nicht auswerten: {0}' -f $(if ($werte.Count -eq 1) { 'Festwert ohne Aussagekraft' } else { 'echte CPU-Temperatur vorhanden' })) }
         }
     }
 
@@ -306,7 +331,9 @@ function New-KiExport {
         & $head 'VOLLSTÄNDIGER BERICHT (alle Abschnitte)'
         & $add $script:Report.ToString()
 
-        & $head 'ROHDATEN AUS DEM ANHANG'
+        & $head 'ROHDATEN'
+        # Diese Messreihen liest die Ergebnisseite: immer vollständig, außerhalb der Größenbegrenzung (lange Verläufe ausgedünnt)
+        $fest = '^(Benchmark|Benchmark-Sensoren|Lasttest-Verlauf|Rendertest_.*)\.csv$'
         $files = @()
         if ($RawDir -and (Test-Path $RawDir)) { $files = @(Get-ChildItem $RawDir -File -ErrorAction SilentlyContinue) }
         $prio = @{ 'Checkpoint.log' = 1; 'Checkpoint_unterbrochener_Lauf.log' = 2; 'Diagnosebericht_unterbrochener_Lauf.txt' = 3; 'Konsole.log' = 4; 'Benchmark.csv' = 5; 'Lasttest-Verlauf.csv' = 6; 'Benchmark-Sensoren.csv' = 7; 'winsat.txt' = 8; 'Treiber.csv' = 9; 'Energiebericht.html' = 10; 'Akkubericht.html' = 11; 'dxdiag.txt' = 12; 'Software.csv' = 13; 'ComputerInfo.txt' = 14 }
@@ -316,7 +343,8 @@ function New-KiExport {
             $raw = ''
             try { $raw = [IO.File]::ReadAllText($f.FullName) } catch { continue }
             $raw = $raw.TrimStart([char]0xFEFF)
-            $max = 30000
+            $max = 30000; $istFest = $f.Name -match $fest
+            if ($istFest) { $raw = Limit-CsvZeilen $raw; $max = $raw.Length }
             switch -Wildcard ($f.Name) {
                 'Energiebericht.html' {
                     # nur Fehler und Warnungen der Analyse, die Informationsereignisse sind meist ohne Belang
@@ -329,26 +357,36 @@ function New-KiExport {
                 'smartctl_*'     { $raw = Add-SmartLimitMarks $raw }
                 'Checkpoint*'    { $ls = @($raw -split "`r?`n"); $raw = ((@($ls | Where-Object { $_ -notmatch '\|\s*PULS\s*\|' }) + '(Pulsmeldungen, letzte 15:)' + @($ls | Where-Object { $_ -match '\|\s*PULS\s*\|' } | Select-Object -Last 15)) -join "`r`n") }
                 'dxdiag.txt'     { $max = 18000 }
-                'Software.csv'   { $max = 15000 }
-                'ComputerInfo.txt' { $max = 12000 }
+                'Software.csv'   { $max = 60000 }
             }
             $left = $RawBudget - $used
-            if ($left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der KI-Datei)' -f $f.Name); continue }
-            $max = [math]::Min($max, $left)
+            if (-not $istFest -and $left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der Laufdatei)' -f $f.Name); continue }
+            if (-not $istFest) { $max = [math]::Min($max, $left) }
             $note = ''
             if ($raw.Length -gt $max) { $note = (' [gekürzt auf {0:N0} von {1:N0} Zeichen]' -f $max, $raw.Length); $raw = $raw.Substring(0, $max) }
-            $used += $raw.Length
+            if (-not $istFest) { $used += $raw.Length }
             & $add ''
             & $add (('--- DATEI: {0}{1} ' -f $f.Name, $note).PadRight(100, '-'))
             & $add $raw.TrimEnd()
         }
         $err = Join-Path $OutputDir 'Fehler.txt'
-        if (Test-Path $err) { & $add ''; & $add '--- DATEI: Fehler.txt (Skriptfehler) ---'; & $add ((Get-Content $err -Raw) -replace '^\s+', '') }
+        if (Test-Path $err) { & $add ''; & $add ('--- DATEI: Fehler.txt '.PadRight(100, '-')); & $add (([IO.File]::ReadAllText($err)).Trim()) }
+
+        # Eintrag der Vergleichsdatenbank in einer Zeile: Damit lässt sich ein Lauf allein aus dieser Datei übernehmen.
+        # JSON-Texte enthalten nie echte Zeilenumbrüche; Umbrüche und Einrückung lassen sich deshalb gefahrlos entfernen.
+        if ($DbDatei -and (Test-Path -LiteralPath $DbDatei)) {
+            & $head 'DATENBANKEINTRAG (JSON, für den Import in Leos Minibench)'
+            $js = [regex]::Replace([IO.File]::ReadAllText($DbDatei, [Text.Encoding]::UTF8), '\r?\n\s*', '')
+            # Windows PowerShell schreibt & < > ' als \u0026 usw.; im Klartext findet der Datenschutz auch Kennungen mit diesen Zeichen
+            foreach ($z in @(@('\u0026', '&'), @('\u003c', '<'), @('\u003e', '>'), @('\u0027', "'"))) { $js = $js.Replace($z[0], $z[1]) }
+            & $add $js
+        }
     }
 
     & $head 'ENDE DER DATEN'
     & $add 'Bitte jetzt gemäß AUFTRAG AN DIE KI am Anfang dieser Datei antworten.'
-    $text = $sb.ToString()
+    # Manche Laufwerke melden ihren Namen mit Nullzeichen; damit gilt eine Textdatei in Editoren und Suchprogrammen als binär
+    $text = [regex]::Replace($sb.ToString(), '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
     if (-not $KiOhneAnonymisierung) { $text = Protect-Text $text }
     if ($Path) { [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding($true))) }
     return $text

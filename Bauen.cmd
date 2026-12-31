@@ -11,7 +11,7 @@ param([string]$Here, [string]$A1 = '')
 # Baut Leos Minibench aus dem Ordner src in den Ordner "Aktueller Build":
 #   1. fügt src laut src\Bauplan.txt zusammen und prüft die Syntax
 #   2. führt die Pester-Tests in tests aus (falls Pester 5 installiert ist); bei Fehlern bleibt der Aktuelle Build unverändert
-#   3. baut die exe in einem Arbeitsordner
+#   3. übersetzt die Oberfläche vorab und baut die exe in einem Arbeitsordner
 #   4. legt exe, ps1, LeosMinibench.cmd und Stand.txt in "Aktueller Build" (erst als .neu, dann umbenannt); Dateien einer
 #      anderen Version wandern vorher nach Archiv\v<ihre Version> (ab v2.7, ab v4.11 je Datei bestimmt, nie gelöscht)
 #   5. passt README.md automatisch an die gebaute Version an
@@ -175,6 +175,31 @@ static class Program
         try { File.AppendAllText(statusFile, t.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "|L|" + text + "\r\n", Encoding.UTF8); } catch { }
     }
 
+    // Beim Bauen übersetzte Oberfläche in den Zwischenspeicher legen (ab v4.24). Das Skript findet sie dort unter demselben
+    // Schlüssel, den es sonst nach dem Übersetzen vergibt; bis v4.23 kostete der erste Start jeder Version dafür rund 4,5 s.
+    // Rückgabe: true, wenn die Datei neu geschrieben wurde. Ältere Übersetzungen der Oberfläche werden dabei entfernt.
+    static bool LegeOberflaecheAb(Assembly quelle, string cacheDir)
+    {
+        const string anfang = "LeosMinibench-Oberflaeche-";
+        foreach (string n in quelle.GetManifestResourceNames())
+        {
+            if (!n.StartsWith(anfang, StringComparison.Ordinal) || !n.EndsWith(".dll", StringComparison.Ordinal)) continue;
+            using (Stream s = quelle.GetManifestResourceStream(n))
+            {
+                string ziel = Path.Combine(cacheDir, n), neu = ziel + ".neu";
+                FileInfo fi = new FileInfo(ziel);
+                if (fi.Exists && fi.Length == s.Length) return false;
+                Directory.CreateDirectory(cacheDir);
+                using (FileStream fs = File.Create(neu)) { s.CopyTo(fs); }
+                if (File.Exists(ziel)) File.Delete(ziel);
+                File.Move(neu, ziel);
+                foreach (string alt in Directory.GetFiles(cacheDir, anfang + "*.dll")) if (!String.Equals(Path.GetFileName(alt), n, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(alt); } catch { } }
+                return true;
+            }
+        }
+        return false;
+    }
+
     static bool Alive(string file, string prefix)
     {
         int pid; string n = Path.GetFileNameWithoutExtension(file);
@@ -217,7 +242,7 @@ static class Program
         }
 
         // Skript finden: bevorzugt direkt neben der exe (USB-Stick oder Build-Ordner), sonst entpacken
-        string ps1 = null, runDir = null;
+        string ps1 = null, runDir = null; bool gleicheVersion = true;
         string beside = Path.Combine(exeDir, "LeosMinibench.ps1");
         if (File.Exists(beside))
         {
@@ -228,6 +253,7 @@ static class Program
             try { List<string> kopf = new List<string>(); using (StreamReader sr = new StreamReader(beside, Encoding.UTF8)) { string z; while (kopf.Count < 600 && (z = sr.ReadLine()) != null) kopf.Add(z); } sv = SkriptVersion(kopf.ToArray()); } catch { }
             string vh = VersionsHinweis("@@VERSION_TEXT@@", sv);
             if (vh.Length > 0) { sp.SetVersion(sv, vh); Application.DoEvents(); }
+            gleicheVersion = sv == "@@VERSION_TEXT@@";
             Phase(DateTime.Now, vh.Length > 0 ? "Skript geladen (neben exe, Version " + sv + ", exe @@VERSION_TEXT@@)" : "Skript geladen (neben exe)");
         }
         else
@@ -252,6 +278,9 @@ static class Program
             MessageBox.Show("Das Skript konnte weder im TEMP-Ordner noch neben der exe abgelegt werden.", "Leos Minibench", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+
+        // nur zum eigenen Skript: Ein Skript anderer Version daneben hat eine andere Oberfläche und übersetzt selbst
+        if (gleicheVersion) { try { if (LegeOberflaecheAb(Assembly.GetExecutingAssembly(), Path.Combine(dataDir, "Cache"))) Phase(DateTime.Now, "Oberfläche bereitgelegt"); } catch { } }
 
         StringBuilder extra = new StringBuilder();
         foreach (string a in args) extra.Append(' ').Append(Quote(a));
@@ -441,8 +470,14 @@ try {
     $icoSrc = Join-Path $srcDir 'Oberflaeche\Symbol.ico'
     if (-not (Test-Path -LiteralPath $icoSrc)) { throw ('Das Programmsymbol {0} fehlt.' -f $icoSrc) }
     Copy-Item -LiteralPath $icoSrc -Destination $fIco -Force
+    # Oberfläche mit demselben Skript und demselben Schlüssel übersetzen wie beim Start; die exe bringt das Ergebnis mit (ab v4.24)
+    $vorab = Join-Path $work 'Vorab'; New-Item -ItemType Directory -Path $vorab -Force | Out-Null
+    $vOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $fPs1 -OberflaecheUebersetzen $vorab -DatenDir (Join-Path $work 'Daten') 2>&1
+    $vDll = @(Get-ChildItem -LiteralPath $vorab -Filter 'LeosMinibench-Oberflaeche-*.dll' -File)
+    if ($LASTEXITCODE -ne 0 -or $vDll.Count -ne 1) { $vOut | ForEach-Object { Write-Host $_ }; throw 'Die Oberfläche ließ sich nicht vorab übersetzen.' }
+    Write-Host ('  Oberfläche: vorab übersetzt ({0}, {1:N1} MB)' -f $vDll[0].Name, ($vDll[0].Length / 1MB))
     $cscArgs = '/nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ' +
-               ('/out:"{0}" /win32manifest:"{1}" /win32icon:"{2}" /resource:"{3}",LeosMinibench.ps1 /resource:"{5}",Symbol.png "{4}"' -f $fExe, $fMan, $fIco, $fPs1, $fCs, (Join-Path $srcDir 'Oberflaeche\Symbol.png'))
+               ('/out:"{0}" /win32manifest:"{1}" /win32icon:"{2}" /resource:"{3}",LeosMinibench.ps1 /resource:"{5}",Symbol.png /resource:"{6}",{7} "{4}"' -f $fExe, $fMan, $fIco, $fPs1, $fCs, (Join-Path $srcDir 'Oberflaeche\Symbol.png'), $vDll[0].FullName, $vDll[0].Name)
     $psi = New-Object System.Diagnostics.ProcessStartInfo($csc, $cscArgs)
     $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
     $p = [System.Diagnostics.Process]::Start($psi)

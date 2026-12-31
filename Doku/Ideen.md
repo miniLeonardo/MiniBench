@@ -82,7 +82,8 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
     an die Zeile Sensorwerkzeuge mit "holen". Bisher nennt nur der Hinweis die Abhilfe. Klein.
 31. Optimierung: eigenes Symbol für die Kategorie Apps (heute dasselbe wie Tools, offener Befund 8). Klein.
 32. Start ohne das ganze Skript: Ein kleiner Startteil für die Oberfläche, das Gesamtskript (2,6 MB) lesen erst die
-    Arbeitsprozesse (offener Befund 5; Stick 1,0 s, ULB-PC10039 2,7 s je Start). Mittel bis groß.
+    Arbeitsprozesse (offener Befund 5; Stick 1,0 s, ULB-PC10039 2,7 s je Start). Mittel bis groß. **Zweiter Weg umgesetzt in 4.24:** Die
+    Oberfläche liegt der exe übersetzt bei, der erste Start einer Version spart rund 4 s.
 
 ### Daten und Wartung
 33. Wartung: "Schnellstart deaktivieren" als "bereits aktiv" sperren, wenn der Schnellstart schon aus ist, wie in der
@@ -109,7 +110,7 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 (Die Nummern 38 bis 54 stehen nur im Deck.)
 55. Ergebnisse vollständig im Hauptfenster: Bericht, Verlauf und Vergleich ohne Browser, externer Bericht nur zum
     Weitergeben. Groß. **Umgesetzt in der Vorabversion 4.19.** Offen für den vollen Release: Rückmeldungen aus der
-    Vorabversion und ob der HTML-Bericht nur noch auf Wunsch entsteht.
+    Vorabversion. HTML-Bericht nur noch auf Wunsch seit 4.24.
 56. Mehr Angaben zum Arbeitsspeicher im Bericht: Taktrate, wichtigste Timings (CL, tRCD, tRP, tRAS) und genaues Modell
     je Modul. Teilenummer, Nenn- und Betriebstakt stehen schon im Textbericht, die Timings fehlen. Wunsch von Leonardo
     vom 31.12.2026, nachrangig. Mittel. **Umgesetzt in der Vorabversion 4.20** (Timings nur für das JEDEC-Grundprofil).
@@ -117,6 +118,9 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 57. Ergebnis, Datenbank und Vergleich zu einer Seite zusammenführen: links alle Geräte mit ihren Läufen, rechts die
     heutigen Ergebnisansichten; mehrere Geräte markiert ergibt den Vergleich in denselben Reitern (Wunsch Leonardo,
     31.12.2026). Groß. **Umgesetzt in der Vorabversion 4.22.**
+
+58. Eine Ausgabedatei je Lauf, die Oberfläche und KI gleichermaßen lesen (Wunsch Leonardo, 31.12.2026). Groß. **Umgesetzt
+    in der Vorabversion 4.24.**
 
 ## Früher vorgeschlagen, nicht gewählt (15.11.2026, nicht abgelehnt)
 "Ergebnis ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste,

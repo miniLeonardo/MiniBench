@@ -460,6 +460,8 @@ public static class DiagSensors
         string type = "", name = "";
         if (update && !SafeUpdate(hw) && IsBlocked(hw)) return;
         try { type = Convert.ToString(pHwType.GetValue(hw, null)); name = Convert.ToString(pHwName.GetValue(hw, null)); } catch { return; }
+        // Manche Laufwerke (USB-Gehäuse) melden als Namen nur Nullzeichen; sie machten Bericht und Datenbankeintrag unleserlich
+        name = System.Text.RegularExpressions.Regex.Replace(name ?? "", @"[\x00-\x1F]", "").Trim(); if (name.Length == 0) name = "ohne Namen";
         string grp = Group(type);
         // Unterhardware (z. B. SuperIO-Chip am Mainboard) gehört zur Gruppe des übergeordneten Geräts, sofern sie selbst keine hat
         if (grp.Length == 0 && parentName != null) grp = "Mainboard";

@@ -12,6 +12,12 @@ function Test-RamProfile($Mods, [string]$TypeName) {
     $rMin = [int](($rated | Measure-Object -Minimum).Minimum)
     $parts = (@($mods | ForEach-Object { ([string]$_.PartNumber).Trim() }) | Select-Object -Unique) -join ', '
     if (-not $parts) { $parts = 'RAM' }
+    # LPDDR ist fest verlötet: Den Takt legt der Gerätehersteller fest, ein XMP- oder EXPO-Profil gibt es nicht (ab v4.24;
+    # ein Notebook mit LPDDR5-6400 bei 6000 MT/s bekam bis v4.23 eine Warnung mit einem Rat, den sein BIOS nicht kennt)
+    if ($TypeName -like 'LPDDR*') {
+        Add-Line ('  Nenntakt der Bausteine: {0} MT/s, Betriebstakt: {1} MT/s. Verlöteter Speicher, den Takt legt der Gerätehersteller fest.' -f $rMin, $cfg)
+        return
+    }
     if ($rMin -gt $cfg * 1.05) {
         $gain = ($rMin / $cfg - 1) * 100
         Add-Line ('  Nenntakt: {0} MT/s, Betriebstakt: {1} MT/s. Das XMP/EXPO-Profil ist vermutlich nicht aktiv.' -f $rMin, $cfg)

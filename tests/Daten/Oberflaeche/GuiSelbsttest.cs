@@ -116,6 +116,7 @@ public static class GuiSelbsttest
         Fall("Lauf.Textbericht", LaufTextbericht);
         Fall("Lauf.KiDatei", LaufKiDatei);
         Fall("Lauf.Anhang", LaufAnhang);
+        Fall("Lauf.Laufdatei", LaufLaufdatei);
         Fall("Ergebnis.Ansichten", ErgebnisAnsichten);
         Fall("Ergebnis.Laufwahl", ErgebnisLaufwahl);
         Fall("Vergleich.Seite", VergleichSeite);
@@ -1403,6 +1404,7 @@ public static class GuiSelbsttest
     // ab v4.19: Die nächsten Schritte passen zum Befund. Geprüft sind die Fälle, in denen eine allgemeine Regel falsch riete.
     static void BefundeRatschlaege()
     {
+        Ist(GleicherBefund("Datenträger: E/A wiederholt (disk 153): 237x", "E/A wiederholt (disk 153): 9x") && GleicherBefund("Datenträger: fehlerhafter Block", "Fehlerhafter Block") && !GleicherBefund("Datenträger: ", "Fehlerhafter Block"), "Befund aus v4.23 und v4.24 gilt als derselbe");
         string s = Rat("Lasttest", "CPU-Takt fällt unter Last um 21 % bei 71 °C: Leistungsgrenze statt Hitze.");
         Ist(s.Contains("Kühlung ist nicht die Ursache") && !s.Contains("Staub"), "Leistungsgrenze: kein Rat zur Kühlerreinigung: " + s);
         Ist(Rat("Lasttest", "Prozessor drosselt bei 100 °C.").Contains("Staub"), "Hitze: Kühler prüfen");
@@ -1421,6 +1423,7 @@ public static class GuiSelbsttest
             }
         Ist(n > 60 && ohne.Length == 0, n + " Befunde geprüft, ohne Schritt:" + ohne);
     }
+    static bool GleicherBefund(string a, string b) { return BefundHilfe.Schluessel("Datenträger", a) == BefundHilfe.Schluessel("Datenträger", b); }
     static string Rat(string bereich, string text) { return System.String.Join(" ", BefundHilfe.Erklaere("WARNUNG", bereich, text).Schritte); }
 
     // Testlauf unter tests/Daten/Lauf/Ergebnisseite in den Berichtsordner eines Laufs legen. art: "txt" Textbericht und
@@ -1430,6 +1433,15 @@ public static class GuiSelbsttest
         string q = System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(root, "tests"), "Daten"), "Lauf"), "Ergebnisseite");
         string z = System.IO.Path.Combine(System.IO.Path.Combine(d, "Berichte"), "X_" + datum.Replace(" ", "_").Replace(":", "")); System.IO.Directory.CreateDirectory(z);
         if (art == "leer") return z;
+        if (art == "lauf")
+        {
+            // Laufdatei ab v4.24 aus denselben Testdaten: Kopf, Zeiten, Rohdaten und Ende wie in Bericht\\KI-Datei.ps1
+            string r = new string('#', 100), nl = "\r\n"; System.Func<string, string> kopf = delegate(string s) { return nl + r + nl + "#  " + s + nl + r + nl; };
+            string t = System.IO.File.ReadAllText(System.IO.Path.Combine(q, "KI-Analyse_20261110_1420.txt")).Replace("Bitte auswerten.", "Namen und Seriennummern: durch Platzhalter ersetzt (Test)" + nl + "Bitte auswerten.").Replace("MUSTER0001", "<SERIENNR-1>").TrimEnd();
+            t = t.Replace(r + nl + "#  TESTERGEBNISSE", r + nl + "#  ZEITBEDARF" + nl + r + nl + "  Zeitbedarf der Abschnitte:" + nl + "    System und Betriebssystem                               00:00:03" + nl + nl + r + nl + "#  TESTERGEBNISSE") + nl + kopf("ROHDATEN");
+            foreach (string c in System.IO.Directory.GetFiles(q, "*.csv")) t += nl + ("--- DATEI: " + System.IO.Path.GetFileName(c) + " ").PadRight(100, '-') + nl + System.IO.File.ReadAllText(c).TrimEnd() + nl;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(z, "Lauf_20261110_1420.txt"), t + kopf("ENDE DER DATEN") + "Ende" + nl, new System.Text.UTF8Encoding(true)); return z;
+        }
         System.IO.File.Copy(System.IO.Path.Combine(q, "KI-Analyse_20261110_1420.txt"), System.IO.Path.Combine(z, "KI-Analyse_20261110_1420.txt"), true);
         if (art == "ki") return z;
         System.IO.File.Copy(System.IO.Path.Combine(q, "Diagnosebericht.txt"), System.IO.Path.Combine(z, "Diagnosebericht.txt"), true);
@@ -1446,7 +1458,7 @@ public static class GuiSelbsttest
         try
         {
             LaufBericht b = LaufBericht.Lade(SchreibeBericht(d, "2026-11-10 14:20", "txt"));
-            Ist(b.HatText && b.HatAnhang && !b.AusKiDatei && b.Version == "4.09" && b.Start == "10.11.2026 14:20" && b.Ende == "14:27" && b.Dauer == "00:07:28", "Kopf: " + b.Version + ", " + b.Start + ", " + b.Dauer);
+            Ist(b.HatText && b.HatAnhang && !b.Anonym && b.Version == "4.09" && b.Start == "10.11.2026 14:20" && b.Ende == "14:27" && b.Dauer == "00:07:28", "Kopf: " + b.Version + ", " + b.Start + ", " + b.Dauer);
             Ist(b.Module.StartsWith("Diagnose (Vollständig)") && b.Zuverlaessigkeit.StartsWith("10,0 von 10"), "Module und Zuverlässigkeit: " + b.Module + ", " + b.Zuverlaessigkeit);
             Ist(b.NK == 1 && b.NW == 2 && b.NI == 2 && b.Befunde.Count == 5, "Zähler und Befunde: " + b.Befunde.Count);
             Ist(b.Befunde[1][0] == "WARNUNG" && b.Befunde[1][1] == "RAM" && b.Befunde[1][2] == "XMP inaktiv: 2133 statt 3200 MT/s.", "Befund in drei Teilen: " + System.String.Join("|", b.Befunde[1]));
@@ -1470,10 +1482,33 @@ public static class GuiSelbsttest
         try
         {
             LaufBericht b = LaufBericht.Lade(SchreibeBericht(d, "2026-11-10 14:20", "ki"));
-            Ist(b.HatText && b.AusKiDatei && b.Version == "4.09" && b.Abschnitte.Count == 5 && b.Befunde.Count == 5 && b.NK == 1, "Kopf, Befunde, Abschnitte: " + b.Abschnitte.Count + ", " + b.Befunde.Count + ", v" + b.Version);
+            Ist(b.HatText && b.Anonym && b.Version == "4.09" && b.Abschnitte.Count == 5 && b.Befunde.Count == 5 && b.NK == 1, "Kopf, Befunde, Abschnitte: " + b.Abschnitte.Count + ", " + b.Befunde.Count + ", v" + b.Version);
             Ist(b.Abschnitt("System").Wert("Computername") == "<PC>", "Platzhalter bleiben stehen");
             Ist(b.Tests.Count >= 2 && b.Tests[b.Tests.Count - 1][1] == "Hinweis", "Einzeltests: " + b.Tests.Count);
             Ist(!b.HatAnhang && b.Messwerte.Count == 0 && b.VerlaufLasttest.Anzahl == 0 && b.Bildzeiten.Count == 0, "ohne Anhang keine Messreihen");
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.24: eine Datei je Lauf; sie liefert dasselbe wie Textbericht und Anhang, die Zuordnung setzt die echten Namen ein
+    static void LaufLaufdatei()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            LaufBericht a = LaufBericht.Lade(SchreibeBericht(d, "2026-11-08 09:00", "txt")); string o = SchreibeBericht(d, "2026-11-10 14:20", "lauf");
+            System.Collections.Generic.Dictionary<string, string> n = new System.Collections.Generic.Dictionary<string, string>(); n["<PC>"] = "PC-MUSTER"; n["<SERIENNR-1>"] = "MUSTER0001";
+            LaufBericht b = LaufBericht.Lade(o, n);
+            Ist(b.HatText && b.HatAnhang && !b.Anonym && b.Datei.EndsWith("Lauf_20261110_1420.txt") && b.Version == a.Version && b.Start == a.Start && b.Dauer == a.Dauer && b.NK == a.NK && b.NW == a.NW && b.NI == a.NI, "Kopf: " + b.Version + ", " + b.Start + ", " + b.NK + "/" + b.NW + "/" + b.NI);
+            Ist(b.Befunde.Count == a.Befunde.Count && b.Abschnitte.Count == a.Abschnitte.Count && b.Ereignisse.Count == a.Ereignisse.Count && b.Zeiten.Count == 1 && b.Zeiten[0].Value == 3, "Befunde, Abschnitte, Ereignisse, Zeiten: " + b.Befunde.Count + ", " + b.Abschnitte.Count + ", " + b.Zeiten.Count);
+            Ist(b.Messwerte.Count == a.Messwerte.Count && b.Messwerte.Count == 7 && b.VerlaufLasttest.Anzahl == a.VerlaufLasttest.Anzahl && b.VerlaufLasttest.Anzahl > 2 && b.VerlaufBenchmark.Anzahl == a.VerlaufBenchmark.Anzahl && b.Bildzeiten.Count == a.Bildzeiten.Count && b.Tests.Count == a.Tests.Count, "Messreihen: " + b.Messwerte.Count + ", " + b.VerlaufLasttest.Anzahl + ", " + b.Bildzeiten.Count);
+            Ist(b.Abschnitt("System").Wert("Computername") == "PC-MUSTER" && b.Rohtext.Contains("MUSTER0001") && !b.Rohtext.Contains("<SERIENNR"), "echte Namen aus der Zuordnung");
+            string[] k = LaufBericht.Kurzdaten(o); Ist(k[0] == "26300" && k[1] == "F33", "Kurzdaten: " + System.String.Join("|", k));
+            b = LaufBericht.Lade(o); Ist(b.Anonym && b.Abschnitt("System").Wert("Computername") == "<PC>", "ohne Zuordnung bleiben die Platzhalter stehen");
+            string h = BerichtHtml.Erzeuge(b, "PC <b>&");
+            Ist(h.StartsWith("<!DOCTYPE html>") && h.Contains("PC &lt;b&gt;&amp;") && !h.Contains("<PC>") && !h.Contains("<b>&") && h.Contains("<svg") && h.Contains("Samsung SSD 860 EVO 1TB") && h.Contains("SMART-Gesamtstatus FAILED"), "HTML maskiert, mit Kurven, Tabellen und Befunden");
+            Ist(h.IndexOf("NaN") < 0 && h.IndexOf("http") < 0, "HTML ohne leere Zahlen und ohne Verweise nach außen");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Lauf_20261110_1420.txt"), "kaputt"); b = LaufBericht.Lade(o); Ist(!b.HatText && b.Messwerte.Count == 0, "unlesbare Datei: leer, keine Ausnahme");
         }
         finally { Raeume(d); }
     }
@@ -1536,7 +1571,7 @@ public static class GuiSelbsttest
                 Ist(t.Contains("Seriennummer") && t.Contains("in Ordnung") && !t.Contains("FriendlyName") && !t.Contains("Healthy"), "Tabellen mit deutschen Spalten und Werten");
                 Ist(g.ergebnisAufbauten > 0 && g.erg.Ordner.Length > 0 && g.erg.Html.Length == 0, "kein HTML-Bericht nötig");
                 e = Lauf(g, "2026-11-08 09:00"); for (int a = 0; a < 7; a++) t = Ansicht(g, e, a);
-                Ist(t.Contains("KI-Datei"), "Details nennen die Quelle");
+                Ist(t.Contains("stehen als Platzhalter"), "Details nennen den Grund für Platzhalter");
                 foreach (string datum in new string[] { "2026-10-21 17:36", "2026-10-20 08:00" }) { e = Lauf(g, datum); for (int a = 0; a < 7; a++) Ansicht(g, e, a); }
                 t = Ansicht(g, e, 1); Ist(!t.Contains("SMART") && t.Trim().Length > 0, "Lauf ohne Befunde sagt, was fehlt: " + t);
                 t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count == 0 && t.Trim().Length > 0, "ohne Anhang keine Kurven, aber ein Text: " + t);
@@ -1699,15 +1734,17 @@ public static class GuiSelbsttest
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 g.ZeigeLetztesErgebnis(); System.Collections.Generic.List<DiagGui.WeitergabeArt> w = g.Weitergaben();
-                Ist(w.Count == 4 && !w[0].Da && w[1].Da && w[2].Da && w[3].Da, "ohne HTML-Datei: Text, KI-Datei und Paket");
+                Ist(w.Count == 4 && w[0].Da && w[0].Datei.Length == 0 && w[0].Erzeuge().StartsWith("<!DOCTYPE html>") && w[1].Da && w[2].Da && w[3].Da, "ohne HTML-Datei entsteht der Bericht auf Knopfdruck");
                 foreach (DiagGui.WeitergabeArt a in w) Ist(a.Vorschlag.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0 && a.Vorschlag.Length > 4, "Dateiname: " + a.Vorschlag);
                 using (Form f = g.BaueWeitergeben())
                 {
                     Leinwand l = null; foreach (Control c in f.Controls) if (c is Leinwand) l = (Leinwand)c;
-                    Ist(l != null && !l.HatFeld("gibt es nicht") && Gemalt(l).Contains("nicht vorhanden"), "fehlende Art benannt");
+                    Ist(l != null && !l.HatFeld("gibt es nicht") && !Gemalt(l).Contains("nicht vorhanden"), "alle vier Arten vorhanden");
                     foreach (Control c in f.Controls) if (c is Button) Ist(c.Bottom <= f.ClientSize.Height && c.Top >= l.Bottom && g.tip.GetToolTip(c).Length > 0, "Knopf liegt frei und hat einen Hinweis: " + c.Text);
                 }
-                System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.html"), "<html></html>"); g.ReloadDb(); g.ZeigeLetztesErgebnis(); Ist(g.Weitergaben()[0].Da, "mit HTML-Bericht");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(o, "Diagnosebericht.html"), "<html></html>"); g.ReloadDb(); g.ZeigeLetztesErgebnis(); Ist(g.Weitergaben()[0].Datei.EndsWith("Diagnosebericht.html"), "vorhandener HTML-Bericht geht vor");
+                SchreibeBericht(d, "2026-11-10 14:20", "lauf"); g.ReloadDb(); g.ZeigeLetztesErgebnis(); w = g.Weitergaben(); Ist(w[2].Vorschlag == "Lauf_20261110_1420.txt" && w[2].Datei.EndsWith(w[2].Vorschlag), "Laufdatei: " + w[2].Vorschlag);
+                System.IO.Directory.Delete(o, true); g.ReloadDb(); g.ZeigeLetztesErgebnis(); w = g.Weitergaben(); Ist(!w[0].Da && !w[1].Da && !w[2].Da, "ohne Berichtsordner fehlen die Fassungen"); using (Form f = g.BaueWeitergeben()) foreach (Control c in f.Controls) if (c is Leinwand) Ist(Gemalt((Leinwand)c).Contains("nicht vorhanden"), "fehlende Art benannt");
             }
         }
         finally { Raeume(d); }

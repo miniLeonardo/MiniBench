@@ -139,7 +139,7 @@ function Invoke-ResidueCheck {
     if ($left.Count) { Add-Line '  Verblieben:'; $left | ForEach-Object { Add-Line ('    ' + $_) }; Add-Finding INFO 'System' ('Auf dem PC sind noch Dateien des Werkzeugs vorhanden: {0}' -f ($left -join '; ')) }
     if (-not $removed.Count -and -not $left.Count -and -not $kept.Count) { Add-Line '  Keine Dateien des Werkzeugs auf diesem PC gefunden.' }
     Add-Line ('  Alle Berichte und Daten liegen im Datenordner: {0}' -f $script:DataDir)
-    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieses Laufs: {0}. Er wird gelöscht, sobald Bericht und Anhang im Datenordner liegen; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
+    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieses Laufs: {0}. Er wird gelöscht, sobald die Laufdatei im Datenordner liegt; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
     Add-Line '  Nicht entfernbar und nicht entfernt werden Spuren, die Windows selbst anlegt: Ereignisprotokolle, Prefetch-Einträge,'
     Add-Line '  CBS- und DISM-Protokolle (bei Integritätsprüfung und Reparatur) sowie der WinSAT-Datenspeicher (bei WinSAT).'
     $keptTxt = $(if ($kept.Count) { ', {0} Hilfswerkzeug(e) auf Wunsch behalten' -f $kept.Count } else { '' })
@@ -163,7 +163,7 @@ function Test-ModuleResults {
     if ($ModOpt -and -not @($script:OptLog).Count) { $miss += [pscustomobject]@{ Modul = 'Optimierung'; Grund = (& $why '^Optimierung') } }
     if ($ModDiag -and -not $AnalyzeLastRun -and -not $script:Facts.Count -and -not @($script:TestResults | Where-Object { $_.Test -ne 'Rückstandskontrolle' }).Count) { $miss += [pscustomobject]@{ Modul = 'Diagnose'; Grund = (& $why '.') } }
     foreach ($m in $miss) {
-        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Lauf wiederholen; bleibt es so, Checkpoint.log und KI-Datei prüfen.' -f $m.Modul, $m.Grund)
+        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Lauf wiederholen; bleibt es so, die Laufdatei prüfen (Checkpoint.log in den Rohdaten).' -f $m.Modul, $m.Grund)
         Add-TestResult $m.Modul 'Fehler' $m.Grund
         Add-Section ('{0}: kein Ergebnis' -f $m.Modul)
         Add-Line ('  {0}' -f $m.Grund)
@@ -186,7 +186,7 @@ Add-Line ('  Standby-Sperre: {0}. Der Bildschirm durfte ausgehen; am Laufende wi
 $script:Facts['Standby-Sperre'] = ('{0}, Bildschirm durfte ausgehen' -f $script:StandbyText)
 
 $script:StepNo = [math]::Max((Get-PlannedSteps), $script:StepNo + 1)
-Show-Overall 'Bericht, KI-Datei und Datenbankeintrag werden erstellt'
+Show-Overall 'Laufdatei und Datenbankeintrag werden geschrieben'
 Hide-Sub
 $EndTime = Get-Date
 $order = @{ KRITISCH = 0; WARNUNG = 1; INFO = 2 }
@@ -204,7 +204,6 @@ if ($ModDiag -and -not $AnalyzeLastRun) {
 $script:DbSaved = Save-DbEntry -Sorted $sorted -NK $nK -NW $nW -NI $nI
 if ($script:DbSaved) {
     Add-Sub 'Vergleichsdatenbank'; Add-Line ('  Eintrag gespeichert: {0}' -f $script:DbSaved)
-    try { Copy-Item -LiteralPath $script:DbSaved -Destination (Join-Path $OutputDir 'Datenbank.json') -Force } catch { }
 }
 
 $head = New-Object System.Text.StringBuilder
@@ -247,47 +246,48 @@ Close-Checkpoint -RemoveFlag
 try { Copy-Item $script:CpLog (Join-Path $RawDir 'Checkpoint.log') -Force } catch { }
 Remove-Item (Join-Path $OutputDir 'Diagnosebericht_teilweise.txt') -Force -ErrorAction SilentlyContinue
 
-$kiName = $(if ($KiOhneAnonymisierung) { 'KI-Analyse_{0}_{1}.txt' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmm') } else { 'KI-Analyse_{0}.txt' -f (Get-Date -Format 'yyyyMMdd_HHmm') })
-$kiFile = Join-Path $OutputDir $kiName
-$reportFile = Join-Path $OutputDir 'Diagnosebericht.txt'
-[IO.File]::WriteAllText($reportFile, ($head.ToString() + $script:Report.ToString()), (New-Object Text.UTF8Encoding($true)))
-$htmlFile = Join-Path $OutputDir 'Diagnosebericht.html'
-try { New-HtmlReport -Path $htmlFile -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime }
-catch {
-    Write-Warning ('HTML-Bericht konnte nicht erstellt werden: {0}' -f $_.Exception.Message)
-    $htmlFile = ''
-    # HTML fehlgeschlagen, Diagnosebericht.txt liegt bereits vor
-
-}
-
 if ($script:GuiLog) { try { $script:GuiLog.Close(); $script:GuiLog = $null } catch { } }
 
-# KI-Datei: vollständige Fassung mit Rohdaten
+# Eine Datei je Lauf (ab v4.24): Bericht, Rohdaten und Datenbankeintrag stehen in der Laufdatei. Erst wenn sie vollständig
+# auf dem Datenträger liegt, gehen die Rohdaten. Sonst entstehen wie bis v4.23 Diagnosebericht.txt und Anhang.zip.
+$laufdatei = Join-Path $OutputDir ('Lauf_{0:yyyyMMdd_HHmm}.txt' -f $StartTime)
+$zipFile = ''; $htmlFile = ''
 try {
     Add-PrivateFromRaw
-    [void](New-KiExport -Path $kiFile -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime)
-} catch { Write-Warning ('KI-Datei konnte nicht erstellt werden: {0}' -f $_.Exception.Message); $kiFile = '' }
-
-# Alles außer den Berichten in Anhang.zip packen
-$zipFile = Join-Path $OutputDir 'Anhang.zip'
-try {
-    if (@(Get-ChildItem $RawDir -Force -ErrorAction SilentlyContinue).Count) {
-        Compress-Archive -Path (Join-Path $RawDir '*') -DestinationPath $zipFile -Force -ErrorAction Stop
-        Remove-Item $RawDir -Recurse -Force -ErrorAction SilentlyContinue
-    } else { Remove-Item $RawDir -Force -ErrorAction SilentlyContinue; $zipFile = '' }
-} catch { $zipFile = '' }
-
-try {
-    [void](Export-BenchDashboardHtml -ErrorAction SilentlyContinue)
-} catch { }
+    $laufText = New-Laufdatei -Path $laufdatei -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime -DbDatei $script:DbSaved
+    if ([IO.File]::ReadAllText($laufdatei, [Text.Encoding]::UTF8) -cne $laufText) { throw 'Die geschriebene Datei weicht vom Ergebnis ab (Datenträger voll oder gestört?).' }
+    if (-not $KiOhneAnonymisierung) { try { [void](Add-DbPlatzhalter $script:DbSaved $script:PlatzhalterZuordnung) } catch { Write-Warning ('Zuordnung der Platzhalter nicht gespeichert: {0}' -f $_.Exception.Message) } }
+    Remove-Item -LiteralPath $RawDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $OutputDir 'Fehler.txt') -Force -ErrorAction SilentlyContinue
+    $reportFile = $laufdatei
+} catch {
+    Write-Warning ('Laufdatei konnte nicht geschrieben werden, Bericht und Rohdaten liegen einzeln im Ordner: {0}' -f $_.Exception.Message)
+    Remove-Item -LiteralPath $laufdatei -Force -ErrorAction SilentlyContinue
+    $laufdatei = ''
+    $reportFile = Join-Path $OutputDir 'Diagnosebericht.txt'
+    [IO.File]::WriteAllText($reportFile, ($head.ToString() + $script:Report.ToString()), (New-Object Text.UTF8Encoding($true)))
+    $zipFile = Join-Path $OutputDir 'Anhang.zip'
+    try {
+        if (@(Get-ChildItem $RawDir -Force -ErrorAction SilentlyContinue).Count) {
+            Compress-Archive -Path (Join-Path $RawDir '*') -DestinationPath $zipFile -Force -ErrorAction Stop
+            Remove-Item $RawDir -Recurse -Force -ErrorAction SilentlyContinue
+        } else { Remove-Item $RawDir -Force -ErrorAction SilentlyContinue; $zipFile = '' }
+    } catch { $zipFile = '' }
+}
+# HTML-Bericht nur noch auf ausdrücklichen Wunsch (-HtmlBericht); die Oberfläche erzeugt ihn unter Weitergeben aus der Laufdatei
+if ($HtmlBericht) {
+    $htmlFile = Join-Path $OutputDir 'Diagnosebericht.html'
+    try { New-HtmlReport -Path $htmlFile -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime }
+    catch { Write-Warning ('HTML-Bericht konnte nicht erstellt werden: {0}' -f $_.Exception.Message); $htmlFile = '' }
+}
 
 Write-Host ''
 Write-Host ('=' * 80) -ForegroundColor Cyan
 Write-Host ('  FERTIG nach {0:hh\:mm\:ss}' -f ($EndTime - $StartTime)) -ForegroundColor Cyan
 Write-Host ('  {0} kritisch, {1} Warnungen, {2} Hinweise' -f $nK, $nW, $nI) -ForegroundColor $(if ($nK) { 'Red' } elseif ($nW) { 'Yellow' } else { 'Green' })
 Write-Host ('  Ordner      : {0}' -f $OutputDir)
-if ($htmlFile) { Write-Host '  Bericht     : Diagnosebericht.html' } else { Write-Host '  Bericht     : Diagnosebericht.txt' }
-if ($kiFile) { Write-Host ('  KI-Datei    : {0} ({1:N0} KB)' -f (Split-Path $kiFile -Leaf), ((Get-Item $kiFile).Length / 1KB)) }
+Write-Host ('  Ergebnis    : {0} ({1:N0} KB){2}' -f (Split-Path $reportFile -Leaf), ((Get-Item -LiteralPath $reportFile).Length / 1KB), $(if ($laufdatei) { ', auch für die Auswertung mit einer KI' } else { '' }))
+if ($htmlFile) { Write-Host '  HTML        : Diagnosebericht.html' }
 if ($zipFile) { Write-Host '  Anhang      : Anhang.zip (Protokolle und Rohdaten)' }
 if ($script:DbSaved) { Write-Host ('  Datenbank   : {0}' -f $script:DbSaved) }
 if ($script:RestartNeeded.Count) { Write-Host ('  NEUSTART erforderlich für: {0}' -f (($script:RestartNeeded | Select-Object -Unique) -join ', ')) -ForegroundColor Yellow }
@@ -305,4 +305,4 @@ if ($script:WorkDir -and (Test-Path -LiteralPath $script:WorkDir)) {
 $rtDir = Split-Path $script:CpDir -Parent
 if ($rtDir -and (Split-Path $rtDir -Leaf) -eq 'Laufzeit' -and -not @(Get-ChildItem -LiteralPath $rtDir -Force -ErrorAction SilentlyContinue).Count) { Remove-Item -LiteralPath $rtDir -Force -ErrorAction SilentlyContinue }
 Stop-StandbyLock
-Send-GuiEvent 'DONE' $reportFile $htmlFile $OutputDir $nK $nW $nI '' $kiFile
+Send-GuiEvent 'DONE' $reportFile $htmlFile $OutputDir $nK $nW $nI '' $laufdatei

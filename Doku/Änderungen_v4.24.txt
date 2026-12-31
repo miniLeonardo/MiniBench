@@ -1,0 +1,66 @@
+﻿LEOS MINIBENCH 4.24 (VORABVERSION): ÄNDERUNGEN
+==============================================
+
+Aufträge vom 31.12.2026: Der HTML-Bericht soll nur noch auf Wunsch entstehen. Ein Lauf soll möglichst eine einzige Datei
+schreiben, aus der auch die Oberfläche liest und die zugleich die KI-Datei ist. Dazu die Oberfläche schon beim Bauen übersetzen
+(Deck-Karte 249) und der Lauf vom 31.12.2026 15:07 Uhr. Messverfahren und Ereignisarten sind unverändert.
+
+
+1. EINE DATEI JE LAUF (Kern\Laufdatei.ps1, Bericht\KI-Datei.ps1, Ablauf\Abschluss.ps1)
+  Bisher                      Diagnosebericht.html, Diagnosebericht.txt, KI-Analyse_*.txt, Anhang.zip und Datenbank.json im
+                              Berichtsordner, dazu bei jedem Lauf Dashboard.html. Beim Lauf vom 31.12.2026 rund 1,5 MB.
+  Jetzt                       Lauf_<Datum>_<Uhrzeit>.txt, bei demselben Lauf rund 250 KB. Daneben bleibt der Eintrag im Ordner
+                              Datenbank: Er ist das Verzeichnis aller Läufe für Geräteliste und Vergleich.
+  Inhalt                      Auftrag an die KI, Überblick, Befunde, Zeitbedarf, Einzeltests, alle Berichtsabschnitte, Rohdaten,
+                              Datenbankeintrag. Die Messreihen der Ergebnisseite stehen vollständig darin; Verläufe über 2000
+                              Zeilen sind ausgedünnt, der Höchstwert jeder Spalte bleibt erhalten.
+  Sicherheit                  Die Datei wird nach dem Schreiben zurückgelesen. Erst dann gehen die Rohdaten. Schlägt das fehl,
+                              entstehen wie bisher Diagnosebericht.txt und Anhang.zip.
+  Platzhalter                 <PC>, <BENUTZER>, <SERIENNR-2> usw. Die Zuordnung steht nur im Datenbankeintrag (Feld
+                              Platzhalter). Fehlt sie, zeigt die Ergebnisseite die Platzhalter und sagt das.
+  Dashboard                   Entsteht nur noch über den Knopf auf der Seite Alle Geräte.
+  Abgebrochener Lauf          Protokoll_ohne_Bericht.txt enthält jetzt auch Konsole und Checkpoint, bisher drei Dateien.
+
+2. BERICHT AUF KNOPFDRUCK (BerichtHtml.cs, DiagGui_Weitergeben.cs)
+  Weitergeben                 Bericht (HTML), Bericht (Text), Laufdatei, Lauf als Paket. HTML und Text entstehen aus der Laufdatei.
+  HTML                        Eine Datei ohne Verweise nach außen, hell und dunkel, beim Drucken mit allen Abschnitten. Bei Läufen
+                              bis 4.23 wird der vorhandene HTML-Bericht genommen.
+  Startparameter              -HtmlBericht schreibt den bisherigen HTML-Bericht zusätzlich in den Berichtsordner.
+
+3. IMPORT (Import-LaufdateiRun)
+  Einzelne Datei              Lauf_*.txt lässt sich allein importieren. Der PC-Name kommt aus einem bekannten Lauf desselben Geräts
+                              (Gerätekennung), sonst heißt das Gerät PC- und sechs Zeichen der Kennung.
+
+4. START (Bauen.cmd, Oberflaeche.ps1)
+  Übersetzte Oberfläche       Bauen.cmd übersetzt die Oberfläche mit demselben Skript wie der Start und legt sie LMB.exe bei. Die exe
+                              legt sie vor dem Start in den Ordner Cache. Der Schritt dauert auf ULB-PC10039 1,4 bis 1,6 s statt
+                              5,3 bis 5,5 s (je drei Messungen). Das betrifft den ersten Start einer Version, spätere Starts nutzten
+                              schon bisher den Cache.
+  Rückfall                    Liegt neben der exe ein Skript anderer Version oder lässt sich die Datei nicht ablegen, übersetzt der
+                              Start wie bisher selbst.
+
+
+GEFUNDEN UND BEHOBEN
+  Benchmark und Lasttest: Virtuelle Anzeigen (MirrorOp, DisplayLink) meldet Windows unter dem Namen der Einheit, die für sie
+  rechnet. Die Prozessorgrafik wurde deshalb doppelt gemessen, im Lasttest zweimal gleichzeitig (17 statt 23 Bilder/s).
+  Diagnose: Verlöteter Speicher (LPDDR) bekam den Rat, ein XMP-Profil einzuschalten. Ein solches gibt es dort nicht.
+  Bericht: Laufwerke ohne Namen lieferten Nullzeichen, die Datei galt dadurch in Editoren als Binärdatei.
+  Befunde: "Datenträger: Datenträger: Controllerfehler" nannte den Bereich doppelt.
+
+
+GRENZEN
+  Die Laufdatei wurde mit den Gesamtläufen der Tests (Attrappen) und mit dem umgewandelten Lauf vom 31.12.2026 geprüft. Ein
+  echter Lauf mit 4.24 steht aus.
+  Ältere Läufe behalten ihre Dateien. Sie werden nicht zusammengefasst.
+  Auf Geräten mit virtueller Anzeige sind Werte der Prozessorgrafik aus Läufen vor 4.24 zum Teil zu niedrig. Die Messreihe bleibt
+  unverändert ($script:MessreiheAb), weil andere Geräte nicht betroffen sind.
+  LMB.exe ist durch die beigelegte Oberfläche rund 1,4 MB größer.
+
+
+UMSTIEG
+  Nichts zu tun. 4.23 und älter können Läufe von 4.24 nicht vollständig anzeigen: Messwerte aus der Datenbank ja, Bericht und
+  Kurven nein.
+
+
+QUELLEN
+  Aufträge Leonardo zu 4.23, Lauf ULB-PC10039 vom 31.12.2026 15:07 Uhr, Deck-Karten 249 und 308.

@@ -90,6 +90,16 @@ public class DbEntry
         foreach (string k in pfad.Split('.')) { Dictionary<string, object> d = o as Dictionary<string, object>; if (d == null || !d.TryGetValue(k, out o)) return null; }
         return o;
     }
+    // ab v4.24: Klartext zu den Platzhaltern der Laufdatei; leer bei älteren Läufen
+    public Dictionary<string, string> Platzhalter
+    {
+        get
+        {
+            Dictionary<string, string> r = new Dictionary<string, string>(); Dictionary<string, object> d = Feld("Platzhalter") as Dictionary<string, object>;
+            if (d != null) foreach (KeyValuePair<string, object> k in d) if (k.Value != null) r[k.Key] = Convert.ToString(k.Value, CultureInfo.InvariantCulture);
+            return r;
+        }
+    }
     public string FeldText(string pfad) { object o = Feld(pfad); return o == null || o is System.Collections.ICollection ? "" : Convert.ToString(o, CultureInfo.InvariantCulture).Trim(); }
     public double FeldZahl(string pfad) { double v; return double.TryParse(FeldText(pfad), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : double.NaN; }
     // Messwerte je Laufwerk: Name -> SR, SW, R1, R8, W1

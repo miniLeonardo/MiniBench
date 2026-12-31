@@ -8,7 +8,7 @@
     Gedacht für den Betrieb von einem USB-Stick. Alles, was das Werkzeug schreibt, landet im Ordner
     "Minibench-Daten" neben LMB.exe bzw. LeosMinibench.ps1:
 
-      Minibench-Daten\Berichte\<PC>_<Datum>   Bericht (HTML, TXT), KI-Dateien, Anhang.zip
+      Minibench-Daten\Berichte\<PC>_<Datum>   eine Datei je Lauf (Lauf_*.txt): Bericht, Rohdaten, Auftrag für eine KI
       Minibench-Daten\Berichte\Vergleiche     Systemvergleiche aus der Datenbank
       Minibench-Daten\Datenbank                ein JSON-Eintrag je Lauf (Vergleichsdatenbank)
       Minibench-Daten\Tools                    portable Werkzeuge (smartctl, LibreHardwareMonitor, PawnIO) mit Manifest Tools.json (SHA-256)
@@ -112,6 +112,8 @@ param(
     [string]$UmzugZusatz = '',
     # Allgemein
     [switch]$KiOhneAnonymisierung,
+    # HTML-Bericht zusätzlich zur Laufdatei schreiben (ab v4.24 nur auf Wunsch)
+    [switch]$HtmlBericht,
     # Hilfswerkzeuge (PawnIO, smartmontools per winget) nach dem Lauf: entfernen oder auf diesem PC behalten; leer = gespeicherte Wahl
     [ValidateSet('', 'entfernen', 'behalten')] [string]$WerkzeugeBehalten = '',
     [string]$DatenDir,
@@ -127,6 +129,8 @@ param(
     [string]$DashboardSysteme = '',
     # Auswertung von Minibench-Daten\Laufzeit\Start.log ausgeben (Startzeit je Phase, Stick und Festplatte getrennt)
     [switch]$StartAuswertung,
+    # Oberfläche in diesen Ordner übersetzen und enden (Bauen.cmd, ab v4.24): LMB.exe bringt das Ergebnis mit
+    [string]$OberflaecheUebersetzen,
     # Datenpflege (ab v2.7): Lasttests vor v2.67 (nicht vergleichbar), unvollständige und kurze Läufe ins Archiv
     # verschieben; ohne -ArchivDir nach Minibench-Daten\Archiv. Läuft beim Start der Oberfläche von selbst mit.
     [switch]$Datenpflege,
@@ -224,7 +228,7 @@ if ('ä' -ne [string][char]0xE4 -and $PSCommandPath) {
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 # Vergleich, Import, Export, Dashboard, Datenpflege sowie Abgleich, Entfernen, Umbenennen, AenderungenAufraeumen und MedianAktualisieren
 # arbeiten nur im Datenordner und brauchen keine Administratorrechte
-if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $ExportLauf -and -not $Datenpflege -and -not $Dashboard -and -not $DashboardExport -and -not $DashboardModus -and -not $DashboardSysteme -and -not $Abgleich -and -not $Entfernen -and -not $Umbenennen -and -not $AenderungenAufraeumen -and -not $MedianAktualisieren -and -not $Umzug) {
+if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $ExportLauf -and -not $OberflaecheUebersetzen -and -not $Datenpflege -and -not $Dashboard -and -not $DashboardExport -and -not $DashboardModus -and -not $DashboardSysteme -and -not $Abgleich -and -not $Entfernen -and -not $Umbenennen -and -not $AenderungenAufraeumen -and -not $MedianAktualisieren -and -not $Umzug) {
     if (-not $PSCommandPath) { return }
     # Netzlaufwerke sind im Administratorkontext nicht verbunden: Skript und Datenordner als UNC-Pfad weitergeben
     function ConvertTo-Unc([string]$Path) {
@@ -249,7 +253,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.23'
+$ScriptVersion = '4.24'
 # Vorabversion (ab v4.19): Kennzeichen in Titelzeile, Kopfzeile, Seite Versionen und Stand.txt; Veroeffentlichen.ps1 legt
 # damit eine GitHub-Vorabversion an, die die Update-Funktion nicht anbietet. Für den vollen Release auf $false setzen.
 $Vorabversion  = $true
@@ -1696,7 +1700,7 @@ function Add-CachedType([string]$Name, [string]$Code, [string[]]$References = @(
 
 # ---------- Lokaler Arbeitsordner (ab v2.6) ----------
 # Rohdaten, Konsolenprotokoll und Werkzeugausgaben sammeln sich während des Laufs im lokalen TEMP
-# (%TEMP%\LeosMinibench\Lauf_<PID>) und gehen am Laufende gebündelt als Anhang.zip in den Berichtsordner.
+# (%TEMP%\LeosMinibench\Lauf_<PID>) und gehen am Laufende in die Laufdatei im Berichtsordner.
 # Ziel.txt nennt den Berichtsordner: Bricht ein Lauf ab, sichert der nächste Start die Rohdaten dorthin.
 function New-RunWorkDir([string]$Target) {
     try {
@@ -1772,6 +1776,115 @@ function Get-WriteDelta($Before, $After) {
 #endregion
 
 
+#region ---------- Laufdatei: eine Ausgabedatei je Lauf (ab v4.24) ----------
+# Ab v4.24 schreibt ein Lauf genau eine Datei in seinen Berichtsordner: Lauf_<Datum>_<Uhrzeit>.txt. Sie ist zugleich die
+# Datei für die KI-Auswertung und die Quelle der Ergebnisseite. Bis v4.23 waren es Diagnosebericht.html, Diagnosebericht.txt,
+# KI-Analyse_*.txt, Anhang.zip, Datenbank.json und dazu jedes Mal Dashboard.html.
+#
+# Aufbau (Vertrag mit Bericht\KI-Datei.ps1, das sie schreibt, und Oberflaeche\LaufBericht.cs, das sie ebenfalls liest):
+#   Überschrift    drei Zeilen: 100 Rauten, "#  TITEL", 100 Rauten
+#   Abschnitte     Auftrag, ÜBERBLICK, BEFUNDE, ZEITBEDARF, TESTERGEBNISSE, ..., VOLLSTÄNDIGER BERICHT, ROHDATEN, DATENBANKEINTRAG, ENDE DER DATEN
+#   Rohdaten       je Datei eine Zeile "--- DATEI: <Name> ----", danach der Inhalt
+#   Platzhalter    statt Namen und Seriennummern; die Zuordnung steht nur im Datenbankeintrag (Feld Platzhalter)
+# Ältere Läufe bleiben unverändert lesbar.
+$script:LaufdateiFilter = 'Lauf_*.txt'
+
+# Laufdatei eines Berichtsordners (die neueste), leer = keine
+function Get-Laufdatei([string]$Dir) {
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir -PathType Container)) { return '' }
+    $f = @(Get-ChildItem -LiteralPath $Dir -Filter $script:LaufdateiFilter -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    if ($f.Count) { return $f[0].FullName }
+    return ''
+}
+
+# Inhalt nach Abschnitten: Version, Module, Datum (yyyy-MM-dd HH:mm), Vollstaendig, Abschnitte (Titel -> Text), Dateien (Name -> Text)
+function Read-Laufdatei([string]$Pfad) {
+    $r = [pscustomobject]@{ Version = ''; Module = ''; Datum = ''; Vollstaendig = $false; Abschnitte = [ordered]@{}; Dateien = [ordered]@{} }
+    try { $z = [IO.File]::ReadAllLines($Pfad, [Text.Encoding]::UTF8) } catch { return $r }
+    $titel = ''; $datei = ''; $sb = New-Object System.Text.StringBuilder
+    $ab = {
+        if ($datei) { $r.Dateien[$datei] = $sb.ToString().TrimEnd() } elseif ($titel) { $r.Abschnitte[$titel] = $sb.ToString().Trim("`r", "`n") }
+        [void]$sb.Clear()
+    }
+    for ($i = 0; $i -lt $z.Length; $i++) {
+        $s = $z[$i]
+        if ($s.StartsWith('####') -and $i + 2 -lt $z.Length -and $z[$i + 1].StartsWith('#  ') -and $z[$i + 2].StartsWith('####') -and -not $s.Trim('#')) {
+            . $ab
+            $titel = $z[$i + 1].Trim('#', ' '); $datei = ''; $i += 2
+            if ($titel -match '^LEOS MINIBENCH ([\d.]+)') { $r.Version = $Matches[1] }
+            continue
+        }
+        if ($titel.StartsWith('ROHDATEN') -and $s.StartsWith('--- DATEI: ') -and $s -match '^--- DATEI: (.+?)(?: \[gek\S+ [^\]]*\])? -+$') { . $ab; $datei = $Matches[1].Trim(); continue }
+        [void]$sb.AppendLine($s)
+    }
+    . $ab
+    $u = [string]$r.Abschnitte['ÜBERBLICK']
+    if ($u -match '(?m)^Module\s*:\s*(.+?)\s*$') { $r.Module = $Matches[1] }
+    if ($u -match '(?m)^Erstellt\s*:\s*(\d{2})\.(\d{2})\.(\d{4}) (\d{2}:\d{2})') { $r.Datum = '{0}-{1}-{2} {3}' -f $Matches[3], $Matches[2], $Matches[1], $Matches[4] }
+    $r.Vollstaendig = $r.Abschnitte.Contains('ENDE DER DATEN')
+    return $r
+}
+
+# Bericht als Text aus der Laufdatei (Überblick und Befunde als Kopf, danach alle Abschnitte), wie bis v4.23 Diagnosebericht.txt
+function Get-LaufdateiBericht([string]$Pfad) {
+    $l = Read-Laufdatei $Pfad
+    $t = @($l.Abschnitte.Keys | Where-Object { $_ -match '^(ÜBERBLICK|BEFUNDE|ZEITBEDARF|VOLLSTÄNDIGER BERICHT)' } | ForEach-Object { $l.Abschnitte[$_] })
+    if (-not $t.Count) { return '' }
+    return ("LEOS MINIBENCH: DIAGNOSEBERICHT   <PC>   v{0}`r`n" -f $l.Version) + ($t -join "`r`n`r`n")
+}
+
+# Zeilen einer Rohdatendatei (CSV) aus der Laufdatei eines Ordners; leer = nicht vorhanden
+function Get-LaufdateiZeilen([string]$Dir, [string]$Name) {
+    $f = Get-Laufdatei $Dir
+    if (-not $f) { return @() }
+    $l = Read-Laufdatei $f
+    if (-not $l.Dateien.Contains($Name)) { return @() }
+    return @($l.Dateien[$Name] -split "`r?`n")
+}
+
+# Berichtsordner eines Laufs? Laufdatei (ab v4.24) oder eine der Dateien älterer Versionen
+function Test-LaufOrdner([string]$Dir, [switch]$MitRohdaten) {
+    if (Get-Laufdatei $Dir) { return $true }
+    $namen = @('Diagnosebericht.txt', 'Diagnosebericht.html') + $(if ($MitRohdaten) { @('Benchmark.csv', 'Anhang.zip') } else { @() })
+    foreach ($n in $namen) { if (Test-Path -LiteralPath (Join-Path $Dir $n)) { return $true } }
+    return $false
+}
+
+# Lange Verläufe ausdünnen: jede n-te Zeile, dazu je Spalte die Zeile mit dem Höchstwert, damit keine Spitze verloren geht
+function Limit-CsvZeilen([string]$Text, [int]$Max = 2000) {
+    $z = @($Text -split "`r?`n" | Where-Object { $_ })
+    if ($z.Count -le $Max + 1) { return $Text }
+    $step = [int][math]::Ceiling(($z.Count - 1) / $Max)
+    $nimm = New-Object 'System.Collections.Generic.SortedSet[int]'
+    for ($i = 1; $i -lt $z.Count; $i += $step) { [void]$nimm.Add($i) }
+    [void]$nimm.Add($z.Count - 1)
+    $de = [cultureinfo]::GetCultureInfo('de-DE'); $hoch = @{}
+    for ($i = 1; $i -lt $z.Count; $i++) {
+        $f = $z[$i].Split(';')
+        for ($s = 1; $s -lt $f.Length; $s++) {
+            $v = 0.0
+            if (-not [double]::TryParse($f[$s].Trim('"'), [Globalization.NumberStyles]::Float, $de, [ref]$v)) { continue }
+            if (-not $hoch.ContainsKey($s) -or $v -gt $hoch[$s][0]) { $hoch[$s] = @($v, $i) }
+        }
+    }
+    foreach ($h in $hoch.Values) { [void]$nimm.Add($h[1]) }
+    return ((@($z[0]) + @($nimm | ForEach-Object { $z[$_] })) -join "`r`n")
+}
+
+# Zuordnung Platzhalter -> Klartext in den Datenbankeintrag schreiben. Als Text vor der letzten Klammer, damit der Eintrag
+# sonst Zeichen für Zeichen bleibt, wie ihn Save-DbEntry geschrieben hat.
+function Add-DbPlatzhalter([string]$DbDatei, $Zuordnung) {
+    if (-not $DbDatei -or -not (Test-Path -LiteralPath $DbDatei) -or -not $Zuordnung -or -not $Zuordnung.Count) { return $false }
+    $t = [IO.File]::ReadAllText($DbDatei, [Text.Encoding]::UTF8)
+    $e = $t.LastIndexOf('}')
+    if ($e -lt 0 -or $t -match '"Platzhalter"\s*:') { return $false }
+    $neu = $t.Substring(0, $e).TrimEnd() + ",`r`n    `"Platzhalter`":  " + ($Zuordnung | ConvertTo-Json -Compress) + "`r`n}"
+    try { [void]($neu | ConvertFrom-Json -ErrorAction Stop) } catch { return $false }
+    [IO.File]::WriteAllText($DbDatei, $neu, (New-Object Text.UTF8Encoding($false)))
+    return $true
+}
+#endregion
+
 #region ---------- Datenpflege (ab v2.7): nicht vergleichbare Lasttests, unvollständige und kurze Läufe ins Archiv ----------
 # Lasttestergebnisse sind erst ab dieser Version untereinander vergleichbar: v2.67 hat die CPU- und RAM-Last in einen
 # eigenen Prozess verlegt und die Rechenschleife umgebaut (Sinus als Polynom, andere Rechendurchläufe, keine
@@ -1831,9 +1944,9 @@ function Get-DatenpflegeEinordnung($Entry) {
     return $null
 }
 
-# Berichtsordner vollständig? (Bericht als TXT oder HTML vorhanden)
+# Berichtsordner vollständig? (Laufdatei, bis v4.23 Bericht als TXT oder HTML)
 function Test-BerichtVollstaendig([string]$Dir) {
-    return ((Test-Path -LiteralPath (Join-Path $Dir 'Diagnosebericht.txt')) -or (Test-Path -LiteralPath (Join-Path $Dir 'Diagnosebericht.html')))
+    return (Test-LaufOrdner $Dir)
 }
 
 # Zielpfad ohne Überschreiben: bei Namensgleichheit _2, _3 ...
@@ -1915,11 +2028,13 @@ function Invoke-Datenpflege {
     }
 
     # 2. Berichtsordner ohne Datenbankeintrag: ohne Bericht (abgebrochen, leer) oder Lasttest vor v2.67
-    #    (Version und Module stehen im Kopf von Diagnosebericht.txt)
+    #    (Version und Module stehen in der Laufdatei, bis v4.23 im Kopf von Diagnosebericht.txt)
     foreach ($d in @(Get-ChildItem -LiteralPath $repDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'Vergleiche' } | Sort-Object Name)) {
         if ($taken.Contains($d.Name) -or $busy.Contains($d.Name)) { continue }
         if (Test-BerichtVollstaendig $d.FullName) {
-            $kopf = ''; try { $kopf = (Get-Content -LiteralPath (Join-Path $d.FullName 'Diagnosebericht.txt') -TotalCount 8 -Encoding UTF8 -ErrorAction Stop) -join "`n" } catch { }
+            $lf = Get-Laufdatei $d.FullName; $kopf = ''
+            if ($lf) { $li = Read-Laufdatei $lf; $kopf = "DIAGNOSEBERICHT PC v{0}`nModule : {1}" -f $li.Version, $li.Module }
+            else { try { $kopf = (Get-Content -LiteralPath (Join-Path $d.FullName 'Diagnosebericht.txt') -TotalCount 8 -Encoding UTF8 -ErrorAction Stop) -join "`n" } catch { } }
             if ($kopf -match 'DIAGNOSEBERICHT\s+\S+\s+v([\d.]+)') {
                 $kv = $Matches[1]
                 if ($kopf -match 'Module\s*:\s*.*Lasttest' -and -not (Test-MessreiheAktuell $kv)) { & $add $d.FullName (Join-Path ('Lasttest_vor_v{0}' -f $script:MessreiheAb) 'Berichte') ('Lasttest aus v{0}, mit Lasttests ab v{1} nicht vergleichbar' -f $kv, $script:MessreiheAb) 'Messreihe' }
@@ -6700,10 +6815,10 @@ function Undo-OptChange($Record) {
 #endregion
 #region ---------- Grafische Oberfläche ----------
 if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Rueckgaengig -and -not $SensorLive -and -not $SensorWerkzeugeHolen -and -not $SensorAufraeumen -and -not $OptimierungZustand -and -not $SoftwareZustand -and -not $OptWerkzeugeHolen -and -not $SoftwareInstallieren -and -not $Dashboard -and -not $DashboardExport -and -not $DashboardSysteme -and -not $MedianAktualisieren -and -not $Umzug) {
-    Write-StartPhase 'Datenordner gefunden'
+    if (-not $OberflaecheUebersetzen) { Write-StartPhase 'Datenordner gefunden' }
     # Hardwareabfragen für die Oberfläche (Datenträgerliste, Geräteidentität) laufen parallel zum Laden der Oberfläche
     $hwPs = $null; $hwHandle = $null
-    try {
+    if (-not $OberflaecheUebersetzen) { try {
         $hwPs = [powershell]::Create()
         [void]$hwPs.AddScript({
             # ab v4.07 fragt jede Abfrage nur die gebrauchten Eigenschaften ab. Ohne -Property ermittelt WMI alle, bei
@@ -6762,7 +6877,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
             [pscustomobject]$res
         })
         $hwHandle = $hwPs.BeginInvoke()
-    } catch { $hwPs = $null }
+    } catch { $hwPs = $null } }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
         [void][Windows.Forms.MessageBox]::Show('PowerShell läuft hier im Constrained Language Mode (AppLocker oder WDAC). Die Oberfläche und die Testroutinen von Leos Minibench sind so nicht verfügbar.', 'Leos Minibench', 'OK', 'Warning')
@@ -7449,7 +7564,7 @@ public partial class DiagGui : Form
         foreach (Control c in pages) { c.Visible = false; if (c.Dock == DockStyle.None) c.Location = new Point(UI.S(UI.Seitenrand), UI.S(UI.Seitenrand)); content.Controls.Add(c); }
 
         // ab v3.64 Fußleiste in zwei Zeilen: oben Module in Ablaufreihenfolge mit Gesamtschätzung, darunter Voreinstellung,
-        // Ablage und KI-Datei; der Startknopf steht allein rechts und sagt, was er startet
+        // Ablage und Laufdatei; der Startknopf steht allein rechts und sagt, was er startet
         foot = new TableLayoutPanel(); foot.Dock = DockStyle.Bottom; foot.Height = UI.S(76); foot.ColumnCount = 2; foot.RowCount = 2; foot.BackColor = UI.Bg; foot.Padding = new Padding(0, UI.S(10), 0, 0);
         foot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); foot.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         foot.RowStyles.Add(new RowStyle(SizeType.AutoSize)); foot.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -7529,7 +7644,7 @@ public partial class DiagGui : Form
         { "SmartLang", "Startet in jedem Laufwerk den erweiterten SMART-Selbsttest (smartctl). SSDs brauchen meist unter 15 Minuten, Festplatten Stunden. Wie lange auf das Ergebnis gewartet wird, steht unten unter SMART-Langtest; der Test läuft im Laufwerk danach weiter." },
         { "Netzwerk", "Prüft Ping zum Router und ins Internet, Namensauflösung (DNS), eine HTTPS-Verbindung und die Download-Geschwindigkeit. Etwa 1 Minute, braucht die Leitung kurz für sich." },
         { "RamTest", "Schreibt Bitmuster in einen Teil des freien Arbeitsspeichers und liest sie zurück (Vollständig: 60 % in 3 Durchläufen, Schnell: 25 % in einem). Findet grobe RAM-Fehler; den ganzen Speicher prüft nur die Windows-Speicherdiagnose oder MemTest86." },
-        { "Energieanalyse", "Energieeffizienzanalyse von Windows (powercfg /energy, 60 Sekunden) und DxDiag mit Grafik- und Treiberangaben. Beide Berichte liegen danach in Anhang.zip." } };
+        { "Energieanalyse", "Energieeffizienzanalyse von Windows (powercfg /energy, 60 Sekunden) und DxDiag mit Grafik- und Treiberangaben. Beide Ergebnisse stehen danach in den Rohdaten der Laufdatei." } };
     static readonly Dictionary<string, string> benchTips = new Dictionary<string, string> {
         { "CPU", "Einzelkern und Mehrkern mit eigener Rechenlast (Punkte), AES-256 und SHA-256 über die Windows-Kryptografie (ein Thread) und ZIP-Kompression auf allen Threads. Dazu der Takt unter Einzel- und Mehrkernlast. Je Messung 5 Sekunden, im Kurzlauf 2." },
         { "RAM", "Lesen, Schreiben und Kopieren auf allen Threads über bis zu 1 GB sowie die Latenz zufälliger Zugriffe über 256 MB. Bewertet wird gegen den theoretischen Wert aus Takt und Kanalzahl." },
@@ -7617,7 +7732,7 @@ public partial class DiagGui : Form
         Tip(btnDbClean, "Datenpflege: verschiebt nicht mehr vergleichbare Lasttests älterer Versionen, abgebrochene Läufe ohne Bericht und kurze Läufe (Funktionstest, Lasttest nach wenigen Sekunden beendet, Lauf ohne Messwert) sowie ungenutzte Teile von smartmontools nach Minibench-Daten\\Archiv. Gelöscht werden nur ältere Übersetzungen im Cache und Reste der Live-Ansicht; das Protokoll steht in Archiv\\Datenpflege.log.");
         Tip(btnUndo, "Nimmt die angehakten Änderungen zurück (nur Stufe Ändern und nur auf dem PC, auf dem sie entstanden sind).");
         Tip(lnkAblage, "Öffnet den Datenordner mit Berichten, Datenbank, Werkzeugen und Vorlagen: " + (dataDir.Length > 0 ? dataDir : "kein Datenordner"));
-        Tip(chkAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne in Berichten und Exportdateien durch neutrale Platzhalter.");
+        Tip(chkAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne in der Laufdatei durch Platzhalter. Die Ergebnisseite zeigt trotzdem die echten Namen.");
         // Optimierung
         Tip(chkOptRestore, "Legt vor der Optimierung einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für Eingriffe wie entfernte Apps und Zusatzfeatures.");
         Tip(btnOptTools, "Holt Display Driver Uninstaller (aus dem Optimisation Pack, feste Prüfsumme) und NVIDIA Profile Inspector in den Tools-Ordner. Installiert wird nichts.");
@@ -7641,10 +7756,10 @@ public partial class DiagGui : Form
         Tip(btnSkipStep, "Überspringt den aktuellen Diagnoseschritt oder Benchmark und setzt den Lauf sofort mit dem nächsten Schritt fort.");
         Tip(btnCancel, "Bricht den ganzen Lauf ab. Es entsteht nur ein Teilbericht.");
         Tip(btnHtml, "Öffnet den Bericht im Browser.");
-        Tip(btnFolder, "Öffnet den Berichtsordner dieses Laufs (Bericht, KI-Dateien, Anhang.zip).");
+        Tip(btnFolder, "Öffnet den Berichtsordner dieses Laufs mit der Laufdatei.");
         Tip(btnExportRun, "Exportiert diesen Durchlauf als gepackte .minibench-Datei für den Austausch oder das Archiv.");
         Tip(btnNew, "Kehrt zur Startseite und den Ablauf-Einstellungen zurück.");
-        Tip(btnKi, "Zeigt die KI-Datei im Explorer. Sie enthält Auftrag, Bericht und Rohdaten und lässt sich in ein KI-Modell hochladen.");
+        Tip(btnKi, "Zeigt die Laufdatei im Explorer. Sie enthält alle Ergebnisse und Rohdaten und lässt sich unverändert in ein KI-Modell hochladen.");
         Tip(cardK, "Kritische Befunde: Datenverlust oder Instabilität möglich, bald handeln.");
         Tip(cardW, "Warnungen: sollten behoben werden.");
         Tip(cardI, "Hinweise: zur Kenntnis, meist ohne Handlungsbedarf.");
@@ -8577,7 +8692,7 @@ public partial class DiagGui
 
             ToggleSwitch tgAnon = new ToggleSwitch(); tgAnon.Checked = chkAnon != null && chkAnon.Checked;
             Tip(tgAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne durch neutrale Platzhalter.");
-            Zeile(gDat, "KI-Datei anonymisieren", "Entfernt Benutzer- und Computernamen, Seriennummern und Domäne aus der Datei zur KI-Auswertung, die jeder Lauf anlegt.", tgAnon);
+            Zeile(gDat, "Laufdatei anonymisieren", "Die Datei, die jeder Lauf anlegt, enthält Platzhalter statt Namen und Seriennummern und lässt sich so in ein KI-Modell hochladen. Die Ergebnisseite zeigt trotzdem die echten Namen.", tgAnon);
 
             // Über
             TableLayoutPanel gUeber = Gruppe("Über");
@@ -14492,7 +14607,7 @@ public partial class DiagGui
         Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
         btnOpenReport = UI.Secondary("Ergebnis ansehen"); btnOpenReport.Margin = new Padding(0);
         btnOpenReport.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); };
-        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Der HTML-Bericht steht im Kontextmenü.");
+        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Eine HTML-Ansicht für den Browser steht im Kontextmenü.");
         btnVerlauf = UI.Secondary("Verlauf"); btnVerlauf.Margin = new Padding(0);
         btnVerlauf.Click += delegate { OpenDeviceHistory(); };
         Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Läufe.");
@@ -14541,7 +14656,7 @@ public partial class DiagGui
         miSort.MenuItems.Add(new MenuItem("Arbeitsspeicher", delegate { OnDbColumnClick(5); }));
         miSort.MenuItems.Add(new MenuItem("Datum, neueste zuerst", delegate { dbSortCol = -1; dbSortAsc = true; FillDbList(); }));
         MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
-        MenuItem miOpen = new MenuItem("HTML-Bericht im Browser", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
+        MenuItem miOpen = new MenuItem("Im Browser ansehen (HTML)", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
         MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
         MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
         MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
@@ -15135,6 +15250,8 @@ public partial class DiagGui
             if (!Directory.Exists(dir)) { string alt = System.IO.Path.Combine(System.IO.Path.Combine(dataDir, "Berichte"), System.IO.Path.GetFileName(e.Ordner.TrimEnd('\\', '/'))); if (Directory.Exists(alt)) dir = alt; }
             string html = System.IO.Path.Combine(dir, "Diagnosebericht.html");
             if (File.Exists(html)) { OpenShell(html); return; }
+            // ab v4.24 entsteht die Seite erst jetzt aus der Laufdatei
+            LaufBericht b = LaufBericht.Lade(dir, e.Platzhalter); if (b.HatText) { string f = SchreibeAnsicht("Bericht.html", BerichtHtml.Erzeuge(b, e.DisplayName)); if (f.Length > 0) { OpenShell(f); return; } }
             if (Directory.Exists(dir)) { OpenShell(dir); return; }
         }
         OpenSelect(e.Path);
@@ -15360,7 +15477,7 @@ public partial class DiagGui
         dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
 
         Label lbl = new Label();
-        lbl.Text = "Möchten Sie einzelne Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
+        lbl.Text = "Möchten Sie einzelne Laufdateien (Lauf_*.txt), Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
         lbl.Location = new Point(UI.S(16), UI.S(14));
         lbl.Size = new Size(UI.S(448), TextRenderer.MeasureText(lbl.Text, dlg.Font, new Size(UI.S(448), int.MaxValue), TextFormatFlags.WordBreak).Height + UI.S(4));
         lbl.ForeColor = UI.Text;
@@ -15389,7 +15506,7 @@ public partial class DiagGui
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Title = "Laufdateien zum Importieren wählen";
-                ofd.Filter = "Unterstützte Dateien (*.minibench;*.zip;*.json)|*.minibench;*.zip;*.json|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
+                ofd.Filter = "Unterstützte Dateien (*.txt;*.minibench;*.zip;*.json)|Lauf_*.txt;*.minibench;*.zip;*.json|Laufdateien (*.txt)|*.txt|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) != DialogResult.OK || ofd.FileNames.Length == 0) return;
                 targetPaths = String.Join("|", ofd.FileNames);
@@ -17003,7 +17120,7 @@ public partial class DiagGui
     // ------------------------------------------------------------ Protokoll eines Laufs ohne Bericht (ab v2.65)
     // Endet ein Lauf ohne Bericht (Abbruch, Fehler, Hänger), blieb der Berichtsordner bisher leer und die Rohdaten lagen
     // nur im lokalen TEMP (bei Adminrechten in dem des Admin-Kontos). Jetzt kommen Oberflächenprotokoll, Startargumente,
-    // Konsole.log und Checkpoint.log des Arbeitsprozesses in den Berichtsordner.
+    // Konsole.log und Checkpoint.log des Arbeitsprozesses in eine Datei im Berichtsordner.
     string runOutDir = "", runWorkDir = "", runArgs = "", lastStepText = "";
     DateTime runStarted;
 
@@ -17023,16 +17140,15 @@ public partial class DiagGui
             sb.AppendLine();
             sb.AppendLine("--- Protokoll der Oberfläche ---");
             sb.AppendLine(txtLog.Text);
-            string f = Path.Combine(runOutDir, "Protokoll_ohne_Bericht.txt");
-            File.WriteAllText(f, sb.ToString(), new UTF8Encoding(true));
+            // ab v4.24 in derselben Datei statt als zwei weitere Dateien daneben
             if (runWorkDir.Length > 0)
-            {
                 foreach (string n in new string[] { "Konsole.log", "Checkpoint.log" })
                 {
                     string src = Path.Combine(Path.Combine(runWorkDir, "Anhang"), n);
-                    try { if (File.Exists(src)) using (FileStream i = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (FileStream o = File.Create(Path.Combine(runOutDir, n))) i.CopyTo(o); } catch { }
+                    try { if (File.Exists(src)) using (FileStream i = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (StreamReader r = new StreamReader(i, Encoding.UTF8)) { sb.AppendLine().AppendLine("--- DATEI: " + n + " ---"); sb.AppendLine(r.ReadToEnd().TrimEnd()); } } catch { }
                 }
-            }
+            string f = Path.Combine(runOutDir, "Protokoll_ohne_Bericht.txt");
+            File.WriteAllText(f, sb.ToString(), new UTF8Encoding(true));
             return f;
         }
         catch { return ""; }
@@ -17467,7 +17583,7 @@ public partial class DiagGui
         lblResult = Lbl("", 10.5f, true, UI.Text); lblResult.Anchor = AnchorStyles.Left; lblResult.AutoEllipsis = true;
         FlowLayoutPanel btns = new FlowLayoutPanel(); btns.AutoSize = true; btns.WrapContents = false; btns.BackColor = UI.Bg; btns.Anchor = AnchorStyles.Right;
         btnStopWait = UI.Secondary("Test beenden"); btnSkipStep = UI.SkipStepButton(); btnCancel = UI.Secondary("Abbrechen");
-        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("KI-Datei zeigen");
+        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("Laufdatei zeigen");
         btnExportRun = UI.Secondary("Lauf exportieren …"); btnHtml = UI.Primary("Bericht öffnen");
         btnHtml.Margin = new Padding(UI.S(UI.Abstand5), 0, 0, 0); btnHtml.MinimumSize = new Size(UI.S(150), UI.S(44));
         foreach (Button sb in new Button[] { btnStopWait, btnSkipStep, btnCancel, btnFolder, btnNew, btnKi, btnExportRun }) { sb.Margin = new Padding(UI.S(8), UI.S(6), 0, 0); sb.MinimumSize = new Size(0, UI.S(32)); }
@@ -17897,7 +18013,7 @@ public partial class DiagGui
         {
             barAll.Value = 100; barAll.Fill = nK > 0 ? UI.Crit : (nW > 0 ? Color.FromArgb(214, 140, 20) : UI.Ok); barAll.Invalidate();
             lblStep.Text = "Abgeschlossen";
-            lblCounter.Text = "Bericht und KI-Dateien liegen im Datenordner";
+            lblCounter.Text = "Das Ergebnis liegt als eine Datei im Datenordner";
             lblResult.Text = nK > 0 ? "Kritische Befunde gefunden" : (nW > 0 ? "Warnungen vorhanden" : "Keine Auff\u00E4lligkeiten");
             lblResult.ForeColor = nK > 0 ? UI.Crit : (nW > 0 ? UI.Warn : UI.Ok);
             btnHtml.Visible = File.Exists(htmlPath); btnFolder.Visible = Directory.Exists(outDir); btnKi.Visible = File.Exists(kiPath);
@@ -17909,8 +18025,8 @@ public partial class DiagGui
                 tabs.Selected = 1;
             }
             // ab v4.01 immer im Programmfenster (vorher nur mit der Option 1-Fenstermodus)
-            // ab v4.19 auch ohne HTML-Bericht: Die Ergebnisseite liest Textbericht und Anhang
-            else if (File.Exists(htmlPath) || (!String.IsNullOrEmpty(outDir) && File.Exists(System.IO.Path.Combine(outDir, "Diagnosebericht.txt"))))
+            // ab v4.24 liest die Ergebnisseite die Laufdatei; ohne sie (Schreibfehler) Textbericht und Anhang
+            else if (LaufBericht.HatBericht(outDir))
             {
                 PopulateResultDashboard();
                 runView.Visible = false;
@@ -18088,8 +18204,8 @@ public partial class DiagGui
     // ------------------------------------------------------------ Ergebnisseite (ab v3.9, Seite ab v4.08, Ansichten ab v4.19)
     // Ab v4.19 zeigt die Seite den ganzen Bericht eines Laufs in Ansichten: Übersicht, Befunde, Messwerte, Sensoren,
     // Energie (ab v4.20), Verlauf und Details. Bis v4.18 stand hier nur das Urteil, alles Weitere öffnete den Browser. Gezeigt werden kann jeder
-    // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus dem Berichtsordner (Textbericht,
-    // ersatzweise KI-Datei, dazu Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
+    // Lauf der Datenbank: Werte aus dem Datenbankeintrag, alles Übrige liest LaufBericht aus der Laufdatei (bis v4.23 aus Textbericht,
+    // KI-Datei und Anhang.zip). Fehlt etwas, sagt die Ansicht, was fehlt (Vorgabe 11).
     // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
     internal ReiterLeiste ergReiter;
     internal Leinwand ergFlaeche;
@@ -18123,7 +18239,7 @@ public partial class DiagGui
         public DbEntry Vor, VorBench, VorDiagnose;                           // Lauf davor, letzter davor mit Benchmark, letzter davor mit Befunden
         public Dictionary<string, bool> VorBefunde;                          // Schlüssel der Befunde des Laufs davor, null = unbekannt
         LaufBericht bericht;
-        public LaufBericht Bericht { get { if (bericht == null) bericht = LaufBericht.Lade(Ordner); return bericht; } }
+        public LaufBericht Bericht { get { if (bericht == null) bericht = LaufBericht.Lade(Ordner, Eintrag != null ? Eintrag.Platzhalter : null); return bericht; } }
         public string Name { get { return Eintrag != null ? Eintrag.DisplayName : Environment.MachineName; } }
         public int Wichtig { get { int n = 0; foreach (BefundInfo b in Infos) if (b.Wichtig) n++; return n; } }
         // Prozent der Referenz insgesamt: gewichtet wie die Punktzahl (Prozessor und Grafik doppelt, Arbeitsspeicher einfach)
@@ -18163,7 +18279,7 @@ public partial class DiagGui
         Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
         btnErgWeiter = UI.Secondary("Weitergeben ...");
         btnErgWeiter.Click += delegate { ZeigeWeitergeben(); };
-        Tip(btnErgWeiter, "Speichert diesen Lauf als Bericht (HTML oder Text), KI-Datei oder Minibench-Paket, oder öffnet den HTML-Bericht im Browser.");
+        Tip(btnErgWeiter, "Speichert diesen Lauf als Laufdatei (auch für eine KI), Bericht (HTML oder Text) oder Minibench-Paket, oder öffnet ihn im Browser.");
         btnErgRef = UI.Secondary("Referenz");
         btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
         Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
@@ -18370,6 +18486,7 @@ public partial class DiagGui
     {
         if (d.Ordner.Length == 0 || !Directory.Exists(d.Ordner)) return;
         string html = System.IO.Path.Combine(d.Ordner, "Diagnosebericht.html"); if (File.Exists(html)) d.Html = html;
+        d.Ki = LaufBericht.Laufdatei(d.Ordner); if (d.Ki.Length > 0) return;
         try { foreach (string k in Directory.GetFiles(d.Ordner, "KI-Analyse_*.txt")) if (k.IndexOf("Kurz", StringComparison.OrdinalIgnoreCase) < 0) { d.Ki = k; break; } } catch { }
     }
 
@@ -18453,10 +18570,10 @@ public partial class DiagGui
         if (d.Pct.Count == 0 && b.Gruppen.Count > 0) { foreach (KeyValuePair<string, double> kv in b.Gruppen) d.Pct[kv.Key] = kv.Value; d.HatVergleich = true; }
         if (d.RefName.Length == 0) d.RefName = b.RefName;
         if (d.NK < 0 && b.NK >= 0) { d.NK = b.NK; d.NW = b.NW; d.NI = b.NI; }
-        // Der Bericht nennt alle Befunde; der Datenbankeintrag älterer Läufe höchstens die wichtigsten. In der KI-Datei stehen
-        // Platzhalter statt Namen, dort gewinnt eine gleich lange Liste der Datenbank.
+        // Der Bericht nennt alle Befunde; der Datenbankeintrag älterer Läufe höchstens die wichtigsten. Stehen im Bericht
+        // Platzhalter statt Namen, gewinnt eine gleich lange Liste der Datenbank.
         List<string[]> alle = d.Befunde;
-        if (b.Befunde.Count > alle.Count || (b.Befunde.Count == alle.Count && !b.AusKiDatei && !d.VomLauf)) alle = NachDringlichkeit(b.Befunde);
+        if (b.Befunde.Count > alle.Count || (b.Befunde.Count == alle.Count && !b.Anonym && !d.VomLauf)) alle = NachDringlichkeit(b.Befunde);
         d.Befunde = alle; d.Infos.Clear();
         foreach (string[] z in alle) d.Infos.Add(BefundHilfe.Erklaere(z[0], z[1], z[2]));
         if (d.Dauer.Length == 0 && b.Dauer.Length > 0) { TimeSpan t; if (TimeSpan.TryParse(b.Dauer, CultureInfo.InvariantCulture, out t)) d.Dauer = LaufDauerText(t); }
@@ -18470,7 +18587,7 @@ public partial class DiagGui
         {
             if (d.Laeufe[k].Module.IndexOf("Diagnose", StringComparison.OrdinalIgnoreCase) < 0) continue;
             List<string[]> vb = new List<string[]>(); foreach (string z in d.Laeufe[k].BefundListe) vb.Add(BefundTeile(z));
-            if (vb.Count == 0) { string o = EintragOrdner(d.Laeufe[k]); if (o.Length > 0) vb = LaufBericht.Lade(o).Befunde; }
+            if (vb.Count == 0) { string o = EintragOrdner(d.Laeufe[k]); if (o.Length > 0) vb = LaufBericht.Lade(o, d.Laeufe[k].Platzhalter).Befunde; }
             if (vb.Count == 0) continue;
             d.VorBefunde = new Dictionary<string, bool>(); d.VorDiagnose = d.Laeufe[k];
             foreach (string[] z in vb) d.VorBefunde[BefundHilfe.Schluessel(z[1], z[2])] = true;
@@ -19566,7 +19683,7 @@ public partial class DiagGui
         if (!hb && !hl)
         {
             Rectangle k = new Rectangle(0, 0, w, UI.S(120)); bool hatte = erg.Eintrag != null && (erg.Eintrag.Module.IndexOf("Benchmark", StringComparison.Ordinal) >= 0 || erg.Eintrag.Module.IndexOf("Lasttest", StringComparison.Ordinal) >= 0);
-            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu diesem Lauf fehlen die Sensorkurven: Der Anhang (Anhang.zip) liegt nicht im Berichtsordner, oder der Lauf stammt aus einer Version, die sie noch nicht gespeichert hat." : "Dieser Lauf enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
+            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu diesem Lauf fehlen die Sensorkurven: Die Rohdaten liegen nicht im Berichtsordner, oder der Lauf stammt aus einer Version, die sie noch nicht gespeichert hat." : "Dieser Lauf enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
         }
         bool last = hl && (ergSensorLast || !hb); BerichtVerlauf v = last ? vl : vb;
         y += MaleSensorKacheln(l, g, w, gap, v, last) + gap;
@@ -20075,7 +20192,7 @@ public partial class DiagGui
         List<int> folge = DetailFolge(); int n = folge.Count; if (ergAbschnitt < 0) ergAbschnitt = folge[0]; ergAbschnitt = Math.Min(n - 1, ergAbschnitt); int a = ergAbschnitt; string titel = DetailTitel(a);
         int lw = Math.Max(UI.S(230), Math.Min(UI.S(310), w * 26 / 100)), rand = UI.S(8), zh = UI.S(36), hl = 2 * rand + n * zh, x0 = lw + gap, rw = w - x0, p = UI.S(20);
         // rechte Seite zuerst messen: beide Karten bekommen dieselbe Höhe
-        int kopf = UI.S(58) + (b.AusKiDatei ? UI.S(24) : 0), inhalt; string roh = a < b.Abschnitte.Count ? b.Abschnitte[a].Rohtext : "";
+        int kopf = UI.S(58) + (b.Anonym ? UI.S(24) : 0), inhalt; string roh = a < b.Abschnitte.Count ? b.Abschnitte[a].Rohtext : "";
         if (ergRohtext && roh.Length == 0) ergRohtext = false;
         if (ergRohtext) inhalt = Math.Max(UI.S(360), Math.Min(UI.S(640), hl - kopf - p));
         else using (Leinwand z = new Leinwand()) using (Bitmap bm = new Bitmap(1, 1, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (Graphics gm = Graphics.FromImage(bm)) inhalt = MaleAbschnitt(z, gm, a, x0 + p, 0, rw - 2 * p);
@@ -20089,7 +20206,7 @@ public partial class DiagGui
         int ty = y + UI.S(16), kb = 0;
         if (roh.Length > 0) { string t = ergRohtext ? "Aufbereitet anzeigen" : "Rohtext anzeigen"; kb = Mal.Breite(g, t, Mal.F(9.75f, false)) + UI.S(30); Diagramm.Knopf(l, g, t, rechts.Right - p - kb, y + UI.S(12), false, "Rohtext", ergRohtext ? "Zeigt den Abschnitt wieder als Tabellen und Kacheln." : "Zeigt den Abschnitt als Text, wie er im Bericht steht, zum Markieren und Kopieren.", delegate { ergRohtext = !ergRohtext; OrdneErgebnis(true); }); }
         Mal.Zeile(g, titel, Mal.F(12f, true), UI.Text, new Rectangle(x0 + p, ty, rw - 2 * p - kb - UI.S(10), UI.S(26)), -1);
-        if (b.AusKiDatei) Mal.Zeile(g, "Der Textbericht fehlt. Gezeigt wird die KI-Datei, sie enthält Platzhalter statt Namen und Seriennummern.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
+        if (b.Anonym) Mal.Zeile(g, "Namen und Seriennummern stehen als Platzhalter, weil die Zuordnung zu diesem Lauf fehlt.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
         if (ergRohtext)
         {
             ergRohPlatz = new Rectangle(x0 + p + UI.S(8), y + kopf + UI.S(8), rw - 2 * p - UI.S(16), h - kopf - p - UI.S(16)); Mal.Flaeche(g, new Rectangle(x0 + p, y + kopf, rw - 2 * p, h - kopf - p), Mal.Grund, 6);
@@ -20198,7 +20315,7 @@ public partial class DiagGui
     int MaleSteckbrief(Leinwand l, Graphics g, int x, int y, int w)
     {
         int y0 = y; List<string[]> alle = new List<string[]>();
-        // Die KI-Datei nennt den PC nur als Platzhalter
+        // Ohne Zuordnung nennt die Datei den PC nur als Platzhalter
         foreach (string[] s in erg.Bericht.Steckbrief) alle.Add(new string[] { s[0], s[1] == "<PC>" ? erg.Name : s[1] });
         List<BerichtBlock> bl = new List<BerichtBlock>(); foreach (string[] n in steckGruppen) { BerichtBlock b = new BerichtBlock(); b.Titel = n[0]; for (int i = 1; i < n.Length; i++) for (int q = 0; q < alle.Count; q++) if (alle[q][0] == n[i]) { NimmAngabe(b, alle[q]); alle.RemoveAt(q); break; } bl.Add(b); }
         foreach (string[] s in alle) NimmAngabe(bl[2], s);        // Angaben künftiger Versionen gehen nicht verloren
@@ -20702,19 +20819,20 @@ public partial class DiagGui
         return k.Bottom;
     }
 }
-// Dialog "Lauf weitergeben" (Teilklasse DiagGui): Bericht, KI-Datei oder Paket des gezeigten Laufs speichern (ab v4.19)
+// Dialog "Lauf weitergeben" (Teilklasse DiagGui): Laufdatei, Bericht oder Paket des gezeigten Laufs speichern (ab v4.19).
+// Ab v4.24 schreibt ein Lauf nur noch seine Laufdatei. Bericht als HTML und als Text entstehen hier auf Knopfdruck daraus.
 public partial class DiagGui
 {
-    internal class WeitergabeArt { public string Titel = "", Kurz = "", Symbol = "", Datei = "", Filter = "", Privat = "", Vorschlag = ""; public bool Da { get { return Datei.Length > 0; } } }
+    internal class WeitergabeArt { public string Titel = "", Kurz = "", Symbol = "", Datei = "", Filter = "", Privat = "", Vorschlag = ""; public Func<string> Erzeuge; public bool Da { get { return Datei.Length > 0 || Erzeuge != null; } } }
 
-    // Was sich von diesem Lauf weitergeben lässt; Datei leer = nicht vorhanden
+    // Was sich von diesem Lauf weitergeben lässt; ohne Datei und ohne Erzeuge nicht vorhanden
     internal List<WeitergabeArt> Weitergaben()
     {
         List<WeitergabeArt> r = new List<WeitergabeArt>(); if (erg == null) return r; string txt = erg.Ordner.Length > 0 ? System.IO.Path.Combine(erg.Ordner, "Diagnosebericht.txt") : "", stamm = System.Text.RegularExpressions.Regex.Replace(erg.Name, @"[^\w\-]+", "_").Trim('_') + "_" + DatumVon(erg.Datum).ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
         string offen = "Enthält Namen von PC und Benutzer sowie Seriennummern."; WeitergabeArt a;
-        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zum Mitgeben und Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "Bericht (Text)"; a.Kurz = "Für Ticket oder E-Mail"; a.Symbol = "\uE8E4"; a.Datei = File.Exists(txt) ? txt : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".txt"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "KI-Datei"; a.Kurz = "Auftrag, Bericht, Rohdaten"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, außer die Einstellung dafür war beim Lauf ausgeschaltet."; a.Vorschlag = "KI-Analyse_" + stamm + ".txt"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zum Mitgeben und Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; string n = erg.Name; a.Erzeuge = delegate { return BerichtHtml.Erzeuge(b, n); }; } a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Bericht (Text)"; a.Kurz = "Für Ticket oder E-Mail"; a.Symbol = "\uE8E4"; a.Datei = File.Exists(txt) ? txt : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; a.Erzeuge = delegate { return b.Rohtext.Replace("\r\n", "\n").Replace("\n", "\r\n"); }; } a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".txt"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Laufdatei"; a.Kurz = "Alles, auch für eine KI"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Eine Datei mit Bericht, Rohdaten und Auftrag für ein KI-Modell. Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, außer die Einstellung dafür war beim Lauf ausgeschaltet."; a.Vorschlag = erg.Ki.Length > 0 && System.IO.Path.GetFileName(erg.Ki).StartsWith("Lauf_", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(erg.Ki) : "KI-Analyse_" + stamm + ".txt"; r.Add(a);
         a = new WeitergabeArt(); a.Titel = "Lauf als Paket"; a.Kurz = "Für ein anderes Minibench"; a.Symbol = "\uE7B8"; a.Datei = erg.Eintrag != null && File.Exists(erg.Eintrag.Path) ? erg.Eintrag.Path : Directory.Exists(erg.Ordner) ? erg.Ordner : ""; a.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip"; a.Privat = "Datenbankeintrag und Berichtsordner. " + offen; a.Vorschlag = stamm + ".minibench"; r.Add(a);
         return r;
     }
@@ -20729,7 +20847,7 @@ public partial class DiagGui
         Panel rand = new Panel(); rand.Bounds = new Rectangle(0, l.Bottom, UI.S(270), f.ClientSize.Height - l.Bottom);     // linke Spalte neben den Knöpfen
         Tip(l, "Art der Weitergabe wählen.");
         Button zu = UI.Secondary("Abbrechen"), auf = UI.Secondary("Im Browser öffnen"), sp = UI.Primary("Speichern unter ..."); zu.DialogResult = DialogResult.Cancel; f.CancelButton = zu;
-        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert die gewählte Datei an einem Ort deiner Wahl. Das Original bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
+        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert die gewählte Fassung an einem Ort deiner Wahl. Die Laufdatei bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
         Action knoepfe = delegate
         {
             WeitergabeArt a = arten[wahl]; auf.Text = wahl == 0 ? "Im Browser öffnen" : wahl == 3 ? "Ordner öffnen" : "Öffnen"; auf.Enabled = a.Da && (wahl != 3 || Directory.Exists(erg.Ordner)); sp.Enabled = a.Da; int x = f.ClientSize.Width - UI.S(24), y = UI.S(396);
@@ -20748,7 +20866,7 @@ public partial class DiagGui
             }
             y += 2 * kh + gap + UI.S(14); Mal.Absatz(g, arten[wahl].Privat, Mal.F(9f, false), UI.Text, x, y, b, 3); return h;
         };
-        auf.Click += delegate { WeitergabeArt a = arten[wahl]; if (a.Da) OpenShell(wahl == 3 ? erg.Ordner : a.Datei); };
+        auf.Click += delegate { WeitergabeArt a = arten[wahl]; if (!a.Da) return; string ziel = wahl == 3 ? erg.Ordner : a.Datei.Length > 0 ? a.Datei : SchreibeAnsicht(wahl == 0 ? "Bericht.html" : "Bericht.txt", a.Erzeuge()); if (ziel.Length > 0) OpenShell(ziel); };
         sp.Click += delegate { if (SpeichereWeitergabe(arten[wahl], wahl == 3, f)) f.DialogResult = DialogResult.OK; };
         foreach (Button b in new Button[] { zu, auf, sp }) { b.AutoSize = false; b.Margin = new Padding(0); f.Controls.Add(b); }
         f.Controls.Add(l); f.Controls.Add(rand); UI.ThemeDialog(f); l.BackColor = UI.Bg; rand.BackColor = Mal.Grund; l.Neu(); knoepfe(); return f;
@@ -20764,11 +20882,19 @@ public partial class DiagGui
                 f.Cursor = Cursors.WaitCursor; List<string> zeilen; string res = ""; try { res = RunHelper("-ExportLauf " + Q(a.Datei) + " -ExportZiel " + Q(d.FileName), out zeilen); } finally { f.Cursor = Cursors.Default; }
                 UI.Hinweis(zeilen.Count > 0 ? String.Join("\r\n", zeilen.ToArray()) : res.StartsWith("1") ? "Paket gespeichert." : "Das Paket konnte nicht gespeichert werden.", "Lauf weitergeben", f); return res.StartsWith("1");
             }
+            if (a.Datei.Length == 0) { try { File.WriteAllText(d.FileName, a.Erzeuge(), new UTF8Encoding(true)); return true; } catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; } }
             // Speichern über das Original im Berichtsordner würde es nur mit sich selbst überschreiben
             if (String.Equals(System.IO.Path.GetFullPath(d.FileName), System.IO.Path.GetFullPath(a.Datei), StringComparison.OrdinalIgnoreCase)) return true;
             try { File.Copy(a.Datei, d.FileName, true); return true; }
             catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; }
         }
+    }
+
+    // Erzeugte Fassung zum Ansehen ablegen: immer dieselbe Datei im Datenordner (Cache), damit sich nichts ansammelt
+    string SchreibeAnsicht(string name, string inhalt)
+    {
+        try { string o = System.IO.Path.Combine(System.IO.Path.Combine(dataDir, "Cache"), "Ansicht"); Directory.CreateDirectory(o); string f = System.IO.Path.Combine(o, name); File.WriteAllText(f, inhalt, new UTF8Encoding(true)); return f; }
+        catch (Exception ex) { UI.Hinweis("Die Ansicht konnte nicht erstellt werden: " + ex.Message, "Lauf weitergeben", this); return ""; }
     }
 
     // Schematische Vorschau der Datei (kein Inhalt des Laufs)
@@ -20778,7 +20904,7 @@ public partial class DiagGui
         if (art == 3)
         {
             Rectangle k = new Rectangle(r.X + r.Width / 4, r.Y + r.Height / 4, r.Width / 2, r.Height * 2 / 5); Mal.Flaeche(g, k, Color.FromArgb(214, 178, 122), 4); Mal.Flaeche(g, new Rectangle(k.X, k.Y, k.Width, k.Height / 4), Color.FromArgb(190, 150, 92), 4); Mal.Flaeche(g, new Rectangle(k.X + k.Width / 2 - k.Width / 14, k.Y, k.Width / 7, k.Height / 2), Color.FromArgb(240, 226, 196), 2);
-            Mal.Zeile(g, "Datenbank, Berichte,", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Anhang", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
+            Mal.Zeile(g, "Laufdatei und", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Datenbankeintrag", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
         }
         double[] zl = new double[] { 1, 0.82, 0.93, 0.66, 1, 0.76, 0.9, 0.58, 0.97, 0.7, 0.88, 0.8, 0.95, 0.62 }; int zh = UI.S(5), za = UI.S(14);
         if (art == 0)
@@ -20791,11 +20917,12 @@ public partial class DiagGui
         for (int i = 0; y + zh < r.Bottom - m; i++, y += za) Mal.Flaeche(g, new Rectangle(x, y, B(zl[i % zl.Length]), zh), art == 2 && i % 6 == 0 ? Color.FromArgb(47, 111, 219) : grau, 1);
     }
 }
-// Liest den Berichtsordner eines Laufs für die Ergebnisseite (ab v4.19, Idee 55): Kopf, Befunde, Zeiten und Abschnitte aus
-// Diagnosebericht.txt, Messwerte, Sensorverlauf und Bildzeiten aus Anhang.zip, die Einzeltests aus der KI-Datei.
+// Liest das Ergebnis eines Laufs für die Ergebnisseite. Ab v4.24 steht alles in einer Datei, Lauf_<Datum>_<Uhrzeit>.txt
+// (Aufbau in Kern\Laufdatei.ps1): Überblick, Befunde, Zeiten, Einzeltests, Bericht und die Messreihen als Rohdaten.
 //
-// Alte und neue Läufe gehen denselben Weg: Der Textbericht hat seit Version 2 denselben Aufbau, deshalb braucht es keine
-// eigene Datei für die Oberfläche. Der Aufbau des Textberichts ist damit ein Vertrag (Selbsttest Lauf.Textbericht).
+// Läufe bis v4.23 bleiben lesbar (ab v4.19, Idee 55): Kopf, Befunde, Zeiten und Abschnitte aus Diagnosebericht.txt, Messwerte,
+// Sensorverlauf und Bildzeiten aus Anhang.zip, die Einzeltests aus der KI-Datei. Der Bericht hat seit Version 2 denselben
+// Aufbau, deshalb gehen alte und neue Läufe denselben Weg (Selbsttests Lauf.Textbericht und Lauf.Laufdatei).
 // Fehlt eine Datei oder passt eine Zeile nicht, bleibt die Liste leer; die Seite sagt dann, was fehlt. Nichts wird geschätzt.
 
 // Tabelle, Schlüsselzeilen oder freier Text eines Abschnitts
@@ -20889,7 +21016,11 @@ public class BerichtVerlauf
 public class LaufBericht
 {
     public string Ordner = "", Rohtext = "";
-    public bool HatText, HatAnhang, AusKiDatei;
+    public bool HatText, HatAnhang;
+    public bool Anonym;                                         // statt Namen und Seriennummern stehen Platzhalter im Text
+    public string Datei = "";                                   // Laufdatei (ab v4.24), sonst leer
+    string[] laufZeilen;                                        // ihr Inhalt, Platzhalter aufgelöst
+    readonly Dictionary<string, string> rohdaten = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     // Kopf
     public string Start = "", Ende = "", Dauer = "", Module = "", Energie = "", Version = "", Zuverlaessigkeit = "";
     public int NK = -1, NW = -1, NI = -1;
@@ -20924,25 +21055,72 @@ public class LaufBericht
         return m.Success ? ZahlDe(m.Value) : double.NaN;
     }
 
-    public static LaufBericht Lade(string ordner)
+    // Neueste Laufdatei eines Ordners, leer = keine
+    public static string Laufdatei(string ordner)
+    {
+        try
+        {
+            if (String.IsNullOrEmpty(ordner) || !Directory.Exists(ordner)) return "";
+            string[] f = Directory.GetFiles(ordner, "Lauf_*.txt"); Array.Sort(f, StringComparer.OrdinalIgnoreCase); return f.Length > 0 ? f[f.Length - 1] : "";
+        }
+        catch { return ""; }
+    }
+    public static bool HatBericht(string ordner) { return Laufdatei(ordner).Length > 0 || (!String.IsNullOrEmpty(ordner) && File.Exists(System.IO.Path.Combine(ordner, "Diagnosebericht.txt"))); }
+
+    public static LaufBericht Lade(string ordner) { return Lade(ordner, null); }
+    // namen: Zuordnung Platzhalter -> Klartext aus dem Datenbankeintrag (Feld Platzhalter), null = nicht vorhanden
+    public static LaufBericht Lade(string ordner, Dictionary<string, string> namen)
     {
         LaufBericht b = new LaufBericht(); b.Ordner = ordner ?? "";
         if (b.Ordner.Length == 0 || !Directory.Exists(b.Ordner)) return b;
+        b.Datei = Laufdatei(b.Ordner);
+        try { if (b.Datei.Length > 0 && b.LiesLaufdatei(namen)) return b; }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("LaufBericht: " + ex.Message); }
         b.HatAnhang = File.Exists(System.IO.Path.Combine(b.Ordner, "Anhang.zip")) || File.Exists(System.IO.Path.Combine(b.Ordner, "Benchmark.csv")) || Directory.Exists(System.IO.Path.Combine(b.Ordner, "Anhang"));
         string txt = System.IO.Path.Combine(b.Ordner, "Diagnosebericht.txt");
         try
         {
             if (File.Exists(txt)) b.LiesText(File.ReadAllText(txt, Encoding.UTF8));
-            else foreach (string ki in b.KiDateien()) { string t = TextAusKi(File.ReadAllLines(ki, Encoding.UTF8)); if (t.Length > 0) { b.AusKiDatei = true; b.LiesText(t); break; } }
+            else foreach (string ki in b.KiDateien()) { string t = TextAusKi(File.ReadAllLines(ki, Encoding.UTF8)); if (t.Length > 0) { b.Anonym = true; b.LiesText(t); break; } }
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine("LaufBericht: " + ex.Message); }
         return b;
     }
 
-    // KI-Dateien des Laufs, die vollständige zuerst (die Kurzfassung enthält den Bericht nicht)
+    bool LiesLaufdatei(Dictionary<string, string> namen)
+    {
+        string t = File.ReadAllText(Datei, Encoding.UTF8); bool ersetzt = Rx(t.Substring(0, Math.Min(t.Length, 1500)), "Namen und Seriennummern: durch Platzhalter").Success;
+        if (ersetzt && namen != null && namen.Count > 0) t = Klartext(t, namen); else Anonym = ersetzt;
+        string[] z = t.Replace("\r\n", "\n").Split('\n'); string bericht = TextAusKi(z); if (bericht.Length == 0) { Anonym = false; return false; }
+        laufZeilen = z; bool roh = false; string name = ""; StringBuilder inhalt = new StringBuilder();
+        for (int i = 0; i < z.Length; i++)
+        {
+            bool titel = z[i].StartsWith("#  ", StringComparison.Ordinal) && i > 0 && z[i - 1].StartsWith("####", StringComparison.Ordinal);
+            System.Text.RegularExpressions.Match m = roh && !titel ? Rx(z[i], @"^--- DATEI: (.+?)(?: \[gekürzt[^\]]*\])? -+$") : System.Text.RegularExpressions.Match.Empty;
+            if (titel || m.Success) { if (name.Length > 0) rohdaten[name] = inhalt.ToString(); name = ""; inhalt.Length = 0; }
+            if (titel) roh = z[i].StartsWith("#  ROHDATEN", StringComparison.Ordinal); else if (m.Success) name = m.Groups[1].Value.Trim(); else if (name.Length > 0 && !(z[i].StartsWith("####", StringComparison.Ordinal) && z[i].Trim('#').Length == 0)) inhalt.Append(z[i]).Append('\n');
+        }
+        if (name.Length > 0) rohdaten[name] = inhalt.ToString();
+        HatAnhang = rohdaten.Count > 0; LiesText(bericht); return true;
+    }
+
+    // Platzhalter wie <PC> oder <SERIENNR-2> durch den Klartext ersetzen; unbekannte bleiben stehen
+    public static string Klartext(string text, Dictionary<string, string> namen)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(text ?? "", @"<[A-ZÄÖÜ][A-ZÄÖÜ-]*(?:-\d+)?>", delegate(System.Text.RegularExpressions.Match m) { string v; return namen.TryGetValue(m.Value, out v) ? v : m.Value; });
+    }
+
+    // KI-Dateien eines Laufs bis v4.23, die vollständige zuerst (die Kurzfassung enthält den Bericht nicht)
     string[] KiDateien() { try { return Directory.Exists(Ordner) ? Directory.GetFiles(Ordner, "KI-Analyse_*.txt") : new string[0]; } catch { return new string[0]; } }
 
-    // Einigen Läufen fehlt der Textbericht (Importe aus Sicherungen). Die KI-Datei enthält ihn vollständig, mit Platzhaltern
+    // Zeilen der Laufdatei, bei älteren Läufen die der KI-Dateien
+    IEnumerable<string[]> KiZeilen()
+    {
+        if (laufZeilen != null) { yield return laufZeilen; yield break; }
+        foreach (string f in KiDateien()) { string[] z; try { z = File.ReadAllLines(f, Encoding.UTF8); } catch { continue; } yield return z; }
+    }
+
+    // Bericht aus der Laufdatei. Auch für ältere Läufe ohne Textbericht (Importe aus Sicherungen): Die KI-Datei enthält ihn vollständig, mit Platzhaltern
     // statt Namen und Seriennummern: Überblick und Befunde als Kopf, danach alle Abschnitte.
     public static string TextAusKi(string[] z)
     {
@@ -20952,8 +21130,8 @@ public class LaufBericht
             if (z[i].StartsWith("#  ", StringComparison.Ordinal))
             {
                 string t = z[i].Trim('#', ' ');
-                System.Text.RegularExpressions.Match v = Rx(t, @"^LEOS MINIBENCH ([\d.]+)"); if (v.Success) kopf.Append("DIAGNOSEBERICHT  v").Append(v.Groups[1].Value).Append('\n');
-                teil = t.StartsWith("ÜBERBLICK", StringComparison.Ordinal) || t.StartsWith("BEFUNDE", StringComparison.Ordinal) ? 1 : t.StartsWith("VOLLSTÄNDIGER BERICHT", StringComparison.Ordinal) ? 2 : 0;
+                System.Text.RegularExpressions.Match v = Rx(t, @"^LEOS MINIBENCH ([\d.]+)"); if (v.Success) kopf.Append("LEOS MINIBENCH: DIAGNOSEBERICHT   <PC>   v").Append(v.Groups[1].Value).Append('\n');
+                teil = t.StartsWith("ÜBERBLICK", StringComparison.Ordinal) || t.StartsWith("BEFUNDE", StringComparison.Ordinal) || t.StartsWith("ZEITBEDARF", StringComparison.Ordinal) ? 1 : t.StartsWith("VOLLSTÄNDIGER BERICHT", StringComparison.Ordinal) ? 2 : 0;
                 continue;
             }
             if (z[i].StartsWith("####", StringComparison.Ordinal)) continue;
@@ -21007,7 +21185,7 @@ public class LaufBericht
             m = Rx(s, @"^\s*Erstellt\s*:\s*(\d\d\.\d\d\.\d{4} \d\d:\d\d) bis (?:\d\d\.\d\d\.\d{4} )?(\d\d:\d\d) Uhr(?:\s*\(Dauer ([\d:.]+)\))?");
             if (m.Success) { Start = m.Groups[1].Value; Ende = m.Groups[2].Value; Dauer = m.Groups[3].Value; continue; }
             m = Rx(s, @"^\s*(Module?|Modus)\s*:\s*(.+)$"); if (m.Success && Module.Length == 0) { Module = m.Groups[2].Value.Trim(); continue; }
-            m = Rx(s, @"^\s*Energie[^:]*:\s*(.+)$"); if (m.Success) { Energie = m.Groups[1].Value.Trim(); continue; }
+            m = Rx(s, @"^\s*(?:Energie|Stromverbrauch)(?: \([^)]*\))?\s*:\s*(.+)$"); if (m.Success) { Energie = m.Groups[1].Value.Trim(); continue; }
             m = Rx(s, @"(?i)^\s*ZUVERL.SSIGKEIT\s*:\s*([^;]+)"); if (m.Success) { Zuverlaessigkeit = m.Groups[1].Value.Trim(); continue; }
             m = Rx(s, @"(?i)ERGEBNIS\s*:\s*(\d+) kritisch, (\d+) Warnung(?:en)?, (\d+) Hinweis");
             if (m.Success) { NK = int.Parse(m.Groups[1].Value, Inv); NW = int.Parse(m.Groups[2].Value, Inv); NI = int.Parse(m.Groups[3].Value, Inv); continue; }
@@ -21163,18 +21341,24 @@ public class LaufBericht
         foreach (System.Text.RegularExpressions.Match g in System.Text.RegularExpressions.Regex.Matches(m.Groups[2].Value, @"(CPU|RAM|GPU|Laufwerke) (\d+) %")) Gruppen[g.Groups[1].Value] = ZahlInv(g.Groups[2].Value);
     }
 
+    static string Anfang(string datei, int zeichen)
+    {
+        char[] puffer = new char[zeichen]; int n;
+        using (StreamReader r = new StreamReader(datei, Encoding.UTF8)) n = r.ReadBlock(puffer, 0, puffer.Length);
+        return new string(puffer, 0, n).Replace("\r", "");
+    }
+
     // Nur die Angaben, die der Verlauf je Lauf braucht: Windows-Build, BIOS und Grafiktreiber. Liest höchstens den Anfang der Datei.
     public static string[] Kurzdaten(string ordner)
     {
         string build = "", bios = "", treiber = "";
         try
         {
-            string f = System.IO.Path.Combine(ordner ?? "", "Diagnosebericht.txt"), t = "";
-            if (File.Exists(f))
+            string f = System.IO.Path.Combine(ordner ?? "", "Diagnosebericht.txt"), t = "", lauf = Laufdatei(ordner);
+            if (lauf.Length > 0) t = TextAusKi(Anfang(lauf, 120000).Split('\n'));
+            else if (File.Exists(f))
             {
-                char[] puffer = new char[40000]; int n;
-                using (StreamReader r = new StreamReader(f, Encoding.UTF8)) n = r.ReadBlock(puffer, 0, puffer.Length);
-                t = new string(puffer, 0, n);
+                t = Anfang(f, 40000);
             }
             else if (Directory.Exists(ordner)) foreach (string ki in Directory.GetFiles(ordner, "KI-Analyse_*.txt")) { t = TextAusKi(File.ReadAllLines(ki, Encoding.UTF8)).Replace("\r", ""); if (t.Length > 0) break; }
             if (t.Length == 0) return new string[] { "", "", "" };
@@ -21189,6 +21373,7 @@ public class LaufBericht
     // ------------------------------------------------------------ Anhang
     string AnhangText(string name)
     {
+        string inhalt; if (laufZeilen != null) return rohdaten.TryGetValue(name, out inhalt) ? inhalt : "";
         try
         {
             foreach (string p in new string[] { System.IO.Path.Combine(Ordner, name), System.IO.Path.Combine(System.IO.Path.Combine(Ordner, "Anhang"), name) }) if (File.Exists(p)) return File.ReadAllText(p, Encoding.UTF8);
@@ -21205,6 +21390,7 @@ public class LaufBericht
     List<string> AnhangNamen(string anfang)
     {
         List<string> r = new List<string>();
+        if (laufZeilen != null) { foreach (string k in rohdaten.Keys) if (k.StartsWith(anfang, StringComparison.OrdinalIgnoreCase)) r.Add(k); return r; }
         try
         {
             string zip = System.IO.Path.Combine(Ordner, "Anhang.zip"), od = System.IO.Path.Combine(Ordner, "Anhang");
@@ -21340,10 +21526,10 @@ public class LaufBericht
             if (steckbrief != null) return steckbrief; steckbrief = new List<string[]>();
             try
             {
-                foreach (string f in KiDateien())
+                foreach (string[] f in KiZeilen())
                 {
                     bool drin = false;
-                    foreach (string z in File.ReadAllLines(f, Encoding.UTF8))
+                    foreach (string z in f)
                     {
                         if (z.StartsWith("#  ", StringComparison.Ordinal)) { if (drin) break; drin = z.Trim('#', ' ').StartsWith("ÜBERBLICK", StringComparison.Ordinal); continue; }
                         if (drin && !z.StartsWith("###", StringComparison.Ordinal)) Zeile(steckbrief, z);
@@ -21422,10 +21608,10 @@ public class LaufBericht
             tests = new List<string[]>();
             try
             {
-                foreach (string f in KiDateien())
+                foreach (string[] f in KiZeilen())
                 {
                     bool drin = false;
-                    foreach (string z in File.ReadAllLines(f, Encoding.UTF8))
+                    foreach (string z in f)
                     {
                         if (!drin) { if (z.Trim('#', ' ') == "TESTERGEBNISSE") drin = true; continue; }
                         string[] t = z.Split(new string[] { " | " }, 3, StringSplitOptions.None);
@@ -21438,6 +21624,121 @@ public class LaufBericht
             catch { }
             return tests;
         }
+    }
+}
+// HTML-Bericht eines Laufs auf Knopfdruck (ab v4.24, Seite Ergebnisse, Weitergeben): eine Datei ohne Verweise nach außen,
+// aufgebaut aus dem, was LaufBericht gelesen hat. Bis v4.23 schrieb jeder Lauf einen HTML-Bericht von rund einem Megabyte.
+// Alle Werte aus dem Lauf laufen durch H(...), auch die in Attributen und im SVG (Vorgabe 12).
+public static class BerichtHtml
+{
+    static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    static string H(string s) { return System.Net.WebUtility.HtmlEncode(s ?? ""); }
+
+    const string Stil = @"
+:root{--bg:#f4f6f9;--karte:#fff;--text:#1b2230;--leise:#5b6577;--linie:#dde2ea;--akzent:#2f6fdb;--krit:#b3261e;--warn:#8a5300;--info:#2f5f9e;--k1:#2f6fdb;--k2:#c2561a;--k3:#0a8a72}
+@media(prefers-color-scheme:dark){:root{--bg:#12161e;--karte:#1b212c;--text:#e6eaf2;--leise:#9aa5b8;--linie:#313a49;--akzent:#7fb0ff;--krit:#ff9a92;--warn:#f0b860;--info:#9cc3ff;--k1:#7fb0ff;--k2:#f29a63;--k3:#58cdb4}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 'Segoe UI',system-ui,sans-serif}main{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:26px;margin:0}h2{font-size:18px;margin:0 0 12px}h3{font-size:14px;margin:18px 0 6px}.leise{color:var(--leise)}section,details{background:var(--karte);border:1px solid var(--linie);border-radius:10px;padding:18px 20px;margin-top:16px}
+summary{cursor:pointer;font-weight:600}details[open]>summary{margin-bottom:8px}.zahlen{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}.zahl{background:var(--karte);border:1px solid var(--linie);border-radius:10px;padding:12px 18px;min-width:130px}.zahl b{display:block;font-size:22px}
+.befund{border-top:1px solid var(--linie);padding:10px 0}.befund:first-of-type{border-top:0}.stufe{font-weight:600}.KRITISCH{color:var(--krit)}.WARNUNG{color:var(--warn)}.INFO{color:var(--info)}
+.breit{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid var(--linie);vertical-align:top}th{color:var(--leise);font-weight:600}td.z,th.z{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+dl{display:grid;grid-template-columns:minmax(140px,240px) 1fr;gap:4px 18px;margin:0}dt{color:var(--leise)}dd{margin:0;overflow-wrap:anywhere}p.text{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}svg{width:100%;height:auto;display:block}.legende span{margin-right:18px}.legende i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+@media(max-width:640px){dl{grid-template-columns:1fr}dd{margin-bottom:6px}}@media print{body{background:#fff}section,details{break-inside:avoid-page;border:0;padding:0}}";
+
+    public static string Erzeuge(LaufBericht b, string name)
+    {
+        StringBuilder s = new StringBuilder();
+        s.Append("<!DOCTYPE html>\n<html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").Append(H("Leos Minibench: " + name + ", " + b.Start)).Append("</title><style>").Append(Stil).Append("</style></head><body><main>");
+        s.Append("<h1>").Append(H(name)).Append("</h1><div class=\"leise\">").Append(H("Lauf vom " + b.Start + (b.Ende.Length > 0 ? " bis " + b.Ende + " Uhr" : "") + (b.Module.Length > 0 ? ", " + b.Module : "") + (b.Version.Length > 0 ? ", Leos Minibench " + b.Version : ""))).Append("</div>");
+        s.Append("<div class=\"zahlen\">");
+        if (b.NK >= 0) { Zahl(s, b.NK.ToString(Inv), "kritisch"); Zahl(s, b.NW.ToString(Inv), b.NW == 1 ? "Warnung" : "Warnungen"); Zahl(s, b.NI.ToString(Inv), b.NI == 1 ? "Hinweis" : "Hinweise"); }
+        foreach (string g in new string[] { "CPU", "GPU", "RAM", "Laufwerke" }) { double p; if (b.Gruppen.TryGetValue(g, out p)) Zahl(s, Mal.Zahl(p, 0) + " %", (g == "CPU" ? "Prozessor" : g == "GPU" ? "Grafik" : g == "RAM" ? "Arbeitsspeicher" : g) + " zur Referenz"); }
+        s.Append("</div>");
+        Befunde(s, b); Leistung(s, b); Kurven(s, b.VerlaufLasttest, "Lasttest"); Kurven(s, b.VerlaufBenchmark, "Benchmark");
+        if (b.Steckbrief.Count > 0) { s.Append("<section><h2>Gerät und Messung</h2>"); Felder(s, b.Steckbrief); s.Append("</section>"); }
+        if (b.Tests.Count > 0) { s.Append("<details><summary>Einzeltests (").Append(b.Tests.Count).Append(")</summary>"); Tabelle(s, new string[] { "Test", "Ergebnis", "Details" }, b.Tests); s.Append("</details>"); }
+        foreach (BerichtAbschnitt a in b.Abschnitte) Abschnitt(s, a);
+        // beim Drucken alle Abschnitte aufklappen
+        s.Append("<script>addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true})})</script></main></body></html>");
+        return s.ToString();
+    }
+
+    static void Zahl(StringBuilder s, string wert, string text) { s.Append("<div class=\"zahl\"><b>").Append(H(wert)).Append("</b><span class=\"leise\">").Append(H(text)).Append("</span></div>"); }
+
+    static void Befunde(StringBuilder s, LaufBericht b)
+    {
+        s.Append("<section><h2>Befunde</h2>"); if (b.Befunde.Count == 0) s.Append("<p>Keine Auffälligkeiten gefunden.</p>");
+        foreach (string stufe in new string[] { "KRITISCH", "WARNUNG", "INFO" })
+        {
+            // Haben mehrere Befunde hintereinander denselben Rat, steht er einmal unter dem letzten
+            List<string[]> alle = b.Befunde.FindAll(delegate(string[] x) { return x[0] == stufe; });
+            for (int n = 0; n < alle.Count; n++)
+            {
+                string[] f = alle[n]; BefundInfo i = BefundHilfe.Erklaere(f[0], f[1], f[2]); string rat = String.Join("\n", i.Schritte), folge = "";
+                if (n + 1 < alle.Count) folge = String.Join("\n", BefundHilfe.Erklaere(alle[n + 1][0], alle[n + 1][1], alle[n + 1][2]).Schritte);
+                s.Append("<div class=\"befund\"><span class=\"stufe ").Append(stufe).Append("\">").Append(H(i.StufeWort)).Append("</span> <b>").Append(H(f[1])).Append("</b><p class=\"text\">").Append(H(f[2])).Append("</p>");
+                if (rat.Length > 0 && rat != folge) s.Append("<p class=\"text leise\">").Append(H(rat)).Append("</p>");
+                s.Append("</div>");
+            }
+        }
+        s.Append("</section>");
+    }
+
+    static void Leistung(StringBuilder s, LaufBericht b)
+    {
+        if (b.Messwerte.Count == 0) return;
+        s.Append("<section><h2>Messwerte</h2>"); if (b.RefName.Length > 0) s.Append("<p class=\"leise\">").Append(H("100 % = " + b.RefName)).Append("</p>");
+        s.Append("<div class=\"breit\"><table><tr><th>Bereich</th><th>Messung</th><th class=\"z\">Wert</th><th class=\"z\">Referenz</th><th>Hinweis</th></tr>");
+        foreach (BerichtMesswert m in b.Messwerte)
+            s.Append("<tr><td>").Append(H(m.Gruppe)).Append("</td><td>").Append(H(m.Messung)).Append("</td><td class=\"z\">").Append(H(Mal.Zahl(m.Wert, m.Wert < 100 ? 1 : 0) + " " + m.Einheit)).Append("</td><td class=\"z\">").Append(double.IsNaN(m.ReferenzLauf) ? "" : H(Mal.Zahl(m.ReferenzLauf, 0) + " %")).Append("</td><td>").Append(H(m.Hinweis)).Append("</td></tr>");
+        s.Append("</table></div></section>");
+    }
+
+    // Temperatur, Leistung und Takt über die Zeit; Reihen ohne Messwert entfallen
+    static void Kurven(StringBuilder s, BerichtVerlauf v, string titel)
+    {
+        if (v.Anzahl < 3) return; bool auf = false;
+        foreach (string[][] g in new string[][][] {
+            new string[][] { new string[] { "Temperatur in °C" }, new string[] { "CpuTemp", "Prozessor" }, new string[] { "GpuTemp", "Grafikkarte" }, new string[] { "IGpuTemp", "Prozessorgrafik" } },
+            new string[][] { new string[] { "Leistung in Watt" }, new string[] { "CpuW", "Prozessor" }, new string[] { "GpuW", "Grafikkarte" }, new string[] { "IGpuW", "Prozessorgrafik" } },
+            new string[][] { new string[] { "Takt in MHz" }, new string[] { "MHz", "Prozessor" }, new string[] { "GpuMHz", "Grafikkarte" }, new string[] { "IGpuMHz", "Prozessorgrafik" } } })
+        {
+            double max = double.NaN; for (int i = 1; i < g.Length; i++) { double m = v.Max(g[i][0]); if (!double.IsNaN(m) && (double.IsNaN(max) || m > max)) max = m; } if (double.IsNaN(max) || max <= 0) continue;
+            if (!auf) { s.Append("<section><h2>").Append(H("Verlauf: " + titel)).Append("</h2>"); auf = true; }
+            double stufe = Math.Pow(10, Math.Floor(Math.Log10(max))), oben = Math.Ceiling(max * 1.02 / (stufe / 2)) * stufe / 2, t0 = v.T[0], dt = Math.Max(1, v.T[v.Anzahl - 1] - t0); const int B = 1000, HO = 200, L = 52;
+            s.Append("<h3>").Append(H(g[0][0])).Append("</h3><svg viewBox=\"0 0 ").Append(B).Append(' ').Append(HO + 26).Append("\" role=\"img\" aria-label=\"").Append(H(g[0][0] + ", " + titel)).Append("\">");
+            for (int i = 0; i <= 2; i++) { int y = 6 + (HO - 6) * i / 2; s.Append("<line x1=\"").Append(L).Append("\" x2=\"").Append(B).Append("\" y1=\"").Append(y).Append("\" y2=\"").Append(y).Append("\" stroke=\"var(--linie)\"/><text x=\"").Append(L - 8).Append("\" y=\"").Append(y + 4).Append("\" text-anchor=\"end\" font-size=\"13\" fill=\"var(--leise)\">").Append(H(Mal.Zahl(oben * (2 - i) / 2, oben < 10 ? 1 : 0))).Append("</text>"); }
+            s.Append("<text x=\"").Append(L).Append("\" y=\"").Append(HO + 20).Append("\" font-size=\"13\" fill=\"var(--leise)\">0 s</text><text x=\"").Append(B).Append("\" y=\"").Append(HO + 20).Append("\" text-anchor=\"end\" font-size=\"13\" fill=\"var(--leise)\">").Append(H(Mal.Zahl(dt, 0) + " s")).Append("</text>");
+            StringBuilder leg = new StringBuilder();
+            for (int i = 1; i < g.Length; i++)
+            {
+                if (!v.Hat(g[i][0])) continue; List<double> r = v.Reihe(g[i][0]); StringBuilder p = new StringBuilder(); bool neu = true;
+                for (int k = 0; k < r.Count; k++) { if (double.IsNaN(r[k])) { neu = true; continue; } p.Append(neu ? 'M' : 'L').Append((L + (v.T[k] - t0) / dt * (B - L)).ToString("0.#", Inv)).Append(' ').Append((HO - r[k] / oben * (HO - 6)).ToString("0.#", Inv)); neu = false; }
+                s.Append("<path d=\"").Append(p).Append("\" fill=\"none\" stroke=\"var(--k").Append(i).Append(")\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/>"); leg.Append("<span><i style=\"background:var(--k").Append(i).Append(")\"></i>").Append(H(g[i][1] + ", höchstens " + Mal.Zahl(v.Max(g[i][0]), 0))).Append("</span>");
+            }
+            s.Append("</svg><div class=\"legende leise\">").Append(leg).Append("</div>");
+        }
+        if (auf) s.Append("</section>");
+    }
+
+    static void Abschnitt(StringBuilder s, BerichtAbschnitt a)
+    {
+        if (a.Bloecke.Count == 0) return;
+        s.Append("<details><summary>").Append(H(a.Titel)).Append("</summary>");
+        foreach (BerichtBlock b in a.Bloecke)
+        {
+            if (b.Titel.Length > 0) s.Append("<h3>").Append(H(b.Titel)).Append("</h3>");
+            if (b.IstTabelle) Tabelle(s, b.Kopf, b.Zeilen); else if (b.Zeilen.Count > 0) Felder(s, b.Zeilen);
+            if (b.Text.Count > 0) s.Append("<p class=\"text\">").Append(H(String.Join("\n", b.Text.ToArray()))).Append("</p>");
+        }
+        s.Append("</details>");
+    }
+    static void Felder(StringBuilder s, List<string[]> z) { s.Append("<dl>"); foreach (string[] f in z) s.Append("<dt>").Append(H(f[0])).Append("</dt><dd>").Append(H(f.Length > 1 ? f[1] : "")).Append("</dd>"); s.Append("</dl>"); }
+    static void Tabelle(StringBuilder s, string[] kopf, List<string[]> z)
+    {
+        s.Append("<div class=\"breit\"><table><tr>"); foreach (string k in kopf) s.Append("<th>").Append(H(k)).Append("</th>"); s.Append("</tr>");
+        foreach (string[] f in z) { s.Append("<tr>"); foreach (string c in f) s.Append("<td>").Append(H(c)).Append("</td>"); s.Append("</tr>"); }
+        s.Append("</table></div>");
     }
 }
 // Geschätzter Stromverbrauch eines Laufs für Ergebnis und Vergleich (ab v4.20).
@@ -22327,7 +22628,7 @@ public static class BefundHilfe
         new Regel("Akku", ".", "", "Akku", -1, "", "Ab 30 % Verschleiß ist die Laufzeit spürbar kürzer, ab 50 % lohnt der Tausch."),
         new Regel("Sensoren", ".", "", "Sensoren", -1, ""),
         new Regel("Optimierung", ".", "", "Optimierung", AEND, "Änderungen öffnen", "Auf der Seite Änderungen lassen sich die Einstellungen dieses Laufs rückgängig machen."),
-        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Den Lauf wiederholen. Bleibt der Fehler, die KI-Datei und Checkpoint.log aus dem Anhang prüfen."),
+        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Den Lauf wiederholen. Bleibt der Fehler, die Laufdatei prüfen (Rohdaten, Checkpoint.log)."),
     };
 
     static bool Passt(string s, string muster) { return System.Text.RegularExpressions.Regex.IsMatch(s ?? "", muster, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
@@ -22370,7 +22671,9 @@ public static class BefundHilfe
     // Vergleichsschlüssel für "schon beim vorigen Lauf": Bereich und Text ohne Zahlen und Daten
     public static string Schluessel(string bereich, string text)
     {
-        string t = System.Text.RegularExpressions.Regex.Replace(text ?? "", @"[\d.,:]+", "#");
+        // bis v4.23 begannen Ereignisse der Datenträger mit "Datenträger: "; ohne das Wort gelten sie weiter als derselbe Befund
+        string s = text ?? ""; if (s.StartsWith("Datenträger: ", StringComparison.Ordinal)) s = Char.ToUpper(s[13 < s.Length ? 13 : 0]) + s.Substring(Math.Min(s.Length, 14));
+        string t = System.Text.RegularExpressions.Regex.Replace(s, @"[\d.,:]+", "#");
         return (bereich ?? "").Trim() + "|" + (t.Length > 48 ? t.Substring(0, 48) : t);
     }
 }
@@ -27007,6 +27310,16 @@ public class DbEntry
         foreach (string k in pfad.Split('.')) { Dictionary<string, object> d = o as Dictionary<string, object>; if (d == null || !d.TryGetValue(k, out o)) return null; }
         return o;
     }
+    // ab v4.24: Klartext zu den Platzhaltern der Laufdatei; leer bei älteren Läufen
+    public Dictionary<string, string> Platzhalter
+    {
+        get
+        {
+            Dictionary<string, string> r = new Dictionary<string, string>(); Dictionary<string, object> d = Feld("Platzhalter") as Dictionary<string, object>;
+            if (d != null) foreach (KeyValuePair<string, object> k in d) if (k.Value != null) r[k.Key] = Convert.ToString(k.Value, CultureInfo.InvariantCulture);
+            return r;
+        }
+    }
     public string FeldText(string pfad) { object o = Feld(pfad); return o == null || o is System.Collections.ICollection ? "" : Convert.ToString(o, CultureInfo.InvariantCulture).Trim(); }
     public double FeldZahl(string pfad) { double v; return double.TryParse(FeldText(pfad), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : double.NaN; }
     // Messwerte je Laufwerk: Name -> SR, SW, R1, R8, W1
@@ -28242,6 +28555,16 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.24", "31.12.2026", "Vorabversion: Eine Datei je Lauf, schnellerer erster Start",
+            "• Neu, Ergebnis eines Laufs: Ein Lauf schreibt nur noch eine Datei, Lauf_<Datum>_<Uhrzeit>.txt. Sie enthält Befunde, Bericht, Messreihen und Rohdaten. Die Seite Ergebnisse liest daraus, und dieselbe Datei lässt sich unverändert in ein KI-Modell hochladen.\r\n" +
+            "• Datenschutz: In der Datei stehen Platzhalter statt Namen und Seriennummern. Die Ergebnisseite zeigt trotzdem die echten Namen, weil die Zuordnung in der Datenbank steht.\r\n" +
+            "• HTML-Bericht nur auf Wunsch: Er entsteht unter Ergebnisse, Weitergeben auf Knopfdruck, ebenso der Bericht als Text.\r\n" +
+            "• Import: Eine einzelne Laufdatei genügt, um einen Lauf auf einen anderen Stick zu übernehmen.\r\n" +
+            "• Ältere Läufe bleiben unverändert und lassen sich weiter vollständig ansehen.\r\n" +
+            "• Schneller, Start: Die Oberfläche ist in LMB.exe schon übersetzt. Der erste Start einer neuen Version ist rund 4 Sekunden kürzer.\r\n" +
+            "• Behoben, Benchmark und Lasttest: Auf PCs mit virtueller Anzeige (zum Beispiel MirrorOp) lief der Test der Prozessorgrafik doppelt und zeigte zu niedrige Werte.\r\n" +
+            "• Behoben, Diagnose: kein Rat zum XMP-Profil mehr bei verlötetem Arbeitsspeicher (LPDDR), kein doppeltes „Datenträger:“ in Befunden, keine unlesbaren Zeichen durch Laufwerke ohne Namen.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.23", "31.12.2026", "Vorabversion: Startseite mit den verbauten Teilen, Befunde des Bedientests",
             "• Neu, Start: Die Zeichnung des Mainboards mit Prozessor, Arbeitsspeicher, Laufwerken und Grafik steht jetzt auf der Startseite, auch auf einem PC ohne Lauf und bei kleinem Fenster. Warnzeichen am Bauteil und die Bauteile selbst führen zu Befunden und Messwerten.\r\n" +
             "• Start und Ergebnisse sind klar getrennt: Start zeigt, was in diesem PC steckt, was auffällt und was als Nächstes zu tun ist. Messwerte, Verlauf, Vergleich und Bericht stehen nur noch auf der Seite Ergebnisse.\r\n" +
@@ -28739,9 +29062,15 @@ public static class Versionshistorie
 '@
     try {
         if (-not ('DiagGui' -as [type])) {
-            Write-StartPhase 'Oberfläche wird geladen'
+            if (-not $OberflaecheUebersetzen) { Write-StartPhase 'Oberfläche wird geladen' }
             Add-Type -AssemblyName System.Web.Extensions, System.IO.Compression
             $refs = @([Windows.Forms.Form].Assembly.Location, [Drawing.Color].Assembly.Location, [System.Web.Script.Serialization.JavaScriptSerializer].Assembly.Location, [System.IO.Compression.ZipArchive].Assembly.Location)
+            # ab v4.24 beim Bauen: dieselbe Übersetzung mit demselben Schlüssel wie beim Start, nur in den angegebenen Ordner
+            if ($OberflaecheUebersetzen) {
+                $script:CacheDir = $OberflaecheUebersetzen
+                try { Add-CachedType 'LeosMinibench-Oberflaeche' $guiCode $refs } catch { Write-Host $_.Exception.Message; exit 1 }
+                exit $(if (@(Get-ChildItem -LiteralPath $OberflaecheUebersetzen -Filter 'LeosMinibench-Oberflaeche-*.dll' -File).Count -eq 1) { 0 } else { 1 })
+            }
             Add-CachedType 'LeosMinibench-Oberflaeche' $guiCode $refs
             Write-StartPhase ('Oberfläche geladen ({0})' -f $(if ($script:CacheInfo.Count) { $script:CacheInfo[$script:CacheInfo.Count - 1] } else { 'ohne Cache' }))
         }
@@ -30128,7 +30457,7 @@ function Invoke-Section {
             Write-Checkpoint 'FEHLER' ('{0}: {1} (Zeile {2})' -f $Title, $_.Exception.Message, $ln)
             # sichtbar in Befunden und Tests, nicht nur in den Details: ein abgebrochener Abschnitt darf nicht wie ein leerer Bericht aussehen
             if ($null -ne $script:SectionErrors) { $script:SectionErrors.Add([pscustomobject]@{ Abschnitt = $Title; Meldung = $_.Exception.Message; Zeile = $ln }) }
-            Add-Finding WARNUNG 'Ablauf' ('Abschnitt "{0}" wurde wegen eines Skriptfehlers abgebrochen: {1} (Zeile {2}). Details in Checkpoint.log und in der KI-Datei.' -f $Title, $_.Exception.Message, $ln)
+            Add-Finding WARNUNG 'Ablauf' ('Abschnitt "{0}" wurde wegen eines Skriptfehlers abgebrochen: {1} (Zeile {2}). Details in den Rohdaten der Laufdatei (Checkpoint.log).' -f $Title, $_.Exception.Message, $ln)
         }
     }
     finally {
@@ -30274,7 +30603,7 @@ function Invoke-External {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $File; $psi.Arguments = $Arguments
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-    # Arbeitsordner = Anhang des Berichts: Dateien, die Werkzeuge ungefragt im aktuellen Ordner ablegen, landen nicht auf dem PC
+    # Arbeitsordner = Rohdaten des Laufs: Dateien, die Werkzeuge ungefragt im aktuellen Ordner ablegen, landen nicht auf dem PC
     if ($RawDir -and (Test-Path -LiteralPath $RawDir)) { $psi.WorkingDirectory = $RawDir }
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = $Encoding; $psi.StandardErrorEncoding = $Encoding
@@ -32157,6 +32486,9 @@ function Export-BenchDashboardData {
                 }
             }
             if ($lines.Count -gt 1) { break }
+            # ab v4.24: Messreihen aus der Laufdatei
+            foreach ($fn in $FileNames) { $lines = @(Get-LaufdateiZeilen $cand $fn); if ($lines.Count -gt 1) { break } }
+            if ($lines.Count -gt 1) { break }
 
             $zipPath = Join-Path $cand 'Anhang.zip'
             if (Test-Path -LiteralPath $zipPath) {
@@ -32273,6 +32605,8 @@ function Export-BenchDashboardData {
         }
         foreach ($cand in $candidates) {
             if (-not (Test-Path -LiteralPath $cand)) { continue }
+            $laufPfad = Get-Laufdatei $cand
+            if ($laufPfad) { $lt = Get-LaufdateiBericht $laufPfad; if ($lt) { return $lt } }
             $txtPath = Join-Path $cand 'Diagnosebericht.txt'
             if (Test-Path -LiteralPath $txtPath) {
                 try { return [System.IO.File]::ReadAllText($txtPath, [System.Text.Encoding]::UTF8) } catch { }
@@ -32905,6 +33239,11 @@ function Export-BenchDashboardData {
                 $reportUrl = $reportUrl -replace '^Berichte/', ''
             }
             $reportUrl = $reportUrl.TrimStart('/')
+            # ab v4.24: Läufe ohne HTML-Bericht verweisen auf ihre Laufdatei, nicht auf eine Seite, die es nicht gibt
+            if ($repDir -and $reportUrl -match '^([^/]+)/Diagnosebericht\.html$' -and -not (Test-Path -LiteralPath (Join-Path $repDir ($reportUrl -replace '/', '\')))) {
+                $lf = Get-Laufdatei (Join-Path $repDir $Matches[1])
+                if ($lf) { $reportUrl = ($reportUrl -replace '/.*$', '/') + (Split-Path $lf -Leaf) }
+            }
         }
 
                 $pProf = if (Get-Command Get-SystemPowerProfile -ErrorAction SilentlyContinue) { Get-SystemPowerProfile -Entry $j } else { $null }
@@ -36732,7 +37071,7 @@ function New-HtmlReport {
     $cls = @{ KRITISCH = 'crit'; WARNUNG = 'warn'; INFO = 'info'; OK = 'ok'; FEHLER = 'crit'; 'ÜBERSPRUNGEN' = 'skip'; REPARIERT = 'ok'; NEUSTART = 'info' }
     if ($NK) { $vc = 'crit'; $vt = 'Kritische Befunde' } elseif ($NW) { $vc = 'warn'; $vt = 'Warnungen vorhanden' } else { $vc = 'ok'; $vt = 'Keine Auffälligkeiten' }
     $modus = Get-ModeLabel
-    $kiLeaf = $(if ($kiFile) { Split-Path $kiFile -Leaf } else { 'KI-Analyse.txt' })
+    $kiLeaf = $(if ($laufdatei) { Split-Path $laufdatei -Leaf } else { 'Lauf_*.txt' })
     $css = Get-ReportCss
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
@@ -37010,7 +37349,7 @@ function New-HtmlReport {
         [void]$sb.Append('</tbody></table></div></details>')
     }
     [void]$sb.Append((Get-ReportJs))
-    [void]$sb.Append(('<footer>Ausgabeordner: {0} &middot; Protokolle und Rohdaten liegen in Anhang.zip. Für eine erweiterte Auswertung die Datei {1} in ein KI-Modell hochladen: Sie enthält Auftrag, Bericht und Rohdaten.{2}</footer></main></body></html>' -f (ConvertTo-HtmlText $OutputDir), (ConvertTo-HtmlText $kiLeaf), $(if ($script:DbSaved) { ' &middot; Datenbankeintrag: ' + (ConvertTo-HtmlText $script:DbSaved) } else { '' })))
+    [void]$sb.Append(('<footer>Ausgabeordner: {0} &middot; Alle Ergebnisse, Protokolle und Rohdaten stehen in der Datei {1}. Sie lässt sich für eine erweiterte Auswertung in ein KI-Modell hochladen.{2}</footer></main></body></html>' -f (ConvertTo-HtmlText $OutputDir), (ConvertTo-HtmlText $kiLeaf), $(if ($script:DbSaved) { ' &middot; Datenbankeintrag: ' + (ConvertTo-HtmlText $script:DbSaved) } else { '' })))
     [IO.File]::WriteAllText($Path, $sb.ToString(), (New-Object Text.UTF8Encoding($true)))
 }
 
@@ -40101,26 +40440,50 @@ function Get-DiskRefText($Events) {
 }
 #endregion
 
-#region ---------- Datenschutz für die KI-Datei ----------
+#region ---------- Datenschutz für die Laufdatei ----------
+# Ersetzt Namen, Adressen und Seriennummern durch Platzhalter. Ab v4.24 bekommt jeder Wert seinen eigenen Platzhalter, und
+# $script:PlatzhalterZuordnung merkt sich den Klartext: Er kommt nur in den Datenbankeintrag, damit die Ergebnisseite die
+# Namen zeigen kann, während die Laufdatei sich ohne Nacharbeit hochladen lässt.
 function Protect-Text([string]$Text) {
     if (-not $Text) { return $Text }
     $t = $Text
+    if ($null -eq $script:PlatzhalterZuordnung) { $script:PlatzhalterZuordnung = [ordered]@{} }
+    $karte = $script:PlatzhalterZuordnung
+    $merke = { param($Platzhalter, $Klartext) if (-not $karte.Contains($Platzhalter)) { $karte[$Platzhalter] = $Klartext } }
+    # Muster (MAC, SID, E-Mail): gleicher Wert, gleicher Platzhalter
+    $nummeriere = {
+        param([string]$T, [string]$Rx, [string]$Art)
+        $w = @{}
+        foreach ($m in [regex]::Matches($T, $Rx)) {
+            $k = $m.Value.ToUpperInvariant() -replace '-', ':'
+            if ($w.ContainsKey($k)) { continue }
+            $n = 1; while ($karte.Contains(('<{0}-{1}>' -f $Art, $n))) { $n++ }
+            $w[$k] = '<{0}-{1}>' -f $Art, $n; $karte[$w[$k]] = $m.Value
+        }
+        if (-not $w.Count) { return $T }
+        return [regex]::Replace($T, $Rx, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $w[($m.Value.ToUpperInvariant() -replace '-', ':')] })
+    }
     $generic = @('USER', 'ADMIN', 'ADMINISTRATOR', 'BENUTZER', 'OWNER', 'BESITZER', 'PC', 'GAST', 'GUEST', 'SYSTEM')
-    foreach ($u in @($script:UserNames | Where-Object { $_ } | Select-Object -Unique)) {
+    $nr = 0; $vorher = ''
+    foreach ($u in @($script:UserNames | Where-Object { $_ } | Sort-Object -Unique)) {
+        $nr++; $pl = $(if ($nr -eq 1) { '<BENUTZER>' } else { '<BENUTZER-{0}>' -f $nr }); $vorher = $t
         $e = [regex]::Escape($u)
-        $t = [regex]::Replace($t, '(?i)(\\Users\\|\\Benutzer\\)' + $e + '(?=\\|\b)', '$1<BENUTZER>')
-        $t = [regex]::Replace($t, '(?i)(\\)' + $e + '(?![A-Za-z0-9])', '$1<BENUTZER>')
-        if ($u.Length -ge 5 -and $generic -notcontains $u.ToUpperInvariant()) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + $e + '(?![A-Za-z0-9])', '<BENUTZER>') }
+        $t = [regex]::Replace($t, '(?i)(\\Users\\|\\Benutzer\\)' + $e + '(?=\\|\b)', ('$1' + $pl))
+        $t = [regex]::Replace($t, '(?i)(\\)' + $e + '(?![A-Za-z0-9])', ('$1' + $pl))
+        if ($u.Length -ge 5 -and $generic -notcontains $u.ToUpperInvariant()) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + $e + '(?![A-Za-z0-9])', $pl) }
+        if ($t -cne $vorher) { & $merke $pl $u }
     }
     foreach ($kv in @($script:Private.GetEnumerator() | Sort-Object { $_.Key.Length } -Descending)) {
         $e = [regex]::Escape($kv.Key)
         $rx = $(if ($kv.Key -match '^\w' -and $kv.Key -match '\w$') { '(?i)(?<![A-Za-z0-9])' + $e + '(?![A-Za-z0-9])' } else { '(?i)' + $e })
+        $vorher = $t
         $t = [regex]::Replace($t, $rx, $kv.Value.Replace('$', '$$'))
+        if ($t -cne $vorher) { & $merke $kv.Value $kv.Key }
     }
-    if ($env:COMPUTERNAME) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + [regex]::Escape($env:COMPUTERNAME) + '(?![A-Za-z0-9])', '<PC>') }
-    $t = [regex]::Replace($t, '\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b', '<MAC>')
-    $t = [regex]::Replace($t, 'S-1-5-21-\d+-\d+-\d+(-\d+)?', '<SID>')
-    $t = [regex]::Replace($t, '[\w.+-]+@[\w-]+\.[\w.-]+', '<E-MAIL>')
+    if ($env:COMPUTERNAME) { $t = [regex]::Replace($t, '(?i)(?<![A-Za-z0-9])' + [regex]::Escape($env:COMPUTERNAME) + '(?![A-Za-z0-9])', '<PC>'); & $merke '<PC>' $env:COMPUTERNAME }
+    $t = & $nummeriere $t '\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b' 'MAC'
+    $t = & $nummeriere $t 'S-1-5-21-\d+-\d+-\d+(-\d+)?' 'SID'
+    $t = & $nummeriere $t '[\w.+-]+@[\w-]+\.[\w.-]+' 'E-MAIL'
     return $t
 }
 
@@ -40132,7 +40495,7 @@ function Add-PrivateFromRaw {
 }
 #endregion
 
-#region ---------- KI-Analysedatei ----------
+#region ---------- Laufdatei schreiben (Auftrag für die KI, Bericht, Rohdaten, Datenbankeintrag) ----------
 function ConvertFrom-HtmlToText([string]$Html) {
     if (-not $Html) { return '' }
     $h = [regex]::Replace($Html, '(?is)<(script|style)[^>]*>.*?</\1>', '')
@@ -40206,15 +40569,18 @@ Hinweise zu den Daten
     return $text
 }
 
-function New-KiExport {
-    param([string]$Path, $Sorted, [int]$NK, [int]$NW, [int]$NI, [datetime]$Start, [datetime]$End, [switch]$Compact, [int]$RawBudget = 260000)
+# Aufbau siehe Kern\Laufdatei.ps1. Ohne -Path nur der Text (Tests); -Compact ohne Bericht, Rohdaten und Datenbankeintrag.
+function New-Laufdatei {
+    param([string]$Path, $Sorted, [int]$NK, [int]$NW, [int]$NI, [datetime]$Start, [datetime]$End, [switch]$Compact, [int]$RawBudget = 260000, [string]$DbDatei = '')
     $sb = New-Object System.Text.StringBuilder
     $line = '#' * 100
     $add = { param([string]$t) [void]$sb.AppendLine($t) }
     $head = { param([string]$t) [void]$sb.AppendLine(''); [void]$sb.AppendLine($line); [void]$sb.AppendLine('#  ' + $t); [void]$sb.AppendLine($line) }
     & $add $line
-    & $add ('#  LEOS MINIBENCH {0}: DATEN FÜR DIE KI-AUSWERTUNG{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
+    & $add ('#  LEOS MINIBENCH {0}: ERGEBNIS EINES LAUFS{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
     & $add $line
+    & $add 'Diese Datei enthält alles, was der Lauf ergeben hat. Leos Minibench zeigt sie auf der Seite Ergebnisse; für eine zweite Meinung lässt sie sich unverändert in ein KI-Modell hochladen.'
+    & $add ('Namen und Seriennummern: {0}' -f $(if ($KiOhneAnonymisierung) { 'im Klartext' } else { 'durch Platzhalter ersetzt (Zuordnung nur in der Datenbank von Leos Minibench)' }))
     & $add ''
     & $add (Get-KiPrompt)
 
@@ -40222,6 +40588,10 @@ function New-KiExport {
     & $add ('Erstellt              : {0:dd.MM.yyyy HH:mm} bis {1:HH:mm} Uhr (Dauer {2:hh\:mm\:ss})' -f $Start, $End, ($End - $Start))
     & $add ('Module                : {0}' -f (Get-ModeLabel))
     & $add ('Ergebnis              : {0} kritisch, {1} Warnungen, {2} Hinweise' -f $NK, $NW, $NI)
+    if (Get-Command Get-RunRisk -ErrorAction SilentlyContinue) { & $add ('Risikostufe           : {0}' -f (Get-RiskLabel (Get-RunRisk))) }
+    if ($script:FastMode) { & $add ('Ablauf                : schneller Modus, parallel liefen {0}' -f $(if ($script:BgJobs.Count) { (@($script:BgJobs.Values | ForEach-Object { '{0} ({1})' -f $_.Titel, $(if ($_.Start -and $_.Ende) { '{0:mm\:ss}' -f ($_.Ende - $_.Start) } else { $_.Status }) })) -join ', ' } else { 'keine Prüfungen (nichts Parallelisierbares gewählt)' })) }
+    if ($ModDiag -and -not $AnalyzeLastRun -and $script:DiagKeys) { & $add ('Prüfungen             : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')) }
+    if ($script:AblaufAkkubetrieb) { & $add 'Akkubetrieb           : Benchmark im Akkubetrieb, Werte niedriger und nicht vergleichbar' }
     if ($script:Stability) { & $add ('Zuverlässigkeit       : {0}{1}' -f $script:Stability.Text, $(if ($script:Stability.Ursachen.Count) { '; ' + ($script:Stability.Ursachen -join ', ') } else { '' })) }
     $pProf = if (Get-Command Get-SystemPowerProfile -ErrorAction SilentlyContinue) { Get-SystemPowerProfile } else { $null }
     if ($pProf -and $pProf.Volllast -and $pProf.Volllast.Verfuegbar) {
@@ -40234,6 +40604,12 @@ function New-KiExport {
 
     & $head 'BEFUNDE (automatische Bewertung)'
     if ($Sorted.Count) { foreach ($f in $Sorted) { & $add ('[{0}] {1}: {2}' -f $f.Stufe, $f.Bereich, $f.Befund) } } else { & $add 'Keine Auffälligkeiten gefunden.' }
+
+    if (@($script:Timings).Count) {
+        & $head 'ZEITBEDARF'
+        & $add '  Zeitbedarf der Abschnitte:'
+        foreach ($t in $script:Timings) { & $add ('    {0,-55} {1}' -f $t.Abschnitt, $t.Dauer) }
+    }
 
     if ($script:TestResults.Count) {
         & $head 'TESTERGEBNISSE'
@@ -40358,21 +40734,9 @@ function New-KiExport {
         }
         if ($script:LoadSeries.Count) {
             $S = @($script:LoadSeries)
-            # Thermalzone nur, wenn sie sich bewegt und keine echte CPU-Temperatur da ist; Prozessorgrafik nur, wenn vorhanden
-            $tzMoves = @($S | Where-Object { $_.Temp } | ForEach-Object { $_.Temp } | Select-Object -Unique).Count -gt 1
-            $realT = @($S | Where-Object { $null -ne $_.CpuTemp -and $_.CpuTempQ -ne 'ACPI' }).Count -gt 0
-            $withTz = $tzMoves -and -not $realT
-            $withIg = @($S | Where-Object { $null -ne $_.IGpuTemp -or $null -ne $_.IGpuW }).Count -gt 0
-            $cols = @('Sekunde', 'CPU-Takt MHz', 'CPU-Last %', 'Frequenzgrenze %') + $(if ($withTz) { @('Thermalzone °C') } else { @() }) + @('CPU °C', 'Quelle CPU-Temperatur', 'höchster Kerntakt MHz', 'CPU-Paket W', 'GPU °C', 'GPU MHz', 'GPU W') + $(if ($withIg) { @('Prozessorgrafik °C', 'Prozessorgrafik W') } else { @() }) + @('Lüfter U/min', 'Datenträger °C', 'Datenträger MB/s', 'CPU-Last aktiv')
-            & $add ''
-            & $add ('Verlauf ({0})' -f ($cols -join ';'))
-            if (-not $withTz -and @($S | Where-Object { $_.Temp }).Count) { & $add ('Thermalzone weggelassen: {0}' -f $(if ($realT) { 'echte CPU-Temperatur vorhanden' } else { 'Festwert ohne Aussagekraft' })) }
-            $step = [math]::Max(1, [int][math]::Ceiling($S.Count / 80))
-            for ($i = 0; $i -lt $S.Count; $i += $step) {
-                $x = $S[$i]
-                $v = @($x.T, $x.MHz, $x.Last, $x.MaxFreq) + $(if ($withTz) { @($x.Temp) } else { @() }) + @($x.CpuTemp, $x.CpuTempQ, $x.CpuMHz, $x.CpuW, $x.GpuTemp, $x.GpuMHz, $x.GpuW) + $(if ($withIg) { @($x.IGpuTemp, $x.IGpuW) } else { @() }) + @($x.Fan, $x.DiskTemp, $x.DiskMBs, $(if ($x.Cpu) { 1 } else { 0 }))
-                & $add (($v | ForEach-Object { if ($null -eq $_) { '' } elseif ($_ -is [double]) { ([math]::Round($_, 1)).ToString($script:Inv) } else { [string]$_ } }) -join ';')
-            }
+            & $add ('Verlauf: {0} Messpunkte in den Rohdaten, Datei Lasttest-Verlauf.csv. Spalten: T = Sekunde, MHz = CPU-Takt laut Windows, Last und Leistung in Prozent, MaxFreq = Frequenzgrenze in Prozent, Temp = Thermalzone, CpuTemp und GpuTemp in °C, CpuTempQ = Quelle, CpuW, GpuW und IGpuW in Watt, Fan = Lüfter U/min, Cpu = CPU-Last aktiv' -f $S.Count)
+            $werte = @($S | Where-Object { $_.Temp } | ForEach-Object { $_.Temp } | Select-Object -Unique)
+            if ($werte.Count -and ($werte.Count -eq 1 -or @($S | Where-Object { $null -ne $_.CpuTemp -and $_.CpuTempQ -ne 'ACPI' }).Count)) { & $add ('Spalte Temp (Thermalzone) nicht auswerten: {0}' -f $(if ($werte.Count -eq 1) { 'Festwert ohne Aussagekraft' } else { 'echte CPU-Temperatur vorhanden' })) }
         }
     }
 
@@ -40409,7 +40773,9 @@ function New-KiExport {
         & $head 'VOLLSTÄNDIGER BERICHT (alle Abschnitte)'
         & $add $script:Report.ToString()
 
-        & $head 'ROHDATEN AUS DEM ANHANG'
+        & $head 'ROHDATEN'
+        # Diese Messreihen liest die Ergebnisseite: immer vollständig, außerhalb der Größenbegrenzung (lange Verläufe ausgedünnt)
+        $fest = '^(Benchmark|Benchmark-Sensoren|Lasttest-Verlauf|Rendertest_.*)\.csv$'
         $files = @()
         if ($RawDir -and (Test-Path $RawDir)) { $files = @(Get-ChildItem $RawDir -File -ErrorAction SilentlyContinue) }
         $prio = @{ 'Checkpoint.log' = 1; 'Checkpoint_unterbrochener_Lauf.log' = 2; 'Diagnosebericht_unterbrochener_Lauf.txt' = 3; 'Konsole.log' = 4; 'Benchmark.csv' = 5; 'Lasttest-Verlauf.csv' = 6; 'Benchmark-Sensoren.csv' = 7; 'winsat.txt' = 8; 'Treiber.csv' = 9; 'Energiebericht.html' = 10; 'Akkubericht.html' = 11; 'dxdiag.txt' = 12; 'Software.csv' = 13; 'ComputerInfo.txt' = 14 }
@@ -40419,7 +40785,8 @@ function New-KiExport {
             $raw = ''
             try { $raw = [IO.File]::ReadAllText($f.FullName) } catch { continue }
             $raw = $raw.TrimStart([char]0xFEFF)
-            $max = 30000
+            $max = 30000; $istFest = $f.Name -match $fest
+            if ($istFest) { $raw = Limit-CsvZeilen $raw; $max = $raw.Length }
             switch -Wildcard ($f.Name) {
                 'Energiebericht.html' {
                     # nur Fehler und Warnungen der Analyse, die Informationsereignisse sind meist ohne Belang
@@ -40432,26 +40799,36 @@ function New-KiExport {
                 'smartctl_*'     { $raw = Add-SmartLimitMarks $raw }
                 'Checkpoint*'    { $ls = @($raw -split "`r?`n"); $raw = ((@($ls | Where-Object { $_ -notmatch '\|\s*PULS\s*\|' }) + '(Pulsmeldungen, letzte 15:)' + @($ls | Where-Object { $_ -match '\|\s*PULS\s*\|' } | Select-Object -Last 15)) -join "`r`n") }
                 'dxdiag.txt'     { $max = 18000 }
-                'Software.csv'   { $max = 15000 }
-                'ComputerInfo.txt' { $max = 12000 }
+                'Software.csv'   { $max = 60000 }
             }
             $left = $RawBudget - $used
-            if ($left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der KI-Datei)' -f $f.Name); continue }
-            $max = [math]::Min($max, $left)
+            if (-not $istFest -and $left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der Laufdatei)' -f $f.Name); continue }
+            if (-not $istFest) { $max = [math]::Min($max, $left) }
             $note = ''
             if ($raw.Length -gt $max) { $note = (' [gekürzt auf {0:N0} von {1:N0} Zeichen]' -f $max, $raw.Length); $raw = $raw.Substring(0, $max) }
-            $used += $raw.Length
+            if (-not $istFest) { $used += $raw.Length }
             & $add ''
             & $add (('--- DATEI: {0}{1} ' -f $f.Name, $note).PadRight(100, '-'))
             & $add $raw.TrimEnd()
         }
         $err = Join-Path $OutputDir 'Fehler.txt'
-        if (Test-Path $err) { & $add ''; & $add '--- DATEI: Fehler.txt (Skriptfehler) ---'; & $add ((Get-Content $err -Raw) -replace '^\s+', '') }
+        if (Test-Path $err) { & $add ''; & $add ('--- DATEI: Fehler.txt '.PadRight(100, '-')); & $add (([IO.File]::ReadAllText($err)).Trim()) }
+
+        # Eintrag der Vergleichsdatenbank in einer Zeile: Damit lässt sich ein Lauf allein aus dieser Datei übernehmen.
+        # JSON-Texte enthalten nie echte Zeilenumbrüche; Umbrüche und Einrückung lassen sich deshalb gefahrlos entfernen.
+        if ($DbDatei -and (Test-Path -LiteralPath $DbDatei)) {
+            & $head 'DATENBANKEINTRAG (JSON, für den Import in Leos Minibench)'
+            $js = [regex]::Replace([IO.File]::ReadAllText($DbDatei, [Text.Encoding]::UTF8), '\r?\n\s*', '')
+            # Windows PowerShell schreibt & < > ' als \u0026 usw.; im Klartext findet der Datenschutz auch Kennungen mit diesen Zeichen
+            foreach ($z in @(@('\u0026', '&'), @('\u003c', '<'), @('\u003e', '>'), @('\u0027', "'"))) { $js = $js.Replace($z[0], $z[1]) }
+            & $add $js
+        }
     }
 
     & $head 'ENDE DER DATEN'
     & $add 'Bitte jetzt gemäß AUFTRAG AN DIE KI am Anfang dieser Datei antworten.'
-    $text = $sb.ToString()
+    # Manche Laufwerke melden ihren Namen mit Nullzeichen; damit gilt eine Textdatei in Editoren und Suchprogrammen als binär
+    $text = [regex]::Replace($sb.ToString(), '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
     if (-not $KiOhneAnonymisierung) { $text = Protect-Text $text }
     if ($Path) { [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding($true))) }
     return $text
@@ -40762,6 +41139,8 @@ function Import-ArchiveRun([string]$ArchivePath) {
         $dbJson = Join-Path $tmp 'Datenbank.json'
         if (Test-Path -LiteralPath $dbJson) {
             return (Import-RunFromDirWithJson -SourceDir $tmp -DbJsonPath $dbJson -PreferredName $baseName -OriginalName $name)
+        } elseif (Get-Laufdatei $tmp) {
+            return (Import-LaufdateiRun $tmp $name)
         } elseif ((Test-Path -LiteralPath (Join-Path $tmp 'Diagnosebericht.txt')) -or (Test-Path -LiteralPath (Join-Path $tmp 'Diagnosebericht.html')) -or (Test-Path -LiteralPath (Join-Path $tmp 'Benchmark.csv'))) {
             $destReportDir = Join-Path (Join-Path $script:DataDir 'Berichte') $baseName
             if (-not (Test-Path -LiteralPath $destReportDir)) {
@@ -40808,7 +41187,7 @@ function Import-JsonRun([string]$JsonPath) {
 
         $foundReport = $null
         foreach ($cr in $candReport) {
-            if ($cr -and (Test-Path -LiteralPath $cr -PathType Container) -and ((Test-Path -LiteralPath (Join-Path $cr 'Diagnosebericht.html')) -or (Test-Path -LiteralPath (Join-Path $cr 'Diagnosebericht.txt')))) {
+            if ($cr -and (Test-Path -LiteralPath $cr -PathType Container) -and (Test-LaufOrdner $cr)) {
                 $foundReport = $cr; break
             }
         }
@@ -40832,6 +41211,45 @@ function Import-JsonRun([string]$JsonPath) {
     }
 }
 
+# ab v4.24: Lauf allein aus seiner Laufdatei übernehmen (Datei oder Berichtsordner ohne Datenbank.json). Der Eintrag der
+# Vergleichsdatenbank steht in der Datei. Statt Namen und Seriennummern enthält sie Platzhalter: Den PC-Namen liefert ein
+# schon bekannter Lauf desselben Geräts (Gerätekennung), sonst heißt er nach der Kennung.
+function Import-LaufdateiRun([string]$Quelle, [string]$OriginalName = '') {
+    $name = $(if ($OriginalName) { $OriginalName } else { Split-Path $Quelle -Leaf })
+    $istOrdner = Test-Path -LiteralPath $Quelle -PathType Container
+    $datei = $(if ($istOrdner) { Get-Laufdatei $Quelle } else { $Quelle })
+    $tmp = Join-Path $(if ($script:DataDir) { Join-Path $script:DataDir 'Laufzeit' } else { [IO.Path]::GetTempPath() }) ('ImportLauf_' + [guid]::NewGuid().ToString('N'))
+    try {
+        $l = Read-Laufdatei $datei
+        $kopf = @($l.Abschnitte.Keys | Where-Object { $_ -like 'DATENBANKEINTRAG*' }) | Select-Object -First 1
+        if (-not $l.Vollstaendig) { return ('{0}: Import fehlgeschlagen: keine vollständige Laufdatei von Leos Minibench.' -f $name) }
+        if (-not $kopf) { return ('{0}: Import fehlgeschlagen: Die Laufdatei enthält keinen Datenbankeintrag (Lauf ohne Messwerte oder ohne Datenbank).' -f $name) }
+        $o = $l.Abschnitte[$kopf] | ConvertFrom-Json -ErrorAction Stop
+        if ([string]$o.Computer -eq '<PC>') {
+            $gid = Get-ImportGeraetId $o
+            $bekannt = @(Get-DbEntries | Where-Object { $gid -and [string]$_.GeraetId -eq $gid -and [string]$_.Computer }) | Select-Object -First 1
+            $pc = $(if ($bekannt) { [string]$bekannt.Computer } elseif ($gid.Length -ge 8) { 'PC-' + $gid.Substring(2, 6).ToUpperInvariant() } else { 'PC-unbekannt' })
+            $o.Computer = $pc
+            $o.Name = ([string]$o.Name).Replace('<PC>', $pc)
+            $o.Ordner = 'Berichte\{0}_{1}' -f $pc, (([string]$o.Datum) -replace '[-:]', '' -replace ' ', '_')
+        }
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        if ($istOrdner) { foreach ($f in @(Get-ChildItem -LiteralPath $Quelle -File -ErrorAction SilentlyContinue)) { Copy-Item -LiteralPath $f.FullName -Destination $tmp -Force } }
+        else {
+            $leaf = Split-Path $datei -Leaf
+            if ($leaf -notlike $script:LaufdateiFilter) { $leaf = 'Lauf_{0}.txt' -f (([string]$o.Datum) -replace '[-:]', '' -replace ' ', '_') }
+            Copy-Item -LiteralPath $datei -Destination (Join-Path $tmp $leaf) -Force
+        }
+        $dbJson = Join-Path $tmp 'Datenbank.json'
+        [IO.File]::WriteAllText($dbJson, ($o | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding($false)))
+        return (Import-RunFromDirWithJson -SourceDir $tmp -DbJsonPath $dbJson -OriginalName $name)
+    } catch {
+        return ('{0}: Import fehlgeschlagen: {1}' -f $name, $_.Exception.Message)
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 # ab v3.61: Einzelnes Element (Datei oder Ordner) importieren
 function Import-SingleRunItem([string]$Item) {
     if (-not (Test-Path -LiteralPath $Item)) {
@@ -40843,24 +41261,24 @@ function Import-SingleRunItem([string]$Item) {
     if ($Item -match '\.json$') {
         return (Import-JsonRun $Item)
     }
+    if ($Item -match '\.txt$' -and (Test-Path -LiteralPath $Item -PathType Leaf)) {
+        return (Import-LaufdateiRun $Item)
+    }
     if (Test-Path -LiteralPath $Item -PathType Container) {
         $dbJson = Join-Path $Item 'Datenbank.json'
         if (Test-Path -LiteralPath $dbJson) {
             return (Import-RunFromDirWithJson -SourceDir $Item -DbJsonPath $dbJson)
         }
-        $isRun = (Test-Path -LiteralPath (Join-Path $Item 'Diagnosebericht.txt')) -or `
-                 (Test-Path -LiteralPath (Join-Path $Item 'Diagnosebericht.html')) -or `
-                 (Test-Path -LiteralPath (Join-Path $Item 'Benchmark.csv')) -or `
-                 (Test-Path -LiteralPath (Join-Path $Item 'Anhang.zip'))
+        # mehrere Laufdateien nebeneinander sind mehrere Läufe
+        $laufdateien = @(Get-ChildItem -LiteralPath $Item -Filter $script:LaufdateiFilter -File -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($laufdateien.Count -gt 1) { return ((@($laufdateien | ForEach-Object { Import-LaufdateiRun $_.FullName })) -join "`r`n") }
+        if ($laufdateien.Count) { return (Import-LaufdateiRun $Item) }
+        $isRun = Test-LaufOrdner $Item -MitRohdaten
         if ($isRun) {
             return (Import-LegacyRun $Item)
         }
         $subDirs = @(Get-ChildItem -LiteralPath $Item -Directory -ErrorAction SilentlyContinue | Where-Object {
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Diagnosebericht.txt')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Diagnosebericht.html')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Datenbank.json')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Benchmark.csv')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Anhang.zip'))
+            (Test-LaufOrdner $_.FullName -MitRohdaten) -or (Test-Path -LiteralPath (Join-Path $_.FullName 'Datenbank.json'))
         } | ForEach-Object { $_.FullName })
         $subFiles = @(Get-ChildItem -LiteralPath $Item -File -ErrorAction SilentlyContinue | Where-Object {
             $_.Extension -match '^\.(minibench|zip|json)$'
@@ -40902,6 +41320,12 @@ function Test-RamProfile($Mods, [string]$TypeName) {
     $rMin = [int](($rated | Measure-Object -Minimum).Minimum)
     $parts = (@($mods | ForEach-Object { ([string]$_.PartNumber).Trim() }) | Select-Object -Unique) -join ', '
     if (-not $parts) { $parts = 'RAM' }
+    # LPDDR ist fest verlötet: Den Takt legt der Gerätehersteller fest, ein XMP- oder EXPO-Profil gibt es nicht (ab v4.24;
+    # ein Notebook mit LPDDR5-6400 bei 6000 MT/s bekam bis v4.23 eine Warnung mit einem Rat, den sein BIOS nicht kennt)
+    if ($TypeName -like 'LPDDR*') {
+        Add-Line ('  Nenntakt der Bausteine: {0} MT/s, Betriebstakt: {1} MT/s. Verlöteter Speicher, den Takt legt der Gerätehersteller fest.' -f $rMin, $cfg)
+        return
+    }
     if ($rMin -gt $cfg * 1.05) {
         $gain = ($rMin / $cfg - 1) * 100
         Add-Line ('  Nenntakt: {0} MT/s, Betriebstakt: {1} MT/s. Das XMP/EXPO-Profil ist vermutlich nicht aktiv.' -f $rMin, $cfg)
@@ -42357,6 +42781,8 @@ public static class DiagSensors
         string type = "", name = "";
         if (update && !SafeUpdate(hw) && IsBlocked(hw)) return;
         try { type = Convert.ToString(pHwType.GetValue(hw, null)); name = Convert.ToString(pHwName.GetValue(hw, null)); } catch { return; }
+        // Manche Laufwerke (USB-Gehäuse) melden als Namen nur Nullzeichen; sie machten Bericht und Datenbankeintrag unleserlich
+        name = System.Text.RegularExpressions.Regex.Replace(name ?? "", @"[\x00-\x1F]", "").Trim(); if (name.Length == 0) name = "ohne Namen";
         string grp = Group(type);
         // Unterhardware (z. B. SuperIO-Chip am Mainboard) gehört zur Gruppe des übergeordneten Geräts, sofern sie selbst keine hat
         if (grp.Length == 0 && parentName != null) grp = "Mainboard";
@@ -44356,12 +44782,16 @@ function Get-RenderPreviewMode([string]$Text) {
 
 # Hardware-Grafikeinheiten laut DXGI: Grafikkarte vor Prozessorgrafik. Software-Adapter (Microsoft Basic Render
 # Driver, WARP) und virtuelle Adapter (Remotedesktop, Hyper-V) zählen nicht.
-function Get-RenderAdapters($Raw = $null) {
+# ab v4.24: Virtuelle Anzeigen (MirrorOp, DisplayLink) meldet DXGI unter dem Namen der Einheit, die für sie rechnet, mit
+# eigener LUID. Der Praxistest vom 31.12.2026 belastete so die Prozessorgrafik zweimal gleichzeitig (17 statt 23 Bilder/s).
+# Je Name zählen deshalb höchstens so viele Einheiten, wie Windows Geräte dieses Namens führt ($Geraete = Namen).
+function Get-RenderAdapters($Raw = $null, [string[]]$Geraete = @()) {
     if ($null -eq $Raw) {
         if (-not $GpuTypesLoaded) { return @() }
         try { $Raw = @([DiagGpu]::Adapters()) } catch { $Raw = @() }
+        try { $Geraete = @(Get-CimInstance Win32_VideoController -Property Name -ErrorAction Stop | ForEach-Object { ([string]$_.Name).Trim() } | Where-Object { $_ }) } catch { $Geraete = @() }
     }
-    $seen = @{}
+    $seen = @{}; $jeName = @{}
     $list = @()
     foreach ($a in @($Raw)) {
         if (-not $a -or $a.Software) { continue }
@@ -44370,6 +44800,9 @@ function Get-RenderAdapters($Raw = $null) {
         $seen[$key] = $true
         $kind = Get-GpuKind ([string]$a.Name)
         if ($kind -eq 'virtuell') { continue }
+        $n = ([string]$a.Name).Trim(); $da = @($Geraete | Where-Object { $_ -eq $n }).Count
+        if ($da -and [int]$jeName[$n] -ge $da) { continue }
+        $jeName[$n] = 1 + [int]$jeName[$n]
         $list += [pscustomobject]@{
             Index = [int]$a.Index; Name = ([string]$a.Name).Trim(); Art = $kind; Hersteller = [string]$a.Vendor; SpeicherMB = [long]$a.DedicatedMB
             Bezeichnung = $(switch ($kind) { 'dGPU' { 'Grafikkarte' } 'iGPU' { 'Prozessorgrafik' } default { 'Grafik' } })
@@ -46504,7 +46937,7 @@ Invoke-Section 'SMART-Daten (smartmontools)' {
     $script:SmartLeben = @($summary | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Modell = (([string]$_.Laufwerk) -replace '\s*\[[^\]]*\]$', ''); Seriennummer = [string]$_.Seriennummer; Leben = $_.'Restleben %' } })
     $summary | Out-Report
     if ($skipped.Count) { Add-Line ('  Ohne Medium oder ohne Kapazität übersprungen: {0}' -f ($skipped -join ', ')) }
-    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) liegen im Anhang.'
+    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) stehen in den Rohdaten der Laufdatei.'
 }
 
 # ab v4.18: Verschleiß der Windows-Zähler nach den SMART-Daten bewerten (auch ohne smartctl, dann gelten die Windows-Werte)
@@ -46519,7 +46952,7 @@ Invoke-Section 'Akku' {
     $full   = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue)
     $cyc    = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryCycleCount -ErrorAction SilentlyContinue)
     $stat   = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue)
-    # Akkubericht von Windows: XML zum Auswerten (Zahlen ohne Tausendertrennzeichen), HTML für den Anhang
+    # Akkubericht von Windows: XML zum Auswerten (Zahlen ohne Tausendertrennzeichen), HTML für die Rohdaten
     $xmlPath = Join-Path $RawDir 'Akkubericht.xml'; $htmlPath = Join-Path $RawDir 'Akkubericht.html'
     [void](Invoke-External -File 'powercfg.exe' -Arguments ('/batteryreport /xml /output "{0}" /duration 28' -f $xmlPath) -TimeoutSec 120)
     [void](Invoke-External -File 'powercfg.exe' -Arguments ('/batteryreport /output "{0}" /duration 28' -f $htmlPath) -TimeoutSec 120)
@@ -46564,7 +46997,7 @@ Invoke-Section 'Akku' {
         if ($f) { Add-Finding $f.Stufe 'Akku' $f.Text }
     }
     if ($script:BatteryInfo.Count) { $b0 = $script:BatteryInfo[0]; $script:Facts['Akku'] = ('{0}: {1}{2}' -f $b0.Name, $(if ($null -ne $b0.VerschleissProzent) { '{0:N0} % Verschleiß' -f $b0.VerschleissProzent } else { 'Verschleiß nicht ermittelbar' }), $(if ($null -ne $b0.Zyklen -and $b0.Zyklen -gt 0) { ', {0:N0} Zyklen' -f $b0.Zyklen } else { '' })) }
-    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html im Anhang'
+    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html in den Rohdaten der Laufdatei'
 }
 
 Invoke-Section 'Sensoren (Momentaufnahme)' {
@@ -46691,7 +47124,7 @@ Invoke-Section 'Geräte und Treiber' {
     if ($drvList.Count) {
         try { $drvList | Export-Csv -Path (Join-Path $RawDir 'Treiber.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
         $drvList | Where-Object { $_.DeviceClass -in 'DISPLAY', 'NET', 'SCSIADAPTER', 'HDC' } | Out-Report
-        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv im Anhang' -f $drvList.Count)
+        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv in den Rohdaten der Laufdatei' -f $drvList.Count)
     }
     Add-Sub 'Unsignierte Treiber'
     $uns = @($drv | Where-Object { $_.IsSigned -eq $false -and $_.DeviceName })
@@ -46769,7 +47202,7 @@ Invoke-Section 'Installierte Software' {
     $sw = @(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } |
         Select-Object @{n = 'Name'; e = { $_.DisplayName.Trim() } }, @{n = 'Version'; e = { $_.DisplayVersion } }, @{n = 'Hersteller'; e = { $_.Publisher } }, @{n = 'Installiert'; e = { $_.InstallDate } } |
         Sort-Object Name -Unique)
-    Add-Line ('  {0} Programme, vollständige Liste: Software.csv im Anhang' -f $sw.Count)
+    Add-Line ('  {0} Programme, vollständige Liste: Software.csv in den Rohdaten der Laufdatei' -f $sw.Count)
     try { $sw | Export-Csv -Path (Join-Path $RawDir 'Software.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
     $recent = @($sw | Where-Object { $_.Installiert -match '^\d{8}$' -and $_.Installiert -ge (Get-Date).AddDays(-30).ToString('yyyyMMdd') })
     if ($recent.Count) { Add-Line '  In den letzten 30 Tagen installiert:'; $recent | Sort-Object Installiert -Descending | Out-Report }
@@ -47040,9 +47473,9 @@ Invoke-Section 'Energie' -Skippable {
             Resume-StandbyLock
         }
         Add-Line (($en.Output -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch 'Energiebericht\.html|energy-report' } | ForEach-Object { '  ' + $_.Trim() }) -join "`r`n")
-        Add-Line '  Details: Energiebericht.html im Anhang'
+        Add-Line '  Details: Energiebericht.html in den Rohdaten der Laufdatei'
         $enSum = (($en.Output -split "`r?`n") | Where-Object { $_ -match '^\s*\d+\s' } | ForEach-Object { $_.Trim() }) -join ', '
-        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details im Anhang)' } else { 'Details im Anhang' })
+        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details in der Laufdatei)' } else { 'Details in der Laufdatei' })
         if ($bj) { Add-Line (Get-BgNote $bj); Add-Line '  Hinweis: Im Energiebericht ist die Last der parallel laufenden Prüfungen mit erfasst.' }
         else {
             Write-Step 'DxDiag-Bericht wird erstellt ...'
@@ -47240,7 +47673,9 @@ Invoke-Section ('Ereignisprotokolle (letzte {0} Tage)' -f $EventDays) {
         }
         if ($ev.Count -and $c.A -in 'Datenträger', 'Dateisystem') { $note += (Get-DiskRefText $ev) }
         if ($ev.Count) {
-            Add-Finding $lvl $c.A ('{0}: {1}x, zuletzt {2:dd.MM.yyyy HH:mm}.{3}' -f $c.N, $ev.Count, $ev[0].TimeCreated, $note)
+            # Der Bereich steht schon vor dem Befund, "Datenträger: Datenträger: ..." las sich doppelt (ab v4.24)
+            $fn = $c.N; if ($fn.StartsWith('Datenträger: ')) { $fn = $fn.Substring(13); $fn = $fn.Substring(0, 1).ToUpper() + $fn.Substring(1) }
+            Add-Finding $lvl $c.A ('{0}: {1}x, zuletzt {2:dd.MM.yyyy HH:mm}.{3}' -f $fn, $ev.Count, $ev[0].TimeCreated, $note)
             $script:EventDetails += , @{ Name = $c.N; Events = ($ev | Select-Object -First 5) }
         }
         [pscustomobject]@{ 'Prüfung' = $c.N; Anzahl = $ev.Count; Zuletzt = $(if ($ev.Count) { $ev[0].TimeCreated }) }
@@ -47450,7 +47885,7 @@ function Initialize-Bench {
     try { [void](Start-BenchSensors) } catch { }
 }
 
-# Vergleich mit den gewählten Systemen: Bericht, Oberfläche (Reiter Leistung) und KI-Datei
+# Vergleich mit den gewählten Systemen: Bericht, Oberfläche (Reiter Leistung) und Laufdatei
 function Add-BenchComparison {
     if (-not $script:CmpSystems.Count) { return }
     $script:CmpRows = @(Get-CompareRows)
@@ -48083,7 +48518,7 @@ Invoke-Section 'Benchmark: Auswertung und Vergleich' {
             $script:BenchResults | Select-Object @{n = 'Computer'; e = { $env:COMPUTERNAME } }, @{n = 'Modell'; e = { $script:Facts['System'] } }, @{n = 'Datum'; e = { (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv) } },
                 Gruppe, Komponente, Messung, @{n = 'Wert'; e = { $_.Wert.ToString($inv) } }, Einheit, Index, Status, Referenz, Vergleich, Hinweis |
                 Export-Csv -Path (Join-Path $RawDir 'Benchmark.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
-            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv im Anhang'
+            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv in den Rohdaten der Laufdatei'
         } catch { }
         $bw = @($script:BenchResults | Where-Object Status -eq 'Warnung').Count
         $grps = @($script:BenchGroupOrder | Where-Object { (Get-BenchGroup $_).Anzahl })
@@ -49306,7 +49741,7 @@ function Invoke-ResidueCheck {
     if ($left.Count) { Add-Line '  Verblieben:'; $left | ForEach-Object { Add-Line ('    ' + $_) }; Add-Finding INFO 'System' ('Auf dem PC sind noch Dateien des Werkzeugs vorhanden: {0}' -f ($left -join '; ')) }
     if (-not $removed.Count -and -not $left.Count -and -not $kept.Count) { Add-Line '  Keine Dateien des Werkzeugs auf diesem PC gefunden.' }
     Add-Line ('  Alle Berichte und Daten liegen im Datenordner: {0}' -f $script:DataDir)
-    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieses Laufs: {0}. Er wird gelöscht, sobald Bericht und Anhang im Datenordner liegen; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
+    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieses Laufs: {0}. Er wird gelöscht, sobald die Laufdatei im Datenordner liegt; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
     Add-Line '  Nicht entfernbar und nicht entfernt werden Spuren, die Windows selbst anlegt: Ereignisprotokolle, Prefetch-Einträge,'
     Add-Line '  CBS- und DISM-Protokolle (bei Integritätsprüfung und Reparatur) sowie der WinSAT-Datenspeicher (bei WinSAT).'
     $keptTxt = $(if ($kept.Count) { ', {0} Hilfswerkzeug(e) auf Wunsch behalten' -f $kept.Count } else { '' })
@@ -49330,7 +49765,7 @@ function Test-ModuleResults {
     if ($ModOpt -and -not @($script:OptLog).Count) { $miss += [pscustomobject]@{ Modul = 'Optimierung'; Grund = (& $why '^Optimierung') } }
     if ($ModDiag -and -not $AnalyzeLastRun -and -not $script:Facts.Count -and -not @($script:TestResults | Where-Object { $_.Test -ne 'Rückstandskontrolle' }).Count) { $miss += [pscustomobject]@{ Modul = 'Diagnose'; Grund = (& $why '.') } }
     foreach ($m in $miss) {
-        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Lauf wiederholen; bleibt es so, Checkpoint.log und KI-Datei prüfen.' -f $m.Modul, $m.Grund)
+        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Lauf wiederholen; bleibt es so, die Laufdatei prüfen (Checkpoint.log in den Rohdaten).' -f $m.Modul, $m.Grund)
         Add-TestResult $m.Modul 'Fehler' $m.Grund
         Add-Section ('{0}: kein Ergebnis' -f $m.Modul)
         Add-Line ('  {0}' -f $m.Grund)
@@ -49353,7 +49788,7 @@ Add-Line ('  Standby-Sperre: {0}. Der Bildschirm durfte ausgehen; am Laufende wi
 $script:Facts['Standby-Sperre'] = ('{0}, Bildschirm durfte ausgehen' -f $script:StandbyText)
 
 $script:StepNo = [math]::Max((Get-PlannedSteps), $script:StepNo + 1)
-Show-Overall 'Bericht, KI-Datei und Datenbankeintrag werden erstellt'
+Show-Overall 'Laufdatei und Datenbankeintrag werden geschrieben'
 Hide-Sub
 $EndTime = Get-Date
 $order = @{ KRITISCH = 0; WARNUNG = 1; INFO = 2 }
@@ -49371,7 +49806,6 @@ if ($ModDiag -and -not $AnalyzeLastRun) {
 $script:DbSaved = Save-DbEntry -Sorted $sorted -NK $nK -NW $nW -NI $nI
 if ($script:DbSaved) {
     Add-Sub 'Vergleichsdatenbank'; Add-Line ('  Eintrag gespeichert: {0}' -f $script:DbSaved)
-    try { Copy-Item -LiteralPath $script:DbSaved -Destination (Join-Path $OutputDir 'Datenbank.json') -Force } catch { }
 }
 
 $head = New-Object System.Text.StringBuilder
@@ -49414,47 +49848,48 @@ Close-Checkpoint -RemoveFlag
 try { Copy-Item $script:CpLog (Join-Path $RawDir 'Checkpoint.log') -Force } catch { }
 Remove-Item (Join-Path $OutputDir 'Diagnosebericht_teilweise.txt') -Force -ErrorAction SilentlyContinue
 
-$kiName = $(if ($KiOhneAnonymisierung) { 'KI-Analyse_{0}_{1}.txt' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmm') } else { 'KI-Analyse_{0}.txt' -f (Get-Date -Format 'yyyyMMdd_HHmm') })
-$kiFile = Join-Path $OutputDir $kiName
-$reportFile = Join-Path $OutputDir 'Diagnosebericht.txt'
-[IO.File]::WriteAllText($reportFile, ($head.ToString() + $script:Report.ToString()), (New-Object Text.UTF8Encoding($true)))
-$htmlFile = Join-Path $OutputDir 'Diagnosebericht.html'
-try { New-HtmlReport -Path $htmlFile -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime }
-catch {
-    Write-Warning ('HTML-Bericht konnte nicht erstellt werden: {0}' -f $_.Exception.Message)
-    $htmlFile = ''
-    # HTML fehlgeschlagen, Diagnosebericht.txt liegt bereits vor
-
-}
-
 if ($script:GuiLog) { try { $script:GuiLog.Close(); $script:GuiLog = $null } catch { } }
 
-# KI-Datei: vollständige Fassung mit Rohdaten
+# Eine Datei je Lauf (ab v4.24): Bericht, Rohdaten und Datenbankeintrag stehen in der Laufdatei. Erst wenn sie vollständig
+# auf dem Datenträger liegt, gehen die Rohdaten. Sonst entstehen wie bis v4.23 Diagnosebericht.txt und Anhang.zip.
+$laufdatei = Join-Path $OutputDir ('Lauf_{0:yyyyMMdd_HHmm}.txt' -f $StartTime)
+$zipFile = ''; $htmlFile = ''
 try {
     Add-PrivateFromRaw
-    [void](New-KiExport -Path $kiFile -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime)
-} catch { Write-Warning ('KI-Datei konnte nicht erstellt werden: {0}' -f $_.Exception.Message); $kiFile = '' }
-
-# Alles außer den Berichten in Anhang.zip packen
-$zipFile = Join-Path $OutputDir 'Anhang.zip'
-try {
-    if (@(Get-ChildItem $RawDir -Force -ErrorAction SilentlyContinue).Count) {
-        Compress-Archive -Path (Join-Path $RawDir '*') -DestinationPath $zipFile -Force -ErrorAction Stop
-        Remove-Item $RawDir -Recurse -Force -ErrorAction SilentlyContinue
-    } else { Remove-Item $RawDir -Force -ErrorAction SilentlyContinue; $zipFile = '' }
-} catch { $zipFile = '' }
-
-try {
-    [void](Export-BenchDashboardHtml -ErrorAction SilentlyContinue)
-} catch { }
+    $laufText = New-Laufdatei -Path $laufdatei -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime -DbDatei $script:DbSaved
+    if ([IO.File]::ReadAllText($laufdatei, [Text.Encoding]::UTF8) -cne $laufText) { throw 'Die geschriebene Datei weicht vom Ergebnis ab (Datenträger voll oder gestört?).' }
+    if (-not $KiOhneAnonymisierung) { try { [void](Add-DbPlatzhalter $script:DbSaved $script:PlatzhalterZuordnung) } catch { Write-Warning ('Zuordnung der Platzhalter nicht gespeichert: {0}' -f $_.Exception.Message) } }
+    Remove-Item -LiteralPath $RawDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $OutputDir 'Fehler.txt') -Force -ErrorAction SilentlyContinue
+    $reportFile = $laufdatei
+} catch {
+    Write-Warning ('Laufdatei konnte nicht geschrieben werden, Bericht und Rohdaten liegen einzeln im Ordner: {0}' -f $_.Exception.Message)
+    Remove-Item -LiteralPath $laufdatei -Force -ErrorAction SilentlyContinue
+    $laufdatei = ''
+    $reportFile = Join-Path $OutputDir 'Diagnosebericht.txt'
+    [IO.File]::WriteAllText($reportFile, ($head.ToString() + $script:Report.ToString()), (New-Object Text.UTF8Encoding($true)))
+    $zipFile = Join-Path $OutputDir 'Anhang.zip'
+    try {
+        if (@(Get-ChildItem $RawDir -Force -ErrorAction SilentlyContinue).Count) {
+            Compress-Archive -Path (Join-Path $RawDir '*') -DestinationPath $zipFile -Force -ErrorAction Stop
+            Remove-Item $RawDir -Recurse -Force -ErrorAction SilentlyContinue
+        } else { Remove-Item $RawDir -Force -ErrorAction SilentlyContinue; $zipFile = '' }
+    } catch { $zipFile = '' }
+}
+# HTML-Bericht nur noch auf ausdrücklichen Wunsch (-HtmlBericht); die Oberfläche erzeugt ihn unter Weitergeben aus der Laufdatei
+if ($HtmlBericht) {
+    $htmlFile = Join-Path $OutputDir 'Diagnosebericht.html'
+    try { New-HtmlReport -Path $htmlFile -Sorted $sorted -NK $nK -NW $nW -NI $nI -Start $StartTime -End $EndTime }
+    catch { Write-Warning ('HTML-Bericht konnte nicht erstellt werden: {0}' -f $_.Exception.Message); $htmlFile = '' }
+}
 
 Write-Host ''
 Write-Host ('=' * 80) -ForegroundColor Cyan
 Write-Host ('  FERTIG nach {0:hh\:mm\:ss}' -f ($EndTime - $StartTime)) -ForegroundColor Cyan
 Write-Host ('  {0} kritisch, {1} Warnungen, {2} Hinweise' -f $nK, $nW, $nI) -ForegroundColor $(if ($nK) { 'Red' } elseif ($nW) { 'Yellow' } else { 'Green' })
 Write-Host ('  Ordner      : {0}' -f $OutputDir)
-if ($htmlFile) { Write-Host '  Bericht     : Diagnosebericht.html' } else { Write-Host '  Bericht     : Diagnosebericht.txt' }
-if ($kiFile) { Write-Host ('  KI-Datei    : {0} ({1:N0} KB)' -f (Split-Path $kiFile -Leaf), ((Get-Item $kiFile).Length / 1KB)) }
+Write-Host ('  Ergebnis    : {0} ({1:N0} KB){2}' -f (Split-Path $reportFile -Leaf), ((Get-Item -LiteralPath $reportFile).Length / 1KB), $(if ($laufdatei) { ', auch für die Auswertung mit einer KI' } else { '' }))
+if ($htmlFile) { Write-Host '  HTML        : Diagnosebericht.html' }
 if ($zipFile) { Write-Host '  Anhang      : Anhang.zip (Protokolle und Rohdaten)' }
 if ($script:DbSaved) { Write-Host ('  Datenbank   : {0}' -f $script:DbSaved) }
 if ($script:RestartNeeded.Count) { Write-Host ('  NEUSTART erforderlich für: {0}' -f (($script:RestartNeeded | Select-Object -Unique) -join ', ')) -ForegroundColor Yellow }
@@ -49472,4 +49907,4 @@ if ($script:WorkDir -and (Test-Path -LiteralPath $script:WorkDir)) {
 $rtDir = Split-Path $script:CpDir -Parent
 if ($rtDir -and (Split-Path $rtDir -Leaf) -eq 'Laufzeit' -and -not @(Get-ChildItem -LiteralPath $rtDir -Force -ErrorAction SilentlyContinue).Count) { Remove-Item -LiteralPath $rtDir -Force -ErrorAction SilentlyContinue }
 Stop-StandbyLock
-Send-GuiEvent 'DONE' $reportFile $htmlFile $OutputDir $nK $nW $nI '' $kiFile
+Send-GuiEvent 'DONE' $reportFile $htmlFile $OutputDir $nK $nW $nI '' $laufdatei

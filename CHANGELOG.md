@@ -2,6 +2,23 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.24 (31.12.2026), Vorabversion
+
+**Sechste Vorabversion.** Ein Lauf schreibt nur noch eine Datei, die Ergebnisseite und KI gleichermaßen lesen. Der HTML-Bericht entsteht nur auf Wunsch. Die Update-Funktion bietet sie nicht an.
+
+### Neu
+* **Laufdatei:** `Lauf_<Datum>_<Uhrzeit>.txt` ersetzt HTML-Bericht, Textbericht, KI-Datei, Anhang.zip und Datenbank.json im Berichtsordner.
+* **Bericht auf Knopfdruck:** HTML und Text entstehen unter Ergebnisse, Weitergeben.
+* **Import:** Eine einzelne Laufdatei genügt.
+
+### Verbessert
+* **Datenschutz:** Platzhalter in der Datei, echte Namen auf der Ergebnisseite.
+* **Start:** Die Oberfläche liegt der exe übersetzt bei, der erste Start einer Version ist rund 4 Sekunden kürzer.
+
+### Behoben
+* **Benchmark und Lasttest:** Prozessorgrafik lief auf PCs mit virtueller Anzeige doppelt.
+* **Diagnose:** XMP-Rat bei verlötetem Speicher, doppeltes „Datenträger:“, Nullzeichen aus Laufwerksnamen.
+
 ## v4.23 (31.12.2026), Vorabversion
 
 **Fünfte Vorabversion.** Die Startseite zeigt die verbauten Teile, Start und Ergebnisse haben getrennte Aufgaben, Befunde eines vollständigen Bedientests sind behoben. Die Update-Funktion bietet sie nicht an.

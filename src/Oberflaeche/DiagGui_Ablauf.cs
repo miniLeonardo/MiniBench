@@ -228,7 +228,7 @@ public partial class DiagGui
     // ------------------------------------------------------------ Protokoll eines Laufs ohne Bericht (ab v2.65)
     // Endet ein Lauf ohne Bericht (Abbruch, Fehler, Hänger), blieb der Berichtsordner bisher leer und die Rohdaten lagen
     // nur im lokalen TEMP (bei Adminrechten in dem des Admin-Kontos). Jetzt kommen Oberflächenprotokoll, Startargumente,
-    // Konsole.log und Checkpoint.log des Arbeitsprozesses in den Berichtsordner.
+    // Konsole.log und Checkpoint.log des Arbeitsprozesses in eine Datei im Berichtsordner.
     string runOutDir = "", runWorkDir = "", runArgs = "", lastStepText = "";
     DateTime runStarted;
 
@@ -248,16 +248,15 @@ public partial class DiagGui
             sb.AppendLine();
             sb.AppendLine("--- Protokoll der Oberfläche ---");
             sb.AppendLine(txtLog.Text);
-            string f = Path.Combine(runOutDir, "Protokoll_ohne_Bericht.txt");
-            File.WriteAllText(f, sb.ToString(), new UTF8Encoding(true));
+            // ab v4.24 in derselben Datei statt als zwei weitere Dateien daneben
             if (runWorkDir.Length > 0)
-            {
                 foreach (string n in new string[] { "Konsole.log", "Checkpoint.log" })
                 {
                     string src = Path.Combine(Path.Combine(runWorkDir, "Anhang"), n);
-                    try { if (File.Exists(src)) using (FileStream i = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (FileStream o = File.Create(Path.Combine(runOutDir, n))) i.CopyTo(o); } catch { }
+                    try { if (File.Exists(src)) using (FileStream i = new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (StreamReader r = new StreamReader(i, Encoding.UTF8)) { sb.AppendLine().AppendLine("--- DATEI: " + n + " ---"); sb.AppendLine(r.ReadToEnd().TrimEnd()); } } catch { }
                 }
-            }
+            string f = Path.Combine(runOutDir, "Protokoll_ohne_Bericht.txt");
+            File.WriteAllText(f, sb.ToString(), new UTF8Encoding(true));
             return f;
         }
         catch { return ""; }

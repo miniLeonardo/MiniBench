@@ -165,7 +165,7 @@ function Add-CachedType([string]$Name, [string]$Code, [string[]]$References = @(
 
 # ---------- Lokaler Arbeitsordner (ab v2.6) ----------
 # Rohdaten, Konsolenprotokoll und Werkzeugausgaben sammeln sich während des Laufs im lokalen TEMP
-# (%TEMP%\LeosMinibench\Lauf_<PID>) und gehen am Laufende gebündelt als Anhang.zip in den Berichtsordner.
+# (%TEMP%\LeosMinibench\Lauf_<PID>) und gehen am Laufende in die Laufdatei im Berichtsordner.
 # Ziel.txt nennt den Berichtsordner: Bricht ein Lauf ab, sichert der nächste Start die Rohdaten dorthin.
 function New-RunWorkDir([string]$Target) {
     try {

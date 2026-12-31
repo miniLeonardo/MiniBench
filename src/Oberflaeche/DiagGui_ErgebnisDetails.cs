@@ -55,7 +55,7 @@ public partial class DiagGui
         List<int> folge = DetailFolge(); int n = folge.Count; if (ergAbschnitt < 0) ergAbschnitt = folge[0]; ergAbschnitt = Math.Min(n - 1, ergAbschnitt); int a = ergAbschnitt; string titel = DetailTitel(a);
         int lw = Math.Max(UI.S(230), Math.Min(UI.S(310), w * 26 / 100)), rand = UI.S(8), zh = UI.S(36), hl = 2 * rand + n * zh, x0 = lw + gap, rw = w - x0, p = UI.S(20);
         // rechte Seite zuerst messen: beide Karten bekommen dieselbe Höhe
-        int kopf = UI.S(58) + (b.AusKiDatei ? UI.S(24) : 0), inhalt; string roh = a < b.Abschnitte.Count ? b.Abschnitte[a].Rohtext : "";
+        int kopf = UI.S(58) + (b.Anonym ? UI.S(24) : 0), inhalt; string roh = a < b.Abschnitte.Count ? b.Abschnitte[a].Rohtext : "";
         if (ergRohtext && roh.Length == 0) ergRohtext = false;
         if (ergRohtext) inhalt = Math.Max(UI.S(360), Math.Min(UI.S(640), hl - kopf - p));
         else using (Leinwand z = new Leinwand()) using (Bitmap bm = new Bitmap(1, 1, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (Graphics gm = Graphics.FromImage(bm)) inhalt = MaleAbschnitt(z, gm, a, x0 + p, 0, rw - 2 * p);
@@ -69,7 +69,7 @@ public partial class DiagGui
         int ty = y + UI.S(16), kb = 0;
         if (roh.Length > 0) { string t = ergRohtext ? "Aufbereitet anzeigen" : "Rohtext anzeigen"; kb = Mal.Breite(g, t, Mal.F(9.75f, false)) + UI.S(30); Diagramm.Knopf(l, g, t, rechts.Right - p - kb, y + UI.S(12), false, "Rohtext", ergRohtext ? "Zeigt den Abschnitt wieder als Tabellen und Kacheln." : "Zeigt den Abschnitt als Text, wie er im Bericht steht, zum Markieren und Kopieren.", delegate { ergRohtext = !ergRohtext; OrdneErgebnis(true); }); }
         Mal.Zeile(g, titel, Mal.F(12f, true), UI.Text, new Rectangle(x0 + p, ty, rw - 2 * p - kb - UI.S(10), UI.S(26)), -1);
-        if (b.AusKiDatei) Mal.Zeile(g, "Der Textbericht fehlt. Gezeigt wird die KI-Datei, sie enthält Platzhalter statt Namen und Seriennummern.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
+        if (b.Anonym) Mal.Zeile(g, "Namen und Seriennummern stehen als Platzhalter, weil die Zuordnung zu diesem Lauf fehlt.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
         if (ergRohtext)
         {
             ergRohPlatz = new Rectangle(x0 + p + UI.S(8), y + kopf + UI.S(8), rw - 2 * p - UI.S(16), h - kopf - p - UI.S(16)); Mal.Flaeche(g, new Rectangle(x0 + p, y + kopf, rw - 2 * p, h - kopf - p), Mal.Grund, 6);
@@ -178,7 +178,7 @@ public partial class DiagGui
     int MaleSteckbrief(Leinwand l, Graphics g, int x, int y, int w)
     {
         int y0 = y; List<string[]> alle = new List<string[]>();
-        // Die KI-Datei nennt den PC nur als Platzhalter
+        // Ohne Zuordnung nennt die Datei den PC nur als Platzhalter
         foreach (string[] s in erg.Bericht.Steckbrief) alle.Add(new string[] { s[0], s[1] == "<PC>" ? erg.Name : s[1] });
         List<BerichtBlock> bl = new List<BerichtBlock>(); foreach (string[] n in steckGruppen) { BerichtBlock b = new BerichtBlock(); b.Titel = n[0]; for (int i = 1; i < n.Length; i++) for (int q = 0; q < alle.Count; q++) if (alle[q][0] == n[i]) { NimmAngabe(b, alle[q]); alle.RemoveAt(q); break; } bl.Add(b); }
         foreach (string[] s in alle) NimmAngabe(bl[2], s);        // Angaben künftiger Versionen gehen nicht verloren

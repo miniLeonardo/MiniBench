@@ -8,6 +8,7 @@ Kern\Adminrechte.ps1
 Kern\Version.ps1
 Kern\Referenzen_Eingebettet.ps1
 Kern\Datenordner.ps1
+Kern\Laufdatei.ps1
 Kern\Datenpflege.ps1
 Kern\Werkzeuge.ps1
 Kern\Ablage.ps1

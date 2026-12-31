@@ -274,9 +274,9 @@ Describe 'Kurven im HTML-Bericht (SVG)' {
     }
 }
 
-Describe 'KI-Datei' {
+Describe 'Laufdatei (zugleich Datei für die KI)' {
     BeforeAll {
-        Import-MinibenchTestModule -Parts 'Kern\Modulvertrag.ps1' -Functions 'Get-KiPrompt', 'New-KiExport', 'Protect-Text', 'Add-Private', 'Get-ModeLabel', 'Get-StabilityAssessment', 'Get-ShortText' `
+        Import-MinibenchTestModule -Parts 'Kern\Modulvertrag.ps1' -Functions 'Get-KiPrompt', 'New-Laufdatei', 'Protect-Text', 'Add-Private', 'Get-ModeLabel', 'Get-StabilityAssessment', 'Get-ShortText' `
             -Setup "`$script:Private = New-Object 'System.Collections.Generic.Dictionary[string,string]'; `$script:UserNames = @()"
         $script:P = MinibenchTest\Get-KiPrompt
     }
@@ -308,7 +308,7 @@ Describe 'KI-Datei' {
             $script:BatteryInfo = @(); $script:BenchSensorRows = @(); $script:OptLog = @(); $script:TestResults = @(); $script:BenchResults = @(); $script:BenchDisks = @(); $script:CmpRows = @(); $script:LoadSeries = @(); $script:LoadParts = @(); $script:RepairLog = @()
         }
         $sorted = @([pscustomobject]@{ Stufe = 'KRITISCH'; Bereich = 'Stabilität'; Befund = 'Bluescreen auf ULB-PC10039' })
-        $t = MinibenchTest\New-KiExport -Path '' -Sorted $sorted -NK 1 -NW 0 -NI 0 -Start (Get-Date '2026-10-03 09:00') -End (Get-Date '2026-10-03 09:42') -Compact
+        $t = MinibenchTest\New-Laufdatei -Path '' -Sorted $sorted -NK 1 -NW 0 -NI 0 -Start (Get-Date '2026-10-03 09:00') -End (Get-Date '2026-10-03 09:42') -Compact
         $t | Should -Match 'AUFTRAG AN DIE KI'
         $t | Should -Match 'Zuverlässigkeit       : 5,2 von 10 \(mittel\); 1x Windows-Fehler \(Absturz oder unerwartetes Ausschalten\), 7x Programmabsturz \(meist PowerToys\.QuickAccess\.exe\)'
         $t | Should -Match '#  ABSTURZABBILDER'
@@ -317,6 +317,62 @@ Describe 'KI-Datei' {
         $t | Should -Match '\[KRITISCH\] Stabilität: Bluescreen auf <PC>'
         $t | Should -Not -Match 'ULB-PC10039'
         $t | Should -Not -Match 'VOLLSTÄNDIGER BERICHT'
+    }
+}
+
+Describe 'Laufdatei: schreiben und wieder lesen (ab v4.24)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Parts 'Kern\Modulvertrag.ps1', 'Kern\Laufdatei.ps1' -Functions 'Get-KiPrompt', 'New-Laufdatei', 'Protect-Text', 'Add-Private', 'Get-ModeLabel', 'Get-ShortText' `
+            -Setup "`$script:Private = New-Object 'System.Collections.Generic.Dictionary[string,string]'; `$script:UserNames = @()"
+        $env:COMPUTERNAME = 'ULB-PC10039'
+        $script:Ord = Join-Path $TestDrive 'Lauf'; $roh = Join-Path $script:Ord 'Anhang'; New-Item -ItemType Directory $roh -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $roh 'Benchmark.csv'), "Gruppe;Messung`r`nCPU;Mehrkern", [Text.Encoding]::UTF8)
+        [IO.File]::WriteAllText((Join-Path $roh 'Lasttest-Verlauf.csv'), ((@('T;MHz;Temp') + @(1..5000 | ForEach-Object { '{0};{1};{2}' -f $_, 3000, $(if ($_ -eq 4711) { '99,5' } else { '60' }) })) -join "`r`n"), [Text.Encoding]::UTF8)
+        [IO.File]::WriteAllText((Join-Path $roh 'Konsole.log'), ('x' * 50000), [Text.Encoding]::UTF8)
+        $script:Db = Join-Path $script:Ord 'db.json'
+        [IO.File]::WriteAllText($script:Db, "{`r`n    `"Format`":  `"PC-Diagnose-DB/2`",`r`n    `"Computer`":  `"ULB-PC10039`",`r`n    `"Seriennummer`":  `"S4EWNX0R123456`"`r`n}")
+        MinibenchTest\Add-Private 'S4EWNX0R123456' 'SERIENNR'
+        Set-ModuleVar 'RawDir' $roh; Set-ModuleVar 'OutputDir' $script:Ord
+        & (Get-Module MinibenchTest) {
+            $script:Facts = [ordered]@{ 'Computer' = 'ULB-PC10039' }; $script:Stability = $null; $script:Minidumps = @(); $script:BatteryInfo = @(); $script:BenchSensorRows = @(); $script:OptLog = @(); $script:TestResults = @(); $script:BenchResults = @(); $script:BenchDisks = @(); $script:CmpRows = @(); $script:LoadSeries = @(); $script:LoadParts = @(); $script:RepairLog = @()
+            $script:Timings = @([pscustomobject]@{ Abschnitt = 'System'; Dauer = '00:00:03' })
+            $script:Report = New-Object System.Text.StringBuilder; [void]$script:Report.AppendLine('Computername : ULB-PC10039'); [void]$script:Report.AppendLine("Laufwerk$([char]0)$([char]0) S4EWNX0R123456")
+        }
+        $script:Dat = Join-Path $script:Ord 'Lauf_20261231_1507.txt'
+        $script:Text = MinibenchTest\New-Laufdatei -Path $script:Dat -Sorted @([pscustomobject]@{ Stufe = 'INFO'; Bereich = 'Start'; Befund = 'Text' }) -NK 0 -NW 0 -NI 1 -Start (Get-Date '2026-12-31 15:07') -End (Get-Date '2026-12-31 15:16') -RawBudget 10000 -DbDatei $script:Db
+        $script:L = MinibenchTest\Read-Laufdatei $script:Dat
+    }
+    It 'nennt Version, Module und Datum und ist als vollständig erkennbar' {
+        $script:L.Version | Should -Be (Get-ModuleVar 'ScriptVersion')
+        $script:L.Datum | Should -Be '2026-12-31 15:07'
+        $script:L.Vollstaendig | Should -BeTrue
+        MinibenchTest\Get-Laufdatei $script:Ord | Should -Be $script:Dat
+        MinibenchTest\Test-LaufOrdner $script:Ord | Should -BeTrue
+    }
+    It 'die Messreihen der Ergebnisseite stehen trotz Größenbegrenzung darin, die Konsole nicht' {
+        $script:L.Dateien['Benchmark.csv'] | Should -Be "Gruppe;Messung`r`nCPU;Mehrkern"
+        $z = @(MinibenchTest\Get-LaufdateiZeilen $script:Ord 'Lasttest-Verlauf.csv')
+        $z.Count | Should -BeGreaterThan 1500; $z.Count | Should -BeLessThan 2010
+        $z | Should -Contain '4711;3000;99,5' -Because 'die Spitze darf beim Ausdünnen nicht verloren gehen'
+        $z[-1] | Should -Be '5000;3000;60'
+        $script:L.Dateien['Konsole.log'].Length | Should -BeLessOrEqual 10000
+    }
+    It 'enthält keine Namen, Seriennummern und Nullzeichen; die Zuordnung steht nur im Datenbankeintrag' {
+        $script:Text | Should -Not -Match 'ULB-PC10039|S4EWNX0R123456'
+        $script:Text.IndexOf([char]0) | Should -Be -1
+        MinibenchTest\Get-LaufdateiBericht $script:Dat | Should -Match '(?s)DIAGNOSEBERICHT   <PC>.*Zeitbedarf der Abschnitte.*Computername : <PC>'
+        $o = @($script:L.Abschnitte.Keys | Where-Object { $_ -like 'DATENBANKEINTRAG*' })[0]
+        ($script:L.Abschnitte[$o] | ConvertFrom-Json).Seriennummer | Should -Be '<SERIENNR-1>'
+        MinibenchTest\Add-DbPlatzhalter $script:Db (Get-ModuleVar 'PlatzhalterZuordnung') | Should -BeTrue
+        $e = [IO.File]::ReadAllText($script:Db) | ConvertFrom-Json
+        $e.Computer | Should -Be 'ULB-PC10039'
+        $e.Platzhalter.'<PC>' | Should -Be 'ULB-PC10039'
+        $e.Platzhalter.'<SERIENNR-1>' | Should -Be 'S4EWNX0R123456'
+        MinibenchTest\Add-DbPlatzhalter $script:Db (Get-ModuleVar 'PlatzhalterZuordnung') | Should -BeFalse -Because 'ein zweiter Aufruf ändert nichts'
+    }
+    It 'eine abgeschnittene Datei gilt als unvollständig' {
+        $k = Join-Path $TestDrive 'Lauf_kurz.txt'; [IO.File]::WriteAllText($k, $script:Text.Substring(0, $script:Text.Length - 300), [Text.Encoding]::UTF8)
+        (MinibenchTest\Read-Laufdatei $k).Vollstaendig | Should -BeFalse
     }
 }
 
@@ -374,7 +430,7 @@ Describe 'Bewertungswort und Profilkarten' {
 
 Describe 'Interaktives Dashboard' {
     BeforeAll {
-        Import-MinibenchTestModule -Parts 'Kern\Berichtshilfen.ps1', 'Kern\Referenzen_Eingebettet.ps1', 'Bericht\Bausteine_Dashboard.ps1'
+        Import-MinibenchTestModule -Parts 'Kern\Laufdatei.ps1', 'Kern\Berichtshilfen.ps1', 'Kern\Referenzen_Eingebettet.ps1', 'Bericht\Bausteine_Dashboard.ps1'
         $script:Root = New-DashboardDaten
         $script:Daten = MinibenchTest\Export-BenchDashboardData -DatabaseDir $script:Root -ReportDir (Join-Path $script:Root 'Berichte')
         # Datenordner mit Lasttest-Verlauf.csv im Berichtsordner (PC-T) und einem Lauf ohne Verlaufsdatei (PC-K)

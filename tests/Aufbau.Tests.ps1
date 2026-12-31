@@ -120,6 +120,23 @@ Describe 'Launcher, Startfenster und Anwendungsmanifest' {
         [MinibenchLauncherQuote]::Quote('a"b') | Should -BeExactly '"a\"b"'
         [MinibenchLauncherQuote]::Quote('x\"y z') | Should -BeExactly '"x\\\"y z"'
     }
+    It 'Launcher legt die mitgelieferte Oberfläche in den Zwischenspeicher und räumt ältere weg (ab v4.24)' {
+        $m = [regex]::Match($cmd, '(?s)static bool LegeOberflaecheAb\(Assembly quelle, string cacheDir\)\s*\{.+?\r?\n    \}'); $m.Success | Should -BeTrue
+        $o = Join-Path $TestDrive 'Vorab'; $cache = Join-Path $o 'Cache'; New-Item -ItemType Directory $cache -Force | Out-Null
+        $res = Join-Path $o 'LeosMinibench-Oberflaeche-0123456789ab.dll'; [IO.File]::WriteAllText($res, 'neue Oberfläche')
+        $cs = Join-Path $o 'l.cs'; $exe = Join-Path $o 'l.dll'; [IO.File]::WriteAllText($cs, 'using System; using System.IO; using System.Reflection; public static class MinibenchLauncherCache { public ' + $m.Value + ' }')
+        if (-not (Test-IstWindows)) { Set-ItResult -Skipped -Because 'csc.exe des .NET Framework'; return }
+        & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:library "/out:$exe" "/resource:$res,LeosMinibench-Oberflaeche-0123456789ab.dll" $cs | Out-Null
+        $a = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
+        [IO.File]::WriteAllText((Join-Path $cache 'LeosMinibench-Oberflaeche-aaaaaaaaaaaa.dll'), 'alt'); [IO.File]::WriteAllText((Join-Path $cache 'DiagGpu-bbbbbbbbbbbb.dll'), 'andere')
+        $t = $a.GetType('MinibenchLauncherCache')
+        $t::LegeOberflaecheAb($a, $cache) | Should -BeTrue
+        @(Get-ChildItem $cache | Sort-Object Name | ForEach-Object { $_.Name }) | Should -Be @('DiagGpu-bbbbbbbbbbbb.dll', 'LeosMinibench-Oberflaeche-0123456789ab.dll')
+        $t::LegeOberflaecheAb($a, $cache) | Should -BeFalse -Because 'vorhanden und gleich groß'
+        [IO.File]::WriteAllText((Join-Path $cache 'LeosMinibench-Oberflaeche-0123456789ab.dll'), 'halb')
+        $t::LegeOberflaecheAb($a, $cache) | Should -BeTrue -Because 'eine abgeschnittene Datei wird ersetzt'
+        [IO.File]::ReadAllText((Join-Path $cache 'LeosMinibench-Oberflaeche-0123456789ab.dll')) | Should -Be 'neue Oberfläche'
+    }
     It 'Startfenster zeigt die Version des geladenen Skripts und nennt die Abweichung von der exe (ab v4.08)' {
         if (-not ('MinibenchLauncherVersion' -as [type])) {
             $m1 = [regex]::Match($cmd, '(?s)static string SkriptVersion\(string\[\] zeilen\)\s*\{.+?\r?\n    \}')

@@ -286,7 +286,7 @@ public partial class DiagGui
         Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
         btnOpenReport = UI.Secondary("Ergebnis ansehen"); btnOpenReport.Margin = new Padding(0);
         btnOpenReport.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); };
-        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Der HTML-Bericht steht im Kontextmenü.");
+        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Eine HTML-Ansicht für den Browser steht im Kontextmenü.");
         btnVerlauf = UI.Secondary("Verlauf"); btnVerlauf.Margin = new Padding(0);
         btnVerlauf.Click += delegate { OpenDeviceHistory(); };
         Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Läufe.");
@@ -335,7 +335,7 @@ public partial class DiagGui
         miSort.MenuItems.Add(new MenuItem("Arbeitsspeicher", delegate { OnDbColumnClick(5); }));
         miSort.MenuItems.Add(new MenuItem("Datum, neueste zuerst", delegate { dbSortCol = -1; dbSortAsc = true; FillDbList(); }));
         MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
-        MenuItem miOpen = new MenuItem("HTML-Bericht im Browser", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
+        MenuItem miOpen = new MenuItem("Im Browser ansehen (HTML)", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
         MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
         MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
         MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
@@ -929,6 +929,8 @@ public partial class DiagGui
             if (!Directory.Exists(dir)) { string alt = System.IO.Path.Combine(System.IO.Path.Combine(dataDir, "Berichte"), System.IO.Path.GetFileName(e.Ordner.TrimEnd('\\', '/'))); if (Directory.Exists(alt)) dir = alt; }
             string html = System.IO.Path.Combine(dir, "Diagnosebericht.html");
             if (File.Exists(html)) { OpenShell(html); return; }
+            // ab v4.24 entsteht die Seite erst jetzt aus der Laufdatei
+            LaufBericht b = LaufBericht.Lade(dir, e.Platzhalter); if (b.HatText) { string f = SchreibeAnsicht("Bericht.html", BerichtHtml.Erzeuge(b, e.DisplayName)); if (f.Length > 0) { OpenShell(f); return; } }
             if (Directory.Exists(dir)) { OpenShell(dir); return; }
         }
         OpenSelect(e.Path);
@@ -1154,7 +1156,7 @@ public partial class DiagGui
         dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
 
         Label lbl = new Label();
-        lbl.Text = "Möchten Sie einzelne Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
+        lbl.Text = "Möchten Sie einzelne Laufdateien (Lauf_*.txt), Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
         lbl.Location = new Point(UI.S(16), UI.S(14));
         lbl.Size = new Size(UI.S(448), TextRenderer.MeasureText(lbl.Text, dlg.Font, new Size(UI.S(448), int.MaxValue), TextFormatFlags.WordBreak).Height + UI.S(4));
         lbl.ForeColor = UI.Text;
@@ -1183,7 +1185,7 @@ public partial class DiagGui
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Title = "Laufdateien zum Importieren wählen";
-                ofd.Filter = "Unterstützte Dateien (*.minibench;*.zip;*.json)|*.minibench;*.zip;*.json|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
+                ofd.Filter = "Unterstützte Dateien (*.txt;*.minibench;*.zip;*.json)|Lauf_*.txt;*.minibench;*.zip;*.json|Laufdateien (*.txt)|*.txt|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) != DialogResult.OK || ofd.FileNames.Length == 0) return;
                 targetPaths = String.Join("|", ofd.FileNames);

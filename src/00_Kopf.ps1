@@ -8,7 +8,7 @@
     Gedacht für den Betrieb von einem USB-Stick. Alles, was das Werkzeug schreibt, landet im Ordner
     "Minibench-Daten" neben LMB.exe bzw. LeosMinibench.ps1:
 
-      Minibench-Daten\Berichte\<PC>_<Datum>   Bericht (HTML, TXT), KI-Dateien, Anhang.zip
+      Minibench-Daten\Berichte\<PC>_<Datum>   eine Datei je Lauf (Lauf_*.txt): Bericht, Rohdaten, Auftrag für eine KI
       Minibench-Daten\Berichte\Vergleiche     Systemvergleiche aus der Datenbank
       Minibench-Daten\Datenbank                ein JSON-Eintrag je Lauf (Vergleichsdatenbank)
       Minibench-Daten\Tools                    portable Werkzeuge (smartctl, LibreHardwareMonitor, PawnIO) mit Manifest Tools.json (SHA-256)
@@ -112,6 +112,8 @@ param(
     [string]$UmzugZusatz = '',
     # Allgemein
     [switch]$KiOhneAnonymisierung,
+    # HTML-Bericht zusätzlich zur Laufdatei schreiben (ab v4.24 nur auf Wunsch)
+    [switch]$HtmlBericht,
     # Hilfswerkzeuge (PawnIO, smartmontools per winget) nach dem Lauf: entfernen oder auf diesem PC behalten; leer = gespeicherte Wahl
     [ValidateSet('', 'entfernen', 'behalten')] [string]$WerkzeugeBehalten = '',
     [string]$DatenDir,
@@ -127,6 +129,8 @@ param(
     [string]$DashboardSysteme = '',
     # Auswertung von Minibench-Daten\Laufzeit\Start.log ausgeben (Startzeit je Phase, Stick und Festplatte getrennt)
     [switch]$StartAuswertung,
+    # Oberfläche in diesen Ordner übersetzen und enden (Bauen.cmd, ab v4.24): LMB.exe bringt das Ergebnis mit
+    [string]$OberflaecheUebersetzen,
     # Datenpflege (ab v2.7): Lasttests vor v2.67 (nicht vergleichbar), unvollständige und kurze Läufe ins Archiv
     # verschieben; ohne -ArchivDir nach Minibench-Daten\Archiv. Läuft beim Start der Oberfläche von selbst mit.
     [switch]$Datenpflege,

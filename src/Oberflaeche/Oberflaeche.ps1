@@ -1,9 +1,9 @@
 ﻿#region ---------- Grafische Oberfläche ----------
 if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Rueckgaengig -and -not $SensorLive -and -not $SensorWerkzeugeHolen -and -not $SensorAufraeumen -and -not $OptimierungZustand -and -not $SoftwareZustand -and -not $OptWerkzeugeHolen -and -not $SoftwareInstallieren -and -not $Dashboard -and -not $DashboardExport -and -not $DashboardSysteme -and -not $MedianAktualisieren -and -not $Umzug) {
-    Write-StartPhase 'Datenordner gefunden'
+    if (-not $OberflaecheUebersetzen) { Write-StartPhase 'Datenordner gefunden' }
     # Hardwareabfragen für die Oberfläche (Datenträgerliste, Geräteidentität) laufen parallel zum Laden der Oberfläche
     $hwPs = $null; $hwHandle = $null
-    try {
+    if (-not $OberflaecheUebersetzen) { try {
         $hwPs = [powershell]::Create()
         [void]$hwPs.AddScript({
             # ab v4.07 fragt jede Abfrage nur die gebrauchten Eigenschaften ab. Ohne -Property ermittelt WMI alle, bei
@@ -62,7 +62,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
             [pscustomobject]$res
         })
         $hwHandle = $hwPs.BeginInvoke()
-    } catch { $hwPs = $null }
+    } catch { $hwPs = $null } }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
         [void][Windows.Forms.MessageBox]::Show('PowerShell läuft hier im Constrained Language Mode (AppLocker oder WDAC). Die Oberfläche und die Testroutinen von Leos Minibench sind so nicht verfügbar.', 'Leos Minibench', 'OK', 'Warning')
@@ -101,6 +101,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
 #>> EINBINDEN Oberflaeche\DiagGui_SystemvergleichAnsichten.cs
 #>> EINBINDEN Oberflaeche\DiagGui_Weitergeben.cs
 #>> EINBINDEN Oberflaeche\LaufBericht.cs
+#>> EINBINDEN Oberflaeche\BerichtHtml.cs
 #>> EINBINDEN Oberflaeche\Verbrauch.cs
 #>> EINBINDEN Oberflaeche\Referenz.cs
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisReferenz.cs
@@ -117,9 +118,15 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
 '@
     try {
         if (-not ('DiagGui' -as [type])) {
-            Write-StartPhase 'Oberfläche wird geladen'
+            if (-not $OberflaecheUebersetzen) { Write-StartPhase 'Oberfläche wird geladen' }
             Add-Type -AssemblyName System.Web.Extensions, System.IO.Compression
             $refs = @([Windows.Forms.Form].Assembly.Location, [Drawing.Color].Assembly.Location, [System.Web.Script.Serialization.JavaScriptSerializer].Assembly.Location, [System.IO.Compression.ZipArchive].Assembly.Location)
+            # ab v4.24 beim Bauen: dieselbe Übersetzung mit demselben Schlüssel wie beim Start, nur in den angegebenen Ordner
+            if ($OberflaecheUebersetzen) {
+                $script:CacheDir = $OberflaecheUebersetzen
+                try { Add-CachedType 'LeosMinibench-Oberflaeche' $guiCode $refs } catch { Write-Host $_.Exception.Message; exit 1 }
+                exit $(if (@(Get-ChildItem -LiteralPath $OberflaecheUebersetzen -Filter 'LeosMinibench-Oberflaeche-*.dll' -File).Count -eq 1) { 0 } else { 1 })
+            }
             Add-CachedType 'LeosMinibench-Oberflaeche' $guiCode $refs
             Write-StartPhase ('Oberfläche geladen ({0})' -f $(if ($script:CacheInfo.Count) { $script:CacheInfo[$script:CacheInfo.Count - 1] } else { 'ohne Cache' }))
         }

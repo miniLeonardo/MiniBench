@@ -11,6 +11,16 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.24", "31.12.2026", "Vorabversion: Eine Datei je Lauf, schnellerer erster Start",
+            "• Neu, Ergebnis eines Laufs: Ein Lauf schreibt nur noch eine Datei, Lauf_<Datum>_<Uhrzeit>.txt. Sie enthält Befunde, Bericht, Messreihen und Rohdaten. Die Seite Ergebnisse liest daraus, und dieselbe Datei lässt sich unverändert in ein KI-Modell hochladen.\r\n" +
+            "• Datenschutz: In der Datei stehen Platzhalter statt Namen und Seriennummern. Die Ergebnisseite zeigt trotzdem die echten Namen, weil die Zuordnung in der Datenbank steht.\r\n" +
+            "• HTML-Bericht nur auf Wunsch: Er entsteht unter Ergebnisse, Weitergeben auf Knopfdruck, ebenso der Bericht als Text.\r\n" +
+            "• Import: Eine einzelne Laufdatei genügt, um einen Lauf auf einen anderen Stick zu übernehmen.\r\n" +
+            "• Ältere Läufe bleiben unverändert und lassen sich weiter vollständig ansehen.\r\n" +
+            "• Schneller, Start: Die Oberfläche ist in LMB.exe schon übersetzt. Der erste Start einer neuen Version ist rund 4 Sekunden kürzer.\r\n" +
+            "• Behoben, Benchmark und Lasttest: Auf PCs mit virtueller Anzeige (zum Beispiel MirrorOp) lief der Test der Prozessorgrafik doppelt und zeigte zu niedrige Werte.\r\n" +
+            "• Behoben, Diagnose: kein Rat zum XMP-Profil mehr bei verlötetem Arbeitsspeicher (LPDDR), kein doppeltes „Datenträger:“ in Befunden, keine unlesbaren Zeichen durch Laufwerke ohne Namen.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.23", "31.12.2026", "Vorabversion: Startseite mit den verbauten Teilen, Befunde des Bedientests",
             "• Neu, Start: Die Zeichnung des Mainboards mit Prozessor, Arbeitsspeicher, Laufwerken und Grafik steht jetzt auf der Startseite, auch auf einem PC ohne Lauf und bei kleinem Fenster. Warnzeichen am Bauteil und die Bauteile selbst führen zu Befunden und Messwerten.\r\n" +
             "• Start und Ergebnisse sind klar getrennt: Start zeigt, was in diesem PC steckt, was auffällt und was als Nächstes zu tun ist. Messwerte, Verlauf, Vergleich und Bericht stehen nur noch auf der Seite Ergebnisse.\r\n" +

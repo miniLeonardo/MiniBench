@@ -357,7 +357,7 @@ public partial class DiagGui
 
             ToggleSwitch tgAnon = new ToggleSwitch(); tgAnon.Checked = chkAnon != null && chkAnon.Checked;
             Tip(tgAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne durch neutrale Platzhalter.");
-            Zeile(gDat, "KI-Datei anonymisieren", "Entfernt Benutzer- und Computernamen, Seriennummern und Domäne aus der Datei zur KI-Auswertung, die jeder Lauf anlegt.", tgAnon);
+            Zeile(gDat, "Laufdatei anonymisieren", "Die Datei, die jeder Lauf anlegt, enthält Platzhalter statt Namen und Seriennummern und lässt sich so in ein KI-Modell hochladen. Die Ergebnisseite zeigt trotzdem die echten Namen.", tgAnon);
 
             // Über
             TableLayoutPanel gUeber = Gruppe("Über");

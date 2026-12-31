@@ -302,6 +302,8 @@ function Import-ArchiveRun([string]$ArchivePath) {
         $dbJson = Join-Path $tmp 'Datenbank.json'
         if (Test-Path -LiteralPath $dbJson) {
             return (Import-RunFromDirWithJson -SourceDir $tmp -DbJsonPath $dbJson -PreferredName $baseName -OriginalName $name)
+        } elseif (Get-Laufdatei $tmp) {
+            return (Import-LaufdateiRun $tmp $name)
         } elseif ((Test-Path -LiteralPath (Join-Path $tmp 'Diagnosebericht.txt')) -or (Test-Path -LiteralPath (Join-Path $tmp 'Diagnosebericht.html')) -or (Test-Path -LiteralPath (Join-Path $tmp 'Benchmark.csv'))) {
             $destReportDir = Join-Path (Join-Path $script:DataDir 'Berichte') $baseName
             if (-not (Test-Path -LiteralPath $destReportDir)) {
@@ -348,7 +350,7 @@ function Import-JsonRun([string]$JsonPath) {
 
         $foundReport = $null
         foreach ($cr in $candReport) {
-            if ($cr -and (Test-Path -LiteralPath $cr -PathType Container) -and ((Test-Path -LiteralPath (Join-Path $cr 'Diagnosebericht.html')) -or (Test-Path -LiteralPath (Join-Path $cr 'Diagnosebericht.txt')))) {
+            if ($cr -and (Test-Path -LiteralPath $cr -PathType Container) -and (Test-LaufOrdner $cr)) {
                 $foundReport = $cr; break
             }
         }
@@ -372,6 +374,45 @@ function Import-JsonRun([string]$JsonPath) {
     }
 }
 
+# ab v4.24: Lauf allein aus seiner Laufdatei übernehmen (Datei oder Berichtsordner ohne Datenbank.json). Der Eintrag der
+# Vergleichsdatenbank steht in der Datei. Statt Namen und Seriennummern enthält sie Platzhalter: Den PC-Namen liefert ein
+# schon bekannter Lauf desselben Geräts (Gerätekennung), sonst heißt er nach der Kennung.
+function Import-LaufdateiRun([string]$Quelle, [string]$OriginalName = '') {
+    $name = $(if ($OriginalName) { $OriginalName } else { Split-Path $Quelle -Leaf })
+    $istOrdner = Test-Path -LiteralPath $Quelle -PathType Container
+    $datei = $(if ($istOrdner) { Get-Laufdatei $Quelle } else { $Quelle })
+    $tmp = Join-Path $(if ($script:DataDir) { Join-Path $script:DataDir 'Laufzeit' } else { [IO.Path]::GetTempPath() }) ('ImportLauf_' + [guid]::NewGuid().ToString('N'))
+    try {
+        $l = Read-Laufdatei $datei
+        $kopf = @($l.Abschnitte.Keys | Where-Object { $_ -like 'DATENBANKEINTRAG*' }) | Select-Object -First 1
+        if (-not $l.Vollstaendig) { return ('{0}: Import fehlgeschlagen: keine vollständige Laufdatei von Leos Minibench.' -f $name) }
+        if (-not $kopf) { return ('{0}: Import fehlgeschlagen: Die Laufdatei enthält keinen Datenbankeintrag (Lauf ohne Messwerte oder ohne Datenbank).' -f $name) }
+        $o = $l.Abschnitte[$kopf] | ConvertFrom-Json -ErrorAction Stop
+        if ([string]$o.Computer -eq '<PC>') {
+            $gid = Get-ImportGeraetId $o
+            $bekannt = @(Get-DbEntries | Where-Object { $gid -and [string]$_.GeraetId -eq $gid -and [string]$_.Computer }) | Select-Object -First 1
+            $pc = $(if ($bekannt) { [string]$bekannt.Computer } elseif ($gid.Length -ge 8) { 'PC-' + $gid.Substring(2, 6).ToUpperInvariant() } else { 'PC-unbekannt' })
+            $o.Computer = $pc
+            $o.Name = ([string]$o.Name).Replace('<PC>', $pc)
+            $o.Ordner = 'Berichte\{0}_{1}' -f $pc, (([string]$o.Datum) -replace '[-:]', '' -replace ' ', '_')
+        }
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        if ($istOrdner) { foreach ($f in @(Get-ChildItem -LiteralPath $Quelle -File -ErrorAction SilentlyContinue)) { Copy-Item -LiteralPath $f.FullName -Destination $tmp -Force } }
+        else {
+            $leaf = Split-Path $datei -Leaf
+            if ($leaf -notlike $script:LaufdateiFilter) { $leaf = 'Lauf_{0}.txt' -f (([string]$o.Datum) -replace '[-:]', '' -replace ' ', '_') }
+            Copy-Item -LiteralPath $datei -Destination (Join-Path $tmp $leaf) -Force
+        }
+        $dbJson = Join-Path $tmp 'Datenbank.json'
+        [IO.File]::WriteAllText($dbJson, ($o | ConvertTo-Json -Depth 20), (New-Object Text.UTF8Encoding($false)))
+        return (Import-RunFromDirWithJson -SourceDir $tmp -DbJsonPath $dbJson -OriginalName $name)
+    } catch {
+        return ('{0}: Import fehlgeschlagen: {1}' -f $name, $_.Exception.Message)
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 # ab v3.61: Einzelnes Element (Datei oder Ordner) importieren
 function Import-SingleRunItem([string]$Item) {
     if (-not (Test-Path -LiteralPath $Item)) {
@@ -383,24 +424,24 @@ function Import-SingleRunItem([string]$Item) {
     if ($Item -match '\.json$') {
         return (Import-JsonRun $Item)
     }
+    if ($Item -match '\.txt$' -and (Test-Path -LiteralPath $Item -PathType Leaf)) {
+        return (Import-LaufdateiRun $Item)
+    }
     if (Test-Path -LiteralPath $Item -PathType Container) {
         $dbJson = Join-Path $Item 'Datenbank.json'
         if (Test-Path -LiteralPath $dbJson) {
             return (Import-RunFromDirWithJson -SourceDir $Item -DbJsonPath $dbJson)
         }
-        $isRun = (Test-Path -LiteralPath (Join-Path $Item 'Diagnosebericht.txt')) -or `
-                 (Test-Path -LiteralPath (Join-Path $Item 'Diagnosebericht.html')) -or `
-                 (Test-Path -LiteralPath (Join-Path $Item 'Benchmark.csv')) -or `
-                 (Test-Path -LiteralPath (Join-Path $Item 'Anhang.zip'))
+        # mehrere Laufdateien nebeneinander sind mehrere Läufe
+        $laufdateien = @(Get-ChildItem -LiteralPath $Item -Filter $script:LaufdateiFilter -File -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($laufdateien.Count -gt 1) { return ((@($laufdateien | ForEach-Object { Import-LaufdateiRun $_.FullName })) -join "`r`n") }
+        if ($laufdateien.Count) { return (Import-LaufdateiRun $Item) }
+        $isRun = Test-LaufOrdner $Item -MitRohdaten
         if ($isRun) {
             return (Import-LegacyRun $Item)
         }
         $subDirs = @(Get-ChildItem -LiteralPath $Item -Directory -ErrorAction SilentlyContinue | Where-Object {
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Diagnosebericht.txt')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Diagnosebericht.html')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Datenbank.json')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Benchmark.csv')) -or `
-            (Test-Path -LiteralPath (Join-Path $_.FullName 'Anhang.zip'))
+            (Test-LaufOrdner $_.FullName -MitRohdaten) -or (Test-Path -LiteralPath (Join-Path $_.FullName 'Datenbank.json'))
         } | ForEach-Object { $_.FullName })
         $subFiles = @(Get-ChildItem -LiteralPath $Item -File -ErrorAction SilentlyContinue | Where-Object {
             $_.Extension -match '^\.(minibench|zip|json)$'
