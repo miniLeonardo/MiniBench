@@ -87,6 +87,9 @@ public static class GuiSelbsttest
         Fall("Aenderungen.Buendelung", AenderungenBuendelung);
         Fall("Aenderungen.Seite", AenderungenSeite);
         Fall("Sensoren.Seite", SensorenSeite);
+        Fall("Geraete.Liste", GeraeteListe);
+        Fall("Geraete.Vergleich", GeraeteVergleich);
+        Fall("Geraete.Lage", GeraeteLage);
         Fall("Datenbank.Seite", DatenbankSeite);
         Fall("Datenbank.KleinesFenster", DatenbankKleinesFenster);
         Fall("Versionen.Spaeter", VersionenSpaeter);
@@ -1322,13 +1325,14 @@ public static class GuiSelbsttest
         {
             using (DiagGui g = NeueOberflaeche(d, null))
             {
-                Ist(g.erg == null && !g.ergebnisNavSichtbar, "ohne Lauf kein Eintrag Ergebnis");
+                Ist(g.erg == null && g.navErgebnis.Hint == "" && EigeneSichtbarkeit(g.navErgebnis), "ohne Lauf steht der Eintrag Ergebnisse da, ohne Punktzahl");
                 Ist(g.ergebnisPage > 5 && g.nav.Count == 11 && !g.nav.Contains(g.navErgebnis), "Ergebnis ist eine eigene Seite hinter den bisherigen, die Stellen der Module bleiben");
                 g.ZeigeLetztesErgebnis();
                 Ist(g.curPage != g.ergebnisPage, "ohne Ergebnis bleibt die Seite");
+                g.ZeigeErgebnisse(true); Ist(g.curPage == 9 && g.navErgebnis.Selected && g.gerStand == DiagGui.GER_AUS, "ohne eigenen Lauf führt der Eintrag zur Tabelle aller Geräte"); g.ShowPage(0);
                 SchreibeLauf(d, "2026-11-10 14:20", true, true);
                 g.ReloadDb();
-                Ist(g.erg != null && g.ergebnisNavSichtbar && !g.erg.VomLauf, "mit Lauf in der Datenbank erscheint der Eintrag");
+                Ist(g.erg != null && !g.erg.VomLauf, "Lauf aus der Datenbank übernommen"); Ist(g.navDb.Parent == null && g.nav[9] == g.navDb, "Tabelle ohne eigenen Eintrag, ihre Stelle bleibt");
                 Ist(g.navErgebnis.Hint == g.erg.Score.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) && g.erg.Score > 0 && g.navErgebnis.HintPille, "Punktzahl als Pille: " + g.navErgebnis.Hint);
                 Ist(g.ergebnisAufbauten == 0, "Aufbau erst beim Öffnen der Seite");
                 g.ZeigeLetztesErgebnis();
@@ -1554,9 +1558,9 @@ public static class GuiSelbsttest
             {
                 g.ZeigeLetztesErgebnis(); Ist(g.erg.Datum == "2026-11-10 14:20" && g.btnErgLauf.Text.StartsWith("10.11.2026 14:20"), "zuerst der letzte Lauf");
                 using (ContextMenu m = g.LaufMenue()) { Ist(m.MenuItems.Count == 4 && m.MenuItems[0].Checked && m.MenuItems[1].Text.StartsWith("02.11.2026 19:05"), "Auswahl: zwei Läufe, Trenner, anderes Gerät: " + m.MenuItems.Count); m.MenuItems[1].PerformClick(); }
-                Ist(g.erg.Datum == "2026-11-02 19:05" && g.navErgebnis.Selected && !g.ErgFremd, "älterer Lauf dieses PCs bleibt unter Ergebnis");
+                Ist(g.erg.Datum == "2026-11-02 19:05" && g.navErgebnis.Selected && !g.ErgFremd, "älterer Lauf dieses PCs");
                 g.ZeigeLetztesErgebnis(); Ist(g.erg.Datum == "2026-11-10 14:20", "Eintrag Ergebnis führt zum letzten Lauf zurück");
-                g.ZeigeLauf(Lauf(g, "2026-11-01 10:00"), 0); Ist(g.ErgFremd && !g.navErgebnis.Selected && g.nav[9].Selected, "Lauf eines anderen Geräts gehört zur Datenbank");
+                g.ZeigeLauf(Lauf(g, "2026-11-01 10:00"), 0); Ist(g.ErgFremd && g.navErgebnis.Selected && !g.nav[9].Selected, "Lauf eines anderen Geräts gehört zum selben Eintrag");
                 g.ReloadDb(); Ist(g.erg.Datum == "2026-11-01 10:00", "Neuladen der Datenbank behält den gezeigten Lauf");
                 g.ergReiter.Waehle(4); Ist(g.ergReiter.Wahl == 4 && g.ergFlaeche.FehlerText.Length == 0, "Reiter gewechselt"); g.ergReiter.Waehle(9); Ist(g.ergReiter.Wahl == 4, "ungültiger Reiter ohne Wirkung");
             }
@@ -1574,7 +1578,7 @@ public static class GuiSelbsttest
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 System.Collections.Generic.List<DbEntry> l = new System.Collections.Generic.List<DbEntry>(); l.Add(Lauf(g, "2026-11-02 10:00")); g.ZeigeVergleich(l);
-                Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.nav[9].Selected, "ein Lauf: der letzte dieses PCs kommt dazu: " + g.vglLaeufe.Count);
+                Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.navErgebnis.Selected, "ein Lauf: der letzte dieses PCs kommt dazu: " + g.vglLaeufe.Count);
                 string t = Gemalt(g.vglFlaeche); Ist(t.Contains("Prozessor") && t.Contains("Gaming") && t.Contains("nicht gemessen"), "Vergleich gemalt, fehlende Laufwerkswerte benannt");
                 l.Clear(); foreach (DbEntry e in g.db) if (!e.IsReference) l.Add(e); g.ZeigeVergleich(l);
                 Ist(g.vglLaeufe.Count == 6 && Mal.ReihenMax == 6, "höchstens sechs: " + g.vglLaeufe.Count); Gemalt(g.vglFlaeche);
@@ -1749,7 +1753,8 @@ public static class GuiSelbsttest
             string alt;
             using (DiagGui g = NeueOberflaeche(d, null))
             {
-                g.ZeigeLetztesErgebnis(); DbEntry frueher = Lauf(g, "2026-11-08 09:00");
+                // breit genug, damit der Knopf neben der Geräteliste den Namen der Referenz nennt; schmaler steht dort nur "Referenz"
+                g.Size = new Size(UI.S(1750), UI.S(900)); g.ZeigeLetztesErgebnis(); DbEntry frueher = Lauf(g, "2026-11-08 09:00");
                 Ist(g.refWahl == DiagGui.REF_LAUF && g.erg.Pct["CPU"] == 103 && g.btnErgRef.Text.Contains("Referenz: Median Desktop-PCs"), "Vorgabe: Referenz der Messung: " + g.btnErgRef.Text);
                 using (ContextMenu m = g.ReferenzMenue())
                 {
@@ -2283,6 +2288,102 @@ public static class GuiSelbsttest
     // n-ter Lauf unter dem Gerät (0 = neuester)
     static DiagGui.DbZeile DbLauf(DiagGui g, int n) { foreach (ListenZeile z in g.lvDb.Zeilen) { DiagGui.DbZeile x = (DiagGui.DbZeile)z; if (!x.Gruppe && n-- == 0) return x; } return null; }
 
+    // ab v4.22: Geräteliste neben Ergebnis und Vergleich
+    static void SchreibeFremd(string d, string pc, string datum, string cpu)
+    {
+        SchreibeLauf(d, datum, false, true); string db = System.IO.Path.Combine(d, "Datenbank"), stempel = datum.Replace("-", "").Replace(" ", "_").Replace(":", ""), ich = System.Environment.MachineName, q = System.IO.Path.Combine(db, ich + "_" + stempel + ".json");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(db, pc + "_" + stempel + ".json"), System.IO.File.ReadAllText(q).Replace("\"" + ich + "\"", "\"" + pc + "\"").Replace("Ryzen 5 7600X", cpu)); System.IO.File.Delete(q);
+    }
+    static DiagGui.DbZeile GerZeile(DiagGui g, string datum) { foreach (ListenZeile z in g.lvGer.Zeilen) { DiagGui.DbZeile x = (DiagGui.DbZeile)z; if (!x.Gruppe && x.E.Datum == datum) return x; } return null; }
+    static DiagGui.DbZeile GerGeraet(DiagGui g, string name) { foreach (ListenZeile z in g.lvGer.Zeilen) { DiagGui.DbZeile x = (DiagGui.DbZeile)z; if (x.Gruppe && x.Name == name) return x; } return null; }
+
+    static void GeraeteListe()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeFremd(d, "FREMD", "2026-11-20 10:00", "Ryzen 9 3900X"); SchreibeFremd(d, "ALT", "2026-01-05 10:00", "Ryzen 7 2700");
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-02 19:05", false, true); SchreibeLauf(d, "2026-10-21 17:36", false, false, false);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.Size = new Size(UI.S(1500), UI.S(900)); g.ZeigeErgebnisse(true); string ich = System.Environment.MachineName;
+                Ist(g.gerStand == DiagGui.GER_DANEBEN && EigeneSichtbarkeit(g.gerLeiste) && !EigeneSichtbarkeit(g.gerStreifen) && g.gerLeiste.Parent == g.contentHost, "breites Fenster: Liste daneben, Stand " + g.gerStand);
+                Ist(g.lvGer.Zeilen.Count == 3 && ((DiagGui.DbZeile)g.lvGer.Zeilen[0]).Name == ich && ((DiagGui.DbZeile)g.lvGer.Zeilen[1]).Name == "FREMD" && ((DiagGui.DbZeile)g.lvGer.Zeilen[2]).Name == "ALT", "dieser PC oben, danach nach letztem Lauf");
+                Ist(g.lvGer.Markiert.Count == 1 && g.lvGer.Markiert[0] == g.lvGer.Zeilen[0] && g.lblGerAnzahl.Text.StartsWith("3") && g.lblGerAnzahl.Text.EndsWith("5 Läufe"), "gezeigtes Gerät markiert: " + g.lblGerAnzahl.Text);
+                g.ergReiter.Waehle(2); g.lvGer.LoeseOeffnen(GerGeraet(g, "FREMD"));
+                Ist(g.curPage == g.ergebnisPage && g.erg.Datum == "2026-11-20 10:00" && g.ergReiter.Wahl == 2 && g.lvGer.Markiert.Count == 1 && ((DiagGui.DbZeile)g.lvGer.Markiert[0]).Name == "FREMD", "anderes Gerät rechts, der Reiter bleibt");
+                g.lvGer.LoeseAufklappen(GerGeraet(g, ich)); Ist(GerZeile(g, "2026-11-02 19:05") != null, "aufgeklappt stehen die Läufe darunter"); g.lvGer.LoeseOeffnen(GerZeile(g, "2026-11-02 19:05")); Ist(g.erg.Datum == "2026-11-02 19:05" && g.lvGer.Markiert[0] == GerZeile(g, "2026-11-02 19:05"), "älterer Lauf gezeigt und markiert");
+                g.lvGer.LoeseAufklappen(GerGeraet(g, ich)); Ist(g.lvGer.Markiert.Count == 1 && g.lvGer.Markiert[0] == GerGeraet(g, ich), "zugeklappt steht die Markierung am Gerät");
+                g.ZeigeLauf(Lauf(g, "2026-11-10 14:20"), -1); g.ZeigeLauf(Lauf(g, "2026-11-02 19:05"), -1); Ist(GerZeile(g, "2026-11-02 19:05") != null, "ein älterer Lauf klappt sein Gerät auf");
+                Ist(GerZeile(g, "2026-10-21 17:36").Gesperrt, "ohne Messwerte kein Kästchen zum Anhaken");
+                g.txtGerSuche.Text = "3900x"; Ist(g.lvGer.Zeilen.Count == 1 && ((DiagGui.DbZeile)g.lvGer.Zeilen[0]).Name == "FREMD" && g.lblGerAnzahl.Text == "1 von 3", "Suche nach Bauteil: " + g.lblGerAnzahl.Text);
+                g.txtGerSuche.Text = "02.11.2026"; Ist(g.lvGer.Zeilen.Count == 2 && GerZeile(g, "2026-11-02 19:05") != null, "Suche nach Datum zeigt nur den Lauf: " + g.lvGer.Zeilen.Count); g.txtGerSuche.Text = "gibtesnicht"; Ist(g.lvGer.Zeilen.Count == 0 && g.lvGer.Leer.Contains("Suche"), "kein Treffer"); g.txtGerSuche.Text = "";
+                // Aktionen beziehen sich auf die Zeile der Geräteliste, in der Tabelle auf die Tabelle
+                Ist(g.DbListe == g.lvGer && g.DbMarkierte().Count == 1 && g.DbMarkierte()[0].Datum == "2026-11-02 19:05", "Aktionen gelten dem gezeigten Lauf");
+                System.Collections.Generic.List<string> m = new System.Collections.Generic.List<string>(); UI.Meldungsprotokoll = m; UI.MeldungsAntwort = false;
+                g.lvGer.LoeseHaken(GerZeile(g, "2026-11-10 14:20")); Ist(g.DbTaste(Keys.Delete) && m.Count == 1 && m[0].Contains("2026-11-02 19:05") && !m[0].Contains("2026-11-10"), "Entf gilt dem markierten Lauf, nicht den Haken für den Vergleich: " + (m.Count > 0 ? m[0] : "keine Frage"));
+                g.HebeHakenAuf(); g.lvGer.LoeseAufklappen(GerGeraet(g, ich)); Ist(g.DbTaste(Keys.Delete) && m.Count == 1, "am Gerät entfernt Entf nichts");
+                g.ShowPage(9); Ist(g.gerStand == DiagGui.GER_AUS && g.DbListe == g.lvDb && g.navErgebnis.Selected, "Tabelle ohne Liste daneben, derselbe Eintrag"); g.ZeigeErgebnisse(false); Ist(g.curPage == g.ergebnisPage && g.erg.Datum == "2026-11-02 19:05", "Einzelansicht kehrt zum gezeigten Lauf zurück");
+                using (ContextMenu v = g.VerwaltenMenue()) Ist(v.MenuItems.Count >= 7, "Menü Verwalten"); using (ContextMenu k = g.DbMenue(true)) using (ContextMenu t = g.DbMenue(false)) Ist(k.MenuItems.Count < t.MenuItems.Count, "Kontextmenü der Liste ohne Sortieren");
+                foreach (Control c in new Control[] { g.lvGer, g.txtGerSuche, g.btnGerTabelle, g.btnGerVerwalten, g.btnGerZu, g.btnGerVergleich, g.lnkGerAuf, g.gerStreifen, g.btnDbEinzeln }) Ist(g.tip.GetToolTip(c).Length > 0, "Hinweis fehlt: " + c.GetType().Name + " " + c.Text);
+                using (Bitmap b = new Bitmap(g.lvGer.Width, 400)) g.lvGer.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height));
+            }
+        }
+        finally { UI.Meldungsprotokoll = null; Raeume(d); }
+    }
+
+    // Haken der Liste und Läufe des Vergleichs sind dasselbe, in beiden Richtungen
+    static void GeraeteVergleich()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeFremd(d, "FREMD", "2026-11-20 10:00", "Ryzen 9 3900X"); SchreibeFremd(d, "ALT", "2026-01-05 10:00", "Ryzen 7 2700"); SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-02 19:05", false, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                string ich = System.Environment.MachineName; g.Size = new Size(UI.S(1500), UI.S(900)); g.ZeigeErgebnisse(true);
+                g.lvGer.LoeseHaken(GerGeraet(g, "FREMD")); Ist(g.curPage == g.ergebnisPage && g.lblGerBand.Text == "1 Lauf angehakt" && g.btnGerVergleich.Text == "Mit gezeigtem Lauf vergleichen", "ein Haken: noch kein Vergleich, Angebot mit dem gezeigten Lauf: " + g.btnGerVergleich.Text);
+                g.lvGer.LoeseHaken(GerGeraet(g, "ALT")); Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.lblGerBand.Text == "2 Läufe im Vergleich" && g.lvGer.Markiert.Count == 0, "zwei Haken: Vergleich rechts"); DbEntry basis = g.vglLaeufe[0];
+                g.vglReiter.Waehle(DiagGui.VGL_MESSWERTE); g.lvGer.LoeseHaken(GerGeraet(g, ich)); Ist(g.vglLaeufe.Count == 3 && g.vglLaeufe[0] == basis && g.vglReiter.Wahl == DiagGui.VGL_MESSWERTE, "dritter Lauf kommt dazu, Basis und Reiter bleiben");
+                g.VglEntfernen(2); Ist(g.dbHaken.Count == 2 && GerGeraet(g, ich).Haken == 0, "rechts entfernt: der Haken links entfällt"); g.VglDazu(Lauf(g, "2026-11-02 19:05")); Ist(g.dbHaken.Count == 3 && GerGeraet(g, ich).Haken == 2, "rechts hinzugefügt: Gerät teilweise angehakt");
+                g.lvGer.LoeseOeffnen(GerGeraet(g, "FREMD")); Ist(g.curPage == g.ergebnisPage && g.dbHaken.Count == 3 && g.btnGerVergleich.Text == "Vergleich zeigen", "Klick zeigt einen Lauf allein, die Haken bleiben"); g.btnGerVergleich.PerformClick();
+                // Einträge sind nach dem Neuladen neue Objekte; ein entfernter Lauf fällt aus dem Vergleich
+                g.lvGer.LoeseHaken(GerGeraet(g, ich)); if (g.curPage != g.vergleichPage) g.lvGer.LoeseHaken(GerGeraet(g, "ALT")); int n = g.vglLaeufe.Count; g.ReloadDb(); Ist(g.vglLaeufe.Count == n && g.db.Contains(g.vglLaeufe[0]), "neu geladen: dieselben Läufe als neue Einträge");
+                string weg = g.vglLaeufe[1].Path; System.IO.File.Delete(weg); g.ReloadDb(); foreach (DbEntry e in g.vglLaeufe) Ist(e.Path != weg, "entfernter Lauf nicht mehr im Vergleich"); Ist(g.vglLaeufe.Count == n - 1, "Vergleich ohne den entfernten Lauf: " + g.vglLaeufe.Count);
+                g.HebeHakenAuf(); Ist(g.curPage == g.ergebnisPage && g.dbHaken.Count == 0 && g.erg != null, "Aufheben beendet den Vergleich");
+                // Der gezeigte Lauf eines anderen Geräts stammt nach dem Neuladen noch aus der früheren Ladung
+                DbEntry fremd = null, meiner = Lauf(g, "2026-11-10 14:20"); foreach (DbEntry e in g.db) if (e.Computer != ich) fremd = e;
+                g.ZeigeLauf(fremd, -1); g.ReloadDb(); g.lvGer.LoeseHaken(GerGeraet(g, ich)); g.btnGerVergleich.PerformClick(); if (g.curPage != g.vergleichPage) Klick(g.btnGerVergleich);
+                Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.vglLaeufe[0].Path == fremd.Path && g.db.Contains(g.vglLaeufe[0]) && g.db.Contains(g.vglLaeufe[1]), "gezeigter Lauf nach dem Neuladen als aktueller Eintrag im Vergleich");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // Wenig Platz: Streifen statt Liste, auf Wunsch über der Seite; eingeklappt bleibt gespeichert
+    static void GeraeteLage()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeFremd(d, "FREMD", "2026-11-20 10:00", "Ryzen 9 3900X");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.MinimumSize = Size.Empty; g.Size = new Size(UI.S(1160), UI.S(760)); g.ZeigeErgebnisse(true);
+                Ist(g.gerStand == DiagGui.GER_STREIFEN && EigeneSichtbarkeit(g.gerStreifen) && !EigeneSichtbarkeit(g.gerLeiste) && g.lvGer.Markiert.Count == 1, "schmal: Streifen, Stand " + g.gerStand); int breite = g.content.Width;
+                g.OeffneGeraete(); Ist(g.gerStand == DiagGui.GER_DARUEBER && g.gerLeiste.Dock == DockStyle.None && g.content.Width == breite && g.contentHost.Controls.GetChildIndex(g.gerLeiste) == 0, "aufgeklappt über der Seite, deren Breite bleibt");
+                g.lvGer.LoeseOeffnen(GerGeraet(g, "FREMD")); Ist(g.erg.Datum == "2026-11-20 10:00" && g.gerSchluss != null && g.gerSchluss.Enabled, "Wahl zeigt den Lauf, die Liste schließt nach der Zeit eines Doppelklicks"); g.gerSchluss.Stop();
+                g.btnGerZu.PerformClick(); if (g.gerOffen) typeof(DiagGui).GetMethod("KlappeGeraeteZu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(g, null); Ist(g.gerStand == DiagGui.GER_STREIFEN && !g.gerZu, "Schließen der aufgeklappten Liste ist keine Einstellung");
+                g.Size = new Size(UI.S(1500), UI.S(900)); g.OrdneGeraete(); Ist(g.gerStand == DiagGui.GER_DANEBEN && g.content.Width <= g.contentHost.ClientSize.Width - g.gerLeiste.Width, "breiter: wieder daneben");
+                typeof(DiagGui).GetMethod("KlappeGeraeteZu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(g, null); Ist(g.gerStand == DiagGui.GER_STREIFEN && g.gerZu, "vom Nutzer eingeklappt");
+                g.ShowPage(1); Ist(g.gerStand == DiagGui.GER_AUS && !EigeneSichtbarkeit(g.gerLeiste) && !EigeneSichtbarkeit(g.gerStreifen), "andere Seiten ohne Liste");
+                using (Bitmap b = new Bitmap(40, 300)) { g.gerStreifen.Height = 300; g.gerStreifen.DrawToBitmap(b, new Rectangle(0, 0, 40, 300)); }
+            }
+            using (DiagGui g = NeueOberflaeche(d, null)) { g.Size = new Size(UI.S(1500), UI.S(900)); g.ZeigeErgebnisse(true); Ist(g.gerZu && g.gerStand == DiagGui.GER_STREIFEN, "eingeklappt auch nach dem Neustart"); g.OeffneGeraete(); Ist(!g.gerZu && g.gerStand == DiagGui.GER_DANEBEN, "Streifen öffnet die Liste wieder"); }
+        }
+        finally { Raeume(d); }
+    }
+
     // Seite Datenbank (ab v4.10, ab v4.17 ist die Zeile des Geräts kein Lauf mehr, aufgeklappt stehen alle Läufe darunter);
     // Haken und Band; Markierung und Detailbereich
     static void DatenbankSeite()
@@ -2308,7 +2409,8 @@ public static class GuiSelbsttest
                 // die Seite steht im Hintergrund (Visible der Kinder ist falsch): Die Aktionen gelten trotzdem als sichtbar und werden geordnet
                 Ist(g.DbSoll(g.btnOpenReport) && g.DbSoll(g.btnVerlauf) && g.DbSoll(g.lnkDbName) && g.DbSoll(g.lnkDbDelete) && g.btnOpenReport.Top > 60, "Aktionen des markierten Laufs: " + g.btnOpenReport.Top);
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
-                Ist(g.lvDb.Zeilen.Count == 1 && g.dbHaken.Count == 1 && g.btnDashboard.Text == "Vergleichen (1)", "zugeklappt entfällt der Haken des älteren Laufs");
+                Ist(g.lvDb.Zeilen.Count == 1 && g.dbHaken.Count == 2 && g.btnDashboard.Text == "Vergleichen (2)", "Haken bleiben beim Zuklappen");
+                g.lvDb.LoeseHaken(DbErste(g, true)); Ist(DbErste(g, true).Haken == 2 && g.dbHaken.Count == 1, "teilweise angehakt: ein älterer Lauf"); g.lvDb.LoeseHaken(DbErste(g, true)); Ist(DbErste(g, true).Haken == 0 && g.dbHaken.Count == 0, "der Klick hebt auch ihn auf");
                 g.lvDb.Markiere(DbErste(g, true), true);
                 Ist(g.SelectedDbEntry() == null && g.DbMarkierte().Count == 0 && g.DbMarkiertesGeraet() != null, "Zeile des Geräts ist kein Lauf");
                 Ist(g.DbSoll(g.btnVerlauf) && g.DbSoll(g.lnkDbName) && !g.DbSoll(g.btnOpenReport) && !g.DbSoll(g.lnkDbExport) && !g.DbSoll(g.lnkDbRef), "Gerät markiert: Verlauf und Name ändern, keine Aktionen eines Laufs");

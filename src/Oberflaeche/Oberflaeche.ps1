@@ -103,6 +103,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
 #>> EINBINDEN Oberflaeche\Verbrauch.cs
 #>> EINBINDEN Oberflaeche\Referenz.cs
 #>> EINBINDEN Oberflaeche\DiagGui_ErgebnisReferenz.cs
+#>> EINBINDEN Oberflaeche\DiagGui_Geraete.cs
 #>> EINBINDEN Oberflaeche\BefundHilfe.cs
 #>> EINBINDEN Oberflaeche\Leinwand.cs
 #>> EINBINDEN Oberflaeche\Diagramme.cs

@@ -1,0 +1,61 @@
+﻿LEOS MINIBENCH 4.22 (VORABVERSION): ÄNDERUNGEN
+==============================================
+
+Auftrag vom 31.12.2026: Die Trennung von Ergebnis und Datenbank wirkte unbeholfen. Beides soll eine Seite werden, in der
+sich dieser PC und alle anderen Geräte einzeln oder im Vergleich auswerten lassen (Idee 57, Entwurf von Leonardo
+bestätigt). Bedingung: Das Design der Ergebnisseite bleibt. Messverfahren, Berichte und Ereignisarten sind unverändert;
+Benchmark- und Lasttestwerte bleiben vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. EINE SEITE FÜR ERGEBNIS, DATENBANK UND VERGLEICH (DiagGui_Geraete.cs)
+  Seitenleiste                Ein Eintrag "Ergebnisse" statt "Ergebnis" und "Datenbank", immer sichtbar. Er öffnet den letzten
+                              Lauf dieses PCs; ohne eigenen Lauf die Tabelle aller Geräte.
+  Geräteliste                 Links neben Ergebnis und Vergleich: dieser PC oben, danach die anderen Geräte nach letztem Lauf,
+                              Punkten oder Namen, am Ende die Referenzen. Der Pfeil klappt die Läufe auf. Punkt vor der
+                              Punktzahl: kritische Befunde (rot) oder Warnungen (gelb).
+  Ergebnisseite               Unverändert. Beim Wechsel des Laufs bleibt der gewählte Reiter stehen.
+  Suche                       Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke, Module und Datum; mehrere Wörter grenzen ein.
+  Menü "Verwalten"            Importieren, abgleichen, aufräumen, sortieren, auf- und zuklappen. Aktionen für einen Lauf stehen im
+                              Kontextmenü der Liste.
+
+2. VERGLEICH
+  Haken                       Ab zwei Haken zeigt die rechte Seite den Vergleich. Haken und Läufe des Vergleichs stimmen immer
+                              überein, auch nach Hinzufügen und Entfernen auf der Seite. Farben, Basis und Reiter bleiben.
+  Ein Haken                   Knopf "Mit gezeigtem Lauf vergleichen".
+  Referenzen                  Ein Klick nimmt sie in den Vergleich auf oder heraus. Als Ergebnis lassen sie sich nicht öffnen, weil
+                              sie weder Befunde noch Bericht haben.
+  Entf                        Gilt in der Geräteliste nur dem markierten Lauf, nie den Haken.
+
+3. WENIG PLATZ
+  Streifen                    Passt die Liste nicht neben die Seite, steht dort ein Streifen "Geräte". Ein Klick klappt sie über der
+                              Seite auf; nach der Wahl eines Laufs schließt sie sich.
+  Einklappen                  Der Pfeil im Kopf klappt die Liste dauerhaft ein (Einstellung "GeraeteZu").
+  Kurze Namen                 "CPU", "RAM" und "Büro", wo der ausgeschriebene Name neben der Liste nicht passt.
+
+4. ALLE GERÄTE (bisher Seite Datenbank)
+  Tabelle                     Erreichbar über "Tabelle" in der Geräteliste und über die Startseite, zurück mit "Einzelansicht".
+  Haken                       Bleiben beim Zuklappen eines Geräts erhalten; sein Kästchen zeigt dann "teilweise".
+
+
+GEFUNDEN UND BEHOBEN
+  Vergleich: Nach dem Neuladen der Datenbank zeigte die Seite weiter die alten Einträge. Ein entfernter Lauf blieb stehen, und
+  derselbe Lauf ließ sich ein zweites Mal aufnehmen. Läufe werden jetzt über ihren Pfad neu zugeordnet.
+  Ergebnis: Der Knopf "Referenz" blieb so breit wie der längste Name, den er einmal trug (AutoSize ohne GrowAndShrink).
+  Verlauf und Messwerte: "Prozessor" und "Arbeitsspeicher" waren auf schmalen Karten abgeschnitten.
+  Startseite: Die Zahl der Läufe zählte die Referenzen mit.
+
+
+GRENZEN
+  Liste neben der Seite erst ab einer Fensterbreite, bei der die Ergebnisseite ihre Mindestbreite behält; darunter der Streifen.
+  Der Vergleich zeigt höchstens sechs Läufe; weitere Haken bleiben für das HTML-Dashboard stehen.
+  Geprüft mit Aufnahmen bei 100 und 150 %, hell und dunkel, und mit dem Selbsttest. Von Hand mit Maus und Tastatur auf einem
+  echten Bildschirm noch nicht.
+
+
+UMSTIEG
+  Nichts zu tun. Ein Wechsel zurück auf 4.18 ist möglich; ältere Versionen übergehen die Einstellung "GeraeteZu".
+
+
+QUELLEN
+  Rückmeldung Leonardo zu 4.20 und zum Entwurf, Kopie des Datenordners (alle Läufe in jeder Ansicht geöffnet), Aufnahmen hell
+  und dunkel, Deck-Karte 313.

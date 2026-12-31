@@ -56,11 +56,9 @@ public partial class DiagGui
         }
     }
     internal ErgebnisDaten erg;                                              // gezeigter Lauf
-    internal ErgebnisDaten ergEigen;                                         // letzter Lauf dieses PCs (Eintrag "Ergebnis" der Seitenleiste)
+    internal ErgebnisDaten ergEigen;                                         // letzter Lauf dieses PCs (Eintrag "Ergebnisse" der Seitenleiste)
     internal int ergebnisPage = -1, ergebnisAufbauten;
     internal NavItem navErgebnis;
-    // Zustand des Eintrags für Tests: Visible eines Elements ist falsch, solange das Fenster nicht angezeigt wird
-    internal bool ergebnisNavSichtbar;
     bool ergVeraltet, ergBewegung;
     // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
     internal int ergBefund, ergAbschnitt = -1;                               // Abschnitt der Details, -1 = der erste
@@ -75,7 +73,7 @@ public partial class DiagGui
         lblDashMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblDashMeta.AutoSize = false; lblDashMeta.AutoEllipsis = true; lblDashMeta.TextAlign = ContentAlignment.MiddleLeft;
         btnErgLauf = UI.Secondary("Lauf");
         btnErgLauf.Click += delegate { ZeigeLaufwahl(); };
-        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Läufe anderer Geräte öffnet ein Doppelklick auf der Seite Datenbank.");
+        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Andere Geräte stehen links in der Geräteliste.");
         btnDashAgain = UI.Secondary("Erneut messen");
         btnDashAgain.Click += delegate { ErneutMessen(); };
         Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
@@ -85,6 +83,8 @@ public partial class DiagGui
         btnErgRef = UI.Secondary("Referenz");
         btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
         Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
+        // Mit GrowOnly (Vorgabe) blieb der Knopf in v4.21 so breit wie der längste Text, den er einmal trug
+        btnErgRef.AutoSizeMode = AutoSizeMode.GrowAndShrink; btnErgLauf.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
 
         ergReiter = new ReiterLeiste(); ergReiter.BackColor = UI.Bg; ergReiter.Tipp = tip;
@@ -394,16 +394,15 @@ public partial class DiagGui
         }
     }
 
-    // Eintrag in der Seitenleiste: sichtbar, sobald es ein Ergebnis dieses PCs gibt, mit der Punktzahl als Pille
+    // Eintrag in der Seitenleiste: die Punktzahl dieses PCs als Pille. Ab v4.22 immer sichtbar, weil er auch zu den Läufen
+    // anderer Geräte führt (bis v4.21 erst mit einem Ergebnis dieses PCs, daneben der eigene Eintrag Datenbank).
     void SetzeErgebnisNav()
     {
         if (navErgebnis == null) return;
         ErgebnisDaten d = ergEigen; bool da = d != null;
         string h = da && d.Score > 0 ? d.Score.ToString("N0", Mal.De) : "";
         if (navErgebnis.Hint != h) { navErgebnis.Hint = h; navErgebnis.Invalidate(); }
-        ergebnisNavSichtbar = da;
-        navErgebnis.Visible = da;
-        if (da) Tip(navErgebnis, "Ergebnis: " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ") mit allen Befunden, Messwerten, Sensoren und dem Verlauf.");
+        Tip(navErgebnis, !da ? "Ergebnisse aller gespeicherten Geräte ansehen, vergleichen und verwalten. Von diesem PC gibt es noch keinen Lauf." : "Ergebnisse aller Geräte ansehen und vergleichen. Zuerst erscheint " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ").");
     }
 
     // Letzter Lauf dieses PCs aus der Datenbank als Ergebnis (nach dem Programmstart, nach Änderungen an der Datenbank
@@ -429,8 +428,8 @@ public partial class DiagGui
         SetzeErgebnisNav();
         if (curPage == ergebnisPage && ergebnisPage >= 0)
         {
-            if (erg == null) ShowPage(0);
-            else FuelleErgebnis();
+            if (erg == null) ShowPage(9);
+            else { FuelleErgebnis(); ZeigeGerStand(); }
         }
     }
 
@@ -460,13 +459,14 @@ public partial class DiagGui
         else ShowPage(ergebnisPage);
     }
 
-    // Eintrag der Seitenleiste zur Seite: der eigene letzte Lauf gehört zu "Ergebnis", jeder andere zur Datenbank
+    // Lauf eines anderen Geräts: ohne "Erneut messen" und ohne das Netzteil dieses PCs
     internal bool ErgFremd { get { return erg != null && !Object.ReferenceEquals(erg, ergEigen) && (ergEigen == null || ergEigen.Eintrag == null || erg.Eintrag == null || ergEigen.Eintrag.GeraetKey != erg.Eintrag.GeraetKey); } }
     void SetzeNavWahl()
     {
-        bool fremd = curPage == ergebnisPage && ErgFremd;
-        for (int k = 0; k < nav.Count; k++) nav[k].Selected = (k == curPage) || (k == 9 && (fremd || (curPage >= 0 && curPage == vergleichPage)));
-        if (navErgebnis != null) navErgebnis.Selected = curPage == ergebnisPage && !fremd;
+        for (int k = 0; k < nav.Count; k++) nav[k].Selected = k == curPage;
+        // Ergebnis, Vergleich und die Tabelle aller Geräte gehören zu einem Eintrag
+        if (navErgebnis != null) navErgebnis.Selected = curPage == 9 || GerSeite;
+        ZeigeGerStand();
     }
 
     // Auswahl eines Laufs desselben Geräts, neuester zuerst
@@ -481,9 +481,9 @@ public partial class DiagGui
             if (k.Length > 0) t += "   " + k;
             MenuItem mi = new MenuItem(t, delegate { ZeigeLauf(e, -1); }); mi.Checked = erg.Eintrag != null && e.Path == erg.Eintrag.Path; mi.RadioCheck = true; m.MenuItems.Add(mi);
         }
-        if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere auf der Seite Datenbank ...", l.Count - n), delegate { ShowPage(9); }));
+        if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere in der Geräteliste ...", l.Count - n), delegate { OeffneGeraete(DbKey(erg.Eintrag)); }));
         if (n > 0) m.MenuItems.Add(new MenuItem("-"));
-        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { ShowPage(9); }));
+        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { OeffneGeraete(); }));
         return m;
     }
     void ZeigeLaufwahl() { if (erg != null) LaufMenue().Show(btnErgLauf, new Point(0, btnErgLauf.Height + UI.S(2))); }

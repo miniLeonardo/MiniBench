@@ -106,7 +106,7 @@ public partial class DiagGui
             Mal.Zeile(g, double.IsNaN(h.Pct) ? (da ? "?" : "") : Mal.Zahl(h.Pct, 0), Mal.F(eng ? 11f : 13f, true), UI.Text, Rectangle.Round(b), 0);
             List<KeyValuePair<DbEntry, double>> rang = Rangliste(s); int platz = Platz(rang);
             int x = (int)b.Right + UI.S(14), tw = r.Right - UI.S(10) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + (kh - h1 - 2 * h2 - UI.S(4)) / 2;
-            Mal.Zeile(g, GruppenName(s), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
+            Mal.Zeile(g, GruppenNameFuer(g, s, Mal.F(10f, true), tw), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
             Mal.Zeile(g, h.Geraet, Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + UI.S(2), tw, h2), -1);
             Mal.Zeile(g, !da ? "nicht gemessen" : platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : "", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + h2 + UI.S(4), tw, h2), -1);
             Leinwand.Feld f = l.Treffer(r, "Komponente " + s, h.Geraet + (double.IsNaN(h.Pct) ? (da ? ". Ohne Vergleich mit der Referenz." : ". In diesem Lauf nicht gemessen.") : ". " + Mal.Zahl(h.Pct, 0) + " % der Referenz, der Strich steht bei 100 %."), da ? (Action)delegate { ergKomponente = s; ergMess = ""; OrdneErgebnis(true); } : null); f.Radius = 10;

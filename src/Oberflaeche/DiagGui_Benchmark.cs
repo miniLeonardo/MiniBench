@@ -88,9 +88,9 @@ public partial class DiagGui
         cmbRef.SelectionChangeCommitted += delegate { SetzeReferenz(RefWahlAusListe()); };
         // ab v4.04 ohne Haken "Dieses System als Referenz festlegen": Das geht in der Datenbank über Aktionen, wo der Lauf
         // mit seinen Werten sichtbar ist (Skriptparameter -ReferenzSpeichern bleibt für Aufrufe ohne Oberfläche)
-        lnkRefDb = KartenVerweis("Eigene Referenz in der Datenbank festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
+        lnkRefDb = KartenVerweis("Eigene Referenz aus einem Lauf festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
         lnkRefDb.LinkClicked += delegate { if (!running) ShowPage(9); };
-        Tip(lnkRefDb, "Öffnet die Seite Datenbank. Dort einen Lauf markieren, dann Aktionen › Als Referenz festlegen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
+        Tip(lnkRefDb, "Öffnet die Tabelle aller Geräte. Dort einen Lauf markieren und rechts Als Referenz festlegen wählen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
         kr.Frei(lnkRefDb);
 
         // Letztes Ergebnis dieses PCs aus der Datenbank (nur, wenn es einen Lauf gibt)

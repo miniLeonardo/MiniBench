@@ -15,7 +15,7 @@ public partial class DiagGui
         vglSeite = new Panel(); vglSeite.BackColor = UI.Bg; vglSeite.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
         lblVglTitel = Lbl("Vergleich", UI.SchriftTitel, true, UI.Text); lblVglMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblVglMeta.AutoSize = false; lblVglMeta.AutoEllipsis = true; lblVglMeta.TextAlign = ContentAlignment.MiddleLeft;
         btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt den neuesten Lauf eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
-        btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { ShowPage(9); }; Tip(btnVglWahl, "Zur Datenbank: Läufe anhaken und \u201EVergleichen\u201C wählen.");
+        btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { OeffneGeraete(); }; Tip(btnVglWahl, "Öffnet die Geräteliste: Jeder angehakte Lauf steht im Vergleich.");
         btnVglWeiter = UI.Secondary("HTML-Dashboard"); btnVglWeiter.Click += delegate { List<string> p = new List<string>(); foreach (DbEntry e in vglLaeufe) p.Add(e.Path); HtmlDashboard(p, false); };
         Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Weitergeben oder für mehr als sechs Läufe.");
         foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglPlus, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
@@ -35,7 +35,9 @@ public partial class DiagGui
             for (int versuch = 0; versuch < 3; versuch++)
             {
                 int w = SeitenBreite(), h = UI.S(36), rx = w; Size st = lblVglTitel.PreferredSize; h = Math.Max(h, st.Height); lblVglTitel.Location = new Point(0, (h - st.Height) / 2);
-                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl, btnVglPlus }) { Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
+                // Steht die Geräteliste daneben, braucht es keinen Knopf dorthin
+                ErgZeige(btnVglWahl, gerStand != GER_DANEBEN);
+                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl, btnVglPlus }) { if (!ErgSoll(b)) continue; Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
                 lblVglMeta.SetBounds(st.Width + UI.S(12), 0, Math.Max(10, rx - st.Width - UI.S(16)), h); int y = h + UI.S(10); vglReiter.SetBounds(0, y, w, UI.S(46)); y += vglReiter.Height + UI.S(UI.Abstand3); bool breiter = vglFlaeche.Width != w; vglFlaeche.Location = new Point(0, y); if (breiter) vglFlaeche.Width = w;
                 if (neu || breiter) vglFlaeche.Neu(); neu = false; Size g = new Size(w, y + vglFlaeche.Height + UI.S(4)); if (vglSeite.Size != g) vglSeite.Size = g; if (SeitenBreite() == w) break;
             }
@@ -52,7 +54,29 @@ public partial class DiagGui
         if (r.Count < 2) { DbEntry eigen = null; foreach (DbEntry e in LaeufeVon(GetCurrentPcLastRun())) if (e.HasBench) eigen = e; if (eigen != null && !r.Contains(eigen)) r.Insert(0, eigen); }
         if (r.Count < 2) foreach (DbEntry e in NeuesteJeGeraet()) { if (r.Count >= 4) break; bool da = false; foreach (DbEntry x in r) if (x.GeraetKey == e.GeraetKey) da = true; if (!da) r.Add(e); }
         if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keinen Lauf mit Benchmark.", "Vergleich", this); return; }
-        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r; vglFarben.Clear(); vglReiter.Setze(VGL_UEBERSICHT); ZeigeVglStand();
+        SetzeVergleich(r, true);
+    }
+
+    // Übernimmt die Auswahl. neu = false: Farben und Reiter des gezeigten Vergleichs bleiben.
+    void SetzeVergleich(List<DbEntry> r, bool neu)
+    {
+        if (running || vergleichPage < 0 || r.Count == 0) return;
+        r = AktuelleEintraege(r); if (r.Count == 0) return;
+        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r; if (neu) { vglFarben.Clear(); vglReiter.Setze(VGL_UEBERSICHT); } ZeigeVglStand();
+    }
+
+    // Nach dem Neuladen der Datenbank sind alle Einträge neue Objekte: Läufe über den Pfad wiederfinden, entfernte fallen weg.
+    // Bis v4.21 zeigte der Vergleich einen entfernten Lauf weiter und nahm denselben Lauf ein zweites Mal auf.
+    // Der gezeigte Lauf (erg.Eintrag) kann aus einer früheren Ladung stammen, deshalb gilt das auch für eine neue Auswahl.
+    List<DbEntry> AktuelleEintraege(List<DbEntry> alt) { List<DbEntry> r = new List<DbEntry>(); foreach (DbEntry a in alt) foreach (DbEntry e in db) if (e.Path == a.Path) { if (!r.Contains(e)) r.Add(e); break; } return r; }
+
+    void ErneuereVergleich()
+    {
+        if (vglLaeufe.Count == 0) return;
+        List<DbEntry> r = AktuelleEintraege(vglLaeufe);
+        vglDaten.Clear(); vglLaeufe = r; vglGewaehlt = r.Count;
+        if (curPage != vergleichPage || vergleichPage < 0) return;
+        if (r.Count > 1) ZeigeVglStand(); else { dbHaken.Clear(); FillDbList(); ZeigeEinzeln(r.Count == 1 ? r[0] : null); }
     }
 
     // Kopfzeile, Farben und Inhalt nach jeder Änderung der Auswahl
@@ -61,7 +85,10 @@ public partial class DiagGui
         List<string> weg = new List<string>(); foreach (string k in vglFarben.Keys) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.Path == k; if (!da) weg.Add(k); } foreach (string k in weg) vglFarben.Remove(k);
         foreach (DbEntry x in vglLaeufe) if (!vglFarben.ContainsKey(x.Path)) { int f = 0; while (vglFarben.ContainsValue(f)) f++; vglFarben[x.Path] = f; }
         int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Lauf, weitere über Hinzufügen" : n + " Läufe, 100 % = " + VglName(0));
+        // Haken der Geräteliste und Läufe des Vergleichs sind dasselbe; nur über die Grenze hinaus angehakte bleiben zusätzlich stehen
+        if (vglGewaehlt <= n) dbHaken.Clear(); foreach (DbEntry x in vglLaeufe) dbHaken.Add(x.Path);
         btnVglPlus.Enabled = n < Mal.ReihenMax; if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
+        FillDbList();
     }
     Color VglFarbe(int i) { int f; return Mal.Reihe(vglFarben.TryGetValue(vglLaeufe[i].Path, out f) ? f : i); }
 
@@ -76,7 +103,7 @@ public partial class DiagGui
         foreach (DbEntry e in NeuesteJeGeraet()) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.GeraetKey == e.GeraetKey; if (da || n >= 25) continue; DbEntry ziel = e; m.MenuItems.Add(new MenuItem(e.DisplayName + "   " + DbEntry.CleanCpuName(e.Cpu) + "   " + DatumKurz(e.Datum), delegate { VglDazu(ziel); })); n++; }
         MenuItem r = new MenuItem("Referenz"); foreach (DbEntry e in db) if (e.IsReference && e.HasBench && !vglLaeufe.Contains(e)) { DbEntry ziel = e; r.MenuItems.Add(new MenuItem(e.DisplayName, delegate { VglDazu(ziel); })); }
         if (r.MenuItems.Count > 0) { if (n > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(r); }
-        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Datenbank wählen ...", delegate { ShowPage(9); })); return m;
+        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Geräteliste wählen ...", delegate { OeffneGeraete(); })); return m;
     }
 
     // Neuester Lauf mit Benchmark je Gerät, zuletzt gemessene zuerst

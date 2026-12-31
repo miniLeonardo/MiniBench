@@ -6,12 +6,12 @@
 
 **Portable Diagnose-, Benchmark-, Stresstest-, Reparatur- und Optimierungs-Suite für Windows 10 & 11.**
 
-[![Version](https://img.shields.io/badge/Version-4.21%20Vorabversion-0284c7.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-4.22%20Vorabversion-0284c7.svg)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/Changelog-MD-6366f1.svg)](CHANGELOG.md)
 [![Lizenz](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Plattform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078d4.svg)]()
 [![Laufzeit](https://img.shields.io/badge/PowerShell-5.1%20%7C%20C%23%205-1e293b.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-1310%2B%20bestanden-22c55e.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-1320%2B%20bestanden-22c55e.svg)](tests/)
 [![Portabel](https://img.shields.io/badge/USB-Zero--Footprint-f59e0b.svg)]()
 
 <br/>
@@ -27,7 +27,7 @@
 
 <br/><br/>
 
-<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.21 Oberfläche" width="850" />
+<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.22 Oberfläche" width="850" />
 
 <br/><br/>
 

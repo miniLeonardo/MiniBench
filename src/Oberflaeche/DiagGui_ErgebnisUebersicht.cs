@@ -245,7 +245,8 @@ public partial class DiagGui
             int x = q.Right + UI.S(14), b = r.Right - UI.S(16) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + (kh - h1 - h2 - UI.S(20)) / 2; bool da = !double.IsNaN(p[i]);
             string z = da ? Mal.Zahl(p[i] * l.Anteil, 0) + " %" : ""; int zw = Mal.Breite(g, z, Mal.F(14f, true)) + UI.S(2);
             Mal.Zeile(g, z, Mal.F(14f, true), UI.Text, new Rectangle(x + b - zw, ty, zw, h1), 1);
-            Mal.Zeile(g, n[i], Mal.F(10.5f, true), UI.Text, new Rectangle(x, ty, b - zw - UI.S(6), h1), -1);
+            string name = n[i]; if (i == 1) foreach (string kurz in new string[] { "Büro, Desktop", "Büro" }) if (Mal.Breite(g, name, Mal.F(10.5f, true)) > b - zw - UI.S(6)) name = kurz;
+            Mal.Zeile(g, name, Mal.F(10.5f, true), UI.Text, new Rectangle(x, ty, b - zw - UI.S(6), h1), -1);
             if (da) { double max = Math.Max(125, p[i] * 1.04); Mal.Balken(g, new Rectangle(x, ty + h1 + UI.S(5), b, UI.S(8)), p[i] / max * l.Anteil, UI.Accent, 100 / max); }
             Mal.Zeile(g, da ? t[i] : "nicht alle Teile gemessen", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + UI.S(19), b, h2), -1);
             l.Treffer(r, "", "Prozent der Referenz, gewichtet nach Einsatz. " + lang[i], null);

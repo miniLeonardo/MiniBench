@@ -5,6 +5,17 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.22  (31.12.2026)  VORABVERSION: ERGEBNIS, DATENBANK UND VERGLEICH AUF EINER SEITE
+===========================================================================================
+• Neu, Ergebnisse: Ergebnis, Datenbank und Vergleich sind eine Seite mit einem Eintrag in der Seitenleiste. Links steht die Liste aller Geräte mit ihren Läufen, rechts unverändert die Ergebnisseite des gewählten Laufs.
+• Vergleich: Ab zwei Haken in der Liste zeigt die rechte Seite den Vergleich. Was dort hinzukommt oder entfernt wird, stimmt immer mit den Haken überein.
+• Suche: nach Gerät, Prozessor, Grafik, Laufwerk oder Datum. Dieser PC steht oben, Referenzen stehen am Ende.
+• Wenig Platz: Die Liste wird zum schmalen Streifen und klappt auf Klick über der Seite auf. Sie lässt sich auch dauerhaft einklappen.
+• Die bisherige Seite Datenbank ist als breite Tabelle geblieben (Knopf „Tabelle“) und heißt jetzt „Alle Geräte“. Haken bleiben dort beim Zuklappen erhalten.
+• Behoben, Vergleich: Ein aus der Datenbank entfernter Lauf stand weiter im Vergleich, und nach dem Neuladen ließ sich derselbe Lauf ein zweites Mal aufnehmen.
+• Behoben, Ergebnis: Der Knopf „Referenz“ blieb zu breit, nachdem er einmal einen langen Namen trug.
+• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer.
+
 VERSION 4.21  (31.12.2026)  VORABVERSION: REFERENZ AUF DER ERGEBNISSEITE, STARTZEIT UND STECKBRIEF
 ==================================================================================================
 • Neu, Ergebnis: Die Referenz lässt sich direkt auf der Seite wählen (Knopf „Referenz“ oben rechts): Referenz der Messung, eigene Referenz, Mediane, ein anderes Gerät oder ein früherer Lauf. Alle Prozentwerte rechnen sofort um. Der gezeigte Lauf lässt sich dort auch als eigene Referenz festlegen; die bisherige kommt ins Archiv.

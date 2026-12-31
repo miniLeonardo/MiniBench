@@ -96,7 +96,7 @@ public partial class DiagGui
             List<double> xs = new List<double>(), ys = new List<double>(); string erstes = ""; double erster = double.NaN, letzter = double.NaN;
             foreach (DbEntry e in b) { double v = HauptwertVon(e, s); if (double.IsNaN(v)) continue; if (double.IsNaN(erster)) { erster = v; erstes = TagInReihe(b, b.IndexOf(e)); } letzter = v; xs.Add((DatumVon(e.Datum) - t0).TotalDays); ys.Add(v); }
             int x = r.X + UI.S(16), bw = r.Width - UI.S(32), h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), ty = r.Y + UI.S(14); string z = double.IsNaN(letzter) ? "" : Mal.Wert(letzter, RangEinheit(s)); int zw = Mal.Breite(g, z, Mal.F(10f, true)) + UI.S(2);
-            Mal.Symbol(g, Mal.KomponenteSymbol(s), 10f, c, new Rectangle(x, ty, UI.S(16), h1)); Mal.Zeile(g, GruppenName(s), Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, z, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1);
+            Mal.Symbol(g, Mal.KomponenteSymbol(s), 10f, c, new Rectangle(x, ty, UI.S(16), h1)); Mal.Zeile(g, GruppenNameFuer(g, s, Mal.F(9.5f, true), bw - UI.S(26) - zw), Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, z, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1);
             if (xs.Count > 0) Diagramm.Mini(g, new Rectangle(x, ty + h1 + UI.S(8), bw, UI.S(66)), xs, ys, c, double.NaN);
             string t = xs.Count == 0 ? "nicht gemessen" : xs.Count == 1 ? "ein Messwert" : Mal.Abstand(letzter, erster) == "0,0 %" ? "unverändert seit " + erstes : Mal.Abstand(letzter, erster) + " seit " + erstes;
             Mal.Zeile(g, t, Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1);
@@ -141,7 +141,7 @@ public partial class DiagGui
             Mal.Zeile(g, an ? "gezeigt" : "Öffnen", Mal.F(9.5f, false), an ? UI.Muted : UI.Accent, new Rectangle(r.Right - p - wO, zy, wO, zh), 1);
             l.Treffer(z, "Lauf " + k, ModuleKurz(e.Module) + ". " + gt + "." + (an ? "" : " Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); }); zy += zh;
         }
-        if (alle.Count > MAX) Mal.Zeile(g, String.Format("und {0} ältere, siehe Seite Datenbank", alle.Count - MAX), Mal.F(9f, false), UI.Muted, new Rectangle(x0, zy, b, UI.S(26)), -1);
+        if (alle.Count > MAX) Mal.Zeile(g, String.Format("und {0} ältere, siehe Geräteliste", alle.Count - MAX), Mal.F(9f, false), UI.Muted, new Rectangle(x0, zy, b, UI.S(26)), -1);
         return r.Height;
     }
 }

@@ -116,7 +116,7 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
 
 57. Ergebnis, Datenbank und Vergleich zu einer Seite zusammenführen: links alle Geräte mit ihren Läufen, rechts die
     heutigen Ergebnisansichten; mehrere Geräte markiert ergibt den Vergleich in denselben Reitern (Wunsch Leonardo,
-    31.12.2026). Entwurf liegt vor, Umfang vor dem Bau klären. Groß.
+    31.12.2026). Groß. **Umgesetzt in der Vorabversion 4.22.**
 
 ## Früher vorgeschlagen, nicht gewählt (15.11.2026, nicht abgelehnt)
 "Ergebnis ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste,

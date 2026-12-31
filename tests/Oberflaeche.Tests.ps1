@@ -98,6 +98,9 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Aenderungen.Buendelung' }
         @{ Fall = 'Aenderungen.Seite' }
         @{ Fall = 'Sensoren.Seite' }
+        @{ Fall = 'Geraete.Liste' }
+        @{ Fall = 'Geraete.Vergleich' }
+        @{ Fall = 'Geraete.Lage' }
         @{ Fall = 'Datenbank.Seite' }
         @{ Fall = 'Datenbank.KleinesFenster' }
         @{ Fall = 'Versionen.Spaeter' }
@@ -344,7 +347,7 @@ Describe 'Eine Datei je Seite, Startzeit, Akzentfarbe und Bewegung (ab v4.07)' {
         foreach ($n in 'DiagGui_Startseite.cs', 'DiagGui_Diagnose.cs', 'DiagGui_Benchmark.cs', 'DiagGui_Lasttest.cs', 'DiagGui_Wartung.cs', 'DiagGui_Optimierung.cs',
             'DiagGui_Tools.cs', 'DiagGui_Sensoren.cs', 'DiagGui_Umzug.cs', 'DiagGui_Vergleich.cs', 'DiagGui_Aenderungen.cs', 'DiagGui_Versionen.cs',
             'DiagGui_Einstellungen.cs', 'DiagGui_Ergebnis.cs', 'DiagGui_ErgebnisUebersicht.cs', 'DiagGui_ErgebnisBefunde.cs', 'DiagGui_ErgebnisMesswerte.cs',
-            'DiagGui_ErgebnisSensoren.cs', 'DiagGui_ErgebnisEnergie.cs', 'DiagGui_ErgebnisVerlauf.cs', 'DiagGui_ErgebnisDetails.cs', 'DiagGui_Systemvergleich.cs', 'DiagGui_SystemvergleichAnsichten.cs', 'DiagGui_Weitergeben.cs', 'DiagGui_Lauf.cs', 'DiagGui_ErgebnisReferenz.cs', 'Referenz.cs', 'Bewegung.cs') { $namen | Should -Contain $n }
+            'DiagGui_ErgebnisSensoren.cs', 'DiagGui_ErgebnisEnergie.cs', 'DiagGui_ErgebnisVerlauf.cs', 'DiagGui_ErgebnisDetails.cs', 'DiagGui_Geraete.cs', 'DiagGui_Systemvergleich.cs', 'DiagGui_SystemvergleichAnsichten.cs', 'DiagGui_Weitergeben.cs', 'DiagGui_Lauf.cs', 'DiagGui_ErgebnisReferenz.cs', 'Referenz.cs', 'Bewegung.cs') { $namen | Should -Contain $n }
         $namen | Should -Not -Contain 'DiagGui_Seiten.cs'
         foreach ($f in Get-GuiQuellen) {
             if ([IO.Path]::GetFileName($f) -eq 'DiagGui_Steuerelemente.cs') { continue }
@@ -406,7 +409,7 @@ Describe 'Modulseiten und Ergebnis als Seite (ab v4.08)' {
     It 'das Ergebnis ist eine Seite mit Eintrag in der Seitenleiste, ohne Knopf Zurück' {
         $gui = Get-GuiText
         $gui | Should -Not -Match 'btnDashBack'
-        $gui | Should -Match 'navErgebnis = new NavItem\("Ergebnis", "", UI\.IcoErgebnis\);'
+        $gui | Should -Match 'navErgebnis = new NavItem\("Ergebnisse", "", UI\.IcoErgebnis\);'
         $gui | Should -Match 'ergebnisPage = pages\.Count; pages\.Add\(resultDashboard\);'
         $gui | Should -Match 'btnDashAgain = UI\.Secondary\("Erneut messen"\);'
         $gui | Should -Match 'if \(ergBewegung\) \{ ergBewegung = false; StarteErgebnisBewegung\(\); \}' -Because 'Bewegung nur beim ersten Anzeigen'

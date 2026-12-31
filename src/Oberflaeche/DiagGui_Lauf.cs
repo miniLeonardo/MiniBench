@@ -415,6 +415,9 @@ public partial class DiagGui
         tabs.SetText(0, String.Format("Befunde ({0})", lvFind.Items.Count));
     }
 
+    // Kurzform (CPU, RAM), wenn der ausgeschriebene Name nicht in die Breite passt, etwa neben der Geräteliste
+    static string GruppenNameFuer(Graphics g, string s, Font f, int w) { string n = GruppenName(s); return (s == "CPU" || s == "RAM") && Mal.Breite(g, n, f) > w ? s : n; }
+
     static string GroupName(string g)
     {
         if (g == "CPU") return "Prozessor"; if (g == "RAM") return "Arbeitsspeicher"; if (g == "GPU") return "Grafik";

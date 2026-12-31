@@ -354,7 +354,7 @@ public partial class DiagGui
         toolRows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.4f));
 
         Control rowSensA = CreateToolItem(UI.IcoSens, "Sensoren live", "Temperatur, Takt, Lüfter laufend ansehen", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbA = CreateToolItem(UI.IcoDb, "Vergleichsdatenbank", db.Count + " Systeme ansehen und vergleichen", delegate { ShowPage(9); }, "Öffnet die Vergleichsdatenbank aller gespeicherten Messungen.");
+        Control rowDbA = CreateToolItem(UI.IcoDb, "Alle Geräte", LaufAnzahl + " gespeicherte Läufe ansehen und vergleichen", delegate { ShowPage(9); }, "Öffnet die Tabelle aller Geräte mit ihren Läufen und Messwerten.");
         Control rowToolsA = CreateToolItem(UI.IcoTools, "Tools", "Portable Werkzeuge, Programme, BIOS-Neustart", delegate { ShowPage(6); }, "Öffnet die Werkzeugseite mit portablen Hilfsprogrammen und Windows-Schnellstartern.");
 
         toolRows.Controls.Add(rowSensA, 0, 0);
@@ -675,7 +675,7 @@ public partial class DiagGui
         btnDash.UseVisualStyleBackColor = false;
         btnDash.MouseEnter += delegate { btnDash.ForeColor = UI.OnAccent; };
         btnDash.MouseLeave += delegate { btnDash.ForeColor = UI.Accent; };
-        Tip(btnDash, "Stellt diesen PC den zuletzt gemessenen Geräten der Datenbank gegenüber.");
+        Tip(btnDash, "Stellt diesen PC den zuletzt gemessenen anderen Geräten gegenüber.");
         btnDash.Click += delegate { ZeigeVergleich(new List<DbEntry>()); };
         pnlButtons.Controls.Add(btnDash);
         Button btnVerlauf = new Button();
@@ -887,7 +887,7 @@ public partial class DiagGui
         toolsListB.Margin = new Padding(0, UI.S(2), 0, 0);
 
         Control rowSensB = CreateToolItem(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbB = CreateToolItem(UI.IcoDb, "Datenbank", db.Count + " Systeme", delegate { ShowPage(9); }, "Öffnet die Datenbank aller gespeicherten Messungen.");
+        Control rowDbB = CreateToolItem(UI.IcoDb, "Alle Geräte", LaufAnzahl + " Läufe", delegate { ShowPage(9); }, "Öffnet die Tabelle aller Geräte mit ihren Läufen und Messwerten.");
         int openChanges = 0;
         foreach (ChangeEntry ce in changes) if (ce.Undoable) openChanges++;
         string chgInfo = openChanges == 0 ? "keine rücknehmbaren" : (openChanges + " rücknehmbar");
@@ -1575,7 +1575,7 @@ e.Result = items;
             string[][] steps = new string[][] {
                 new string[] { "1. Ablauf wählen", "Hake in der linken Leiste die gewünschten Module an (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Du kannst mehrere Module beliebig kombinieren." },
                 new string[] { "2. Starten", "Klicke unten rechts auf den Startknopf. Vor dem Start zeigt die Leiste die geschätzte Gesamtdauer aller gewählten Prüfungen an." },
-                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Ältere Läufe öffnet die Auswahl neben dem Titel oder ein Doppelklick in der Datenbank. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
+                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Links steht die Liste aller Geräte und Läufe: Ein Klick zeigt einen anderen Lauf, zwei oder mehr Haken den Vergleich. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
                 new string[] { "4. Änderungen rückgängig machen", "Wartungs- und Optimierungsmaßnahmen werden im Änderungsprotokoll erfasst und können auf der Seite Änderungen einzeln zurückgenommen werden." }
             };
 

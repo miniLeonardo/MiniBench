@@ -348,7 +348,7 @@ public partial class DiagGui
             Button btnOpenData = UI.Secondary("Öffnen"); btnOpenData.Margin = new Padding(0, 0, UI.S(8), 0);
             btnOpenData.Click += delegate { if (dataDir.Length > 0) OpenShell(dataDir); };
             Button btnNasDlg = UI.Secondary("Netzlaufwerk …"); btnNasDlg.Margin = new Padding(0);
-            Tip(btnOpenData, "Öffnet den Datenordner im Explorer."); Tip(btnNasDlg, "Netzlaufwerk als Spiegel der Daten einrichten oder ändern. Abgeglichen wird über Aktualisieren in der Datenbank.");
+            Tip(btnOpenData, "Öffnet den Datenordner im Explorer."); Tip(btnNasDlg, "Netzlaufwerk als Spiegel der Daten einrichten oder ändern. Abgeglichen wird unter Ergebnisse über Verwalten, Aktualisieren und abgleichen.");
             rowDataBtns.Controls.Add(btnOpenData); rowDataBtns.Controls.Add(btnNasDlg);
             FlowLayoutPanel fDat = Zeile(gDat, "Datenordner", "Berichte, Datenbank, Werkzeuge und Vorlagen.", rowDataBtns);
             Label lblDataDir = Lbl(NasAblage.AblageText(dataDir), UI.SchriftHinweis, false, UI.Text); lblDataDir.MaximumSize = new Size(textW, 0); lblDataDir.Margin = new Padding(0, UI.S(4), 0, 0);
@@ -482,7 +482,7 @@ public partial class DiagGui
             FlowLayoutPanel p = new FlowLayoutPanel();
             p.Dock = DockStyle.Fill; p.FlowDirection = FlowDirection.TopDown; p.WrapContents = false; p.Padding = new Padding(UI.S(16));
 
-            Label lInfo = Lbl("Berichte, Datenbank und Änderungsprotokolle bleiben immer auf dem Stick. Ein Netzlaufwerk ist ein Spiegel dieser Daten: \"Aktualisieren\" auf der Seite Vergleichsdatenbank gleicht beide Seiten ab. Ohne Netzlaufwerk (unterwegs) funktioniert alles wie gewohnt.", 9f, false, UI.Muted);
+            Label lInfo = Lbl("Berichte, Datenbank und Änderungsprotokolle bleiben immer auf dem Stick. Ein Netzlaufwerk ist ein Spiegel dieser Daten: \"Aktualisieren und abgleichen\" unter Ergebnisse, Verwalten gleicht beide Seiten ab. Ohne Netzlaufwerk (unterwegs) funktioniert alles wie gewohnt.", 9f, false, UI.Muted);
             lInfo.MaximumSize = new Size(UI.S(500), 0); lInfo.Margin = new Padding(0, 0, 0, UI.S(12));
             p.Controls.Add(lInfo);
 

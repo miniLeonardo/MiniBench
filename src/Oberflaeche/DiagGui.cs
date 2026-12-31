@@ -52,7 +52,7 @@ public partial class DiagGui : Form
     internal List<DbEntry> db = new List<DbEntry>();
     Font wsBold;
 
-    Panel setupView, runView, content, head, body, contentHost, mainArea;
+    Panel setupView, runView, head, body, mainArea; internal Panel content, contentHost;
     internal Panel resultDashboard;
     Label lblDashTitle, lblDashMeta;
     TableLayoutPanel foot;
@@ -489,7 +489,7 @@ public partial class DiagGui : Form
     {
         if (keyData == Keys.F5)
         {
-            if (curPage == 9) RefreshAndSync();
+            if (curPage == 9 || GerSeite) RefreshAndSync();
             else FillPresets(false);
             return true;
         }
@@ -549,6 +549,7 @@ public partial class DiagGui : Form
         FillRefLists();
         FuelleLetztesErgebnis();
         LadeErgebnisAusDatenbank();
+        ErneuereVergleich();
         FillChangeList();
         UpdateSensTools();
         if (lblDbPath != null) SetText(lblDbPath, NasAblage.AblageText(dataDir));
@@ -615,22 +616,21 @@ public partial class DiagGui : Form
         navTools = ModNav("Tools", "Tools", "Portable Werkzeuge und Schnellstarter", UI.IcoTools); navTools.HasCheck = false; nav.Add(navTools);
         navSens = ModNav("Sensoren", "Sensoren live", "Temperatur, Takt, Lüfter, Leistung", UI.IcoSens); navSens.HasCheck = false; nav.Add(navSens);
         navUmzug = ModNav("Umzug", "System-Umzug", "Daten, Desktop & Programme für Neuinstallation sichern", UI.IcoBackup); navUmzug.HasCheck = false; nav.Add(navUmzug);
-        navDb = new NavItem("Datenbank", db.Count + " gespeicherte Systeme", UI.IcoDb); navDb.HasCheck = false; Tip(navDb, "Datenbank aller gespeicherten Systeme verwalten, ihre Ergebnisse ansehen und vergleichen."); nav.Add(navDb);
+        navDb = new NavItem("Alle Geräte", "", UI.IcoDb); navDb.HasCheck = false; nav.Add(navDb);
         navChg = new NavItem("Änderungen", "Protokoll und Rückgängig", UI.IcoChg); navChg.HasCheck = false; Tip(navChg, "Änderungsprotokoll: was Leos Minibench an diesem PC verändert hat, mit Rückgängig."); nav.Add(navChg);
 
         left.Controls.Add(navStart);
-        // ab v4.08: Ergebnis direkt unter Start, sichtbar sobald es ein Ergebnis gibt (letzter Lauf dieses PCs aus der
-        // Datenbank oder der Lauf von eben). Der Eintrag steht außerhalb der Liste nav, deren Stellen den Seiten 0 bis 10
-        // und den Modulen entsprechen.
-        navErgebnis = new NavItem("Ergebnis", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true; navErgebnis.Visible = false;
-        Tip(navErgebnis, "Ergebnis des letzten Laufs mit Urteil, Vergleich zur Referenz und den Hauptwerten je Komponente.");
-        navErgebnis.Picked += delegate { ZeigeLetztesErgebnis(); };
+        // ab v4.22 ein Eintrag für Ergebnis, Vergleich und die Tabelle aller Geräte. Er steht außerhalb der Liste nav, deren
+        // Stellen den Seiten 0 bis 10 und den Modulen entsprechen; navDb hält darin die Stelle der Tabelle, ist aber nicht zu sehen.
+        navErgebnis = new NavItem("Ergebnisse", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true;
+        Tip(navErgebnis, "Ergebnisse aller Geräte ansehen, vergleichen und verwalten. Zuerst erscheint der letzte Lauf dieses PCs.");
+        navErgebnis.Picked += delegate { ZeigeErgebnisse(true); };
         left.Controls.Add(navErgebnis);
         Label lm = SideHead("Ablauf"); lm.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lm);
         for (int i = 1; i < nav.Count; i++)
         {
             if (nav[i] == navTools) { Label lw = SideHead("Werkzeuge"); lw.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lw); }
-            left.Controls.Add(nav[i]);
+            if (nav[i] != navDb) left.Controls.Add(nav[i]);
         }
         for (int i = 0; i < nav.Count; i++)
         {
@@ -670,6 +670,7 @@ public partial class DiagGui : Form
         versionPage = pages.Count; pages.Add(BuildVersionPage()); SeitenZeit(sbSeiten, swSeite, "Versionen");
         resultDashboard = (Panel)BuildResultDashboard(); ergebnisPage = pages.Count; pages.Add(resultDashboard); SeitenZeit(sbSeiten, swSeite, "Ergebnis");
         vergleichPage = pages.Count; pages.Add(BuildVergleichPage()); SeitenZeit(sbSeiten, swSeite, "Vergleich");
+        BaueGeraeteliste(); SeitenZeit(sbSeiten, swSeite, "Geräteliste");
         seitenZeiten = sbSeiten.ToString();
         // ab v3.64 einheitlicher Seitenrand: Seiten ohne Dock stehen an der Position des Innenabstands (vorher bei 0,0,
         // dort wirkte der Innenabstand des Bildlaufbereichs nicht und der Titel klebte am Rahmen)
@@ -883,6 +884,8 @@ public partial class DiagGui : Form
         curPage = i;
         SetzeNavWahl(); SetzeSeitengrund();
         content.AutoScrollPosition = new Point(0, 0);
+        // Geräteliste vor dem Inhalt ordnen: Sie bestimmt dessen Breite
+        OrdneGeraete();
         for (int k = 0; k < pages.Count; k++) pages[k].Visible = (k == i);
         if (i == ergebnisPage) ErgebnisSeiteGezeigt();
         if (i == vergleichPage) OrdneVergleich(false);

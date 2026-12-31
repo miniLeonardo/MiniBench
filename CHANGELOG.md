@@ -2,6 +2,23 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.22 (31.12.2026), Vorabversion
+
+**Vierte Vorabversion.** Ergebnis, Datenbank und Vergleich sind eine Seite (Idee 57). Die Update-Funktion bietet sie nicht an.
+
+### Neu
+* **Ergebnisse:** links alle Geräte mit ihren Läufen, rechts unverändert die Ergebnisseite; ein Eintrag in der Seitenleiste.
+* **Vergleich aus der Liste:** ab zwei Haken steht rechts der Vergleich.
+* **Suche:** nach Gerät, Bauteil oder Datum.
+
+### Verbessert
+* **Wenig Platz:** Die Liste wird zum Streifen und klappt über der Seite auf.
+* **Alle Geräte:** Die bisherige Seite Datenbank bleibt als breite Tabelle erreichbar.
+
+### Behoben
+* **Vergleich:** entfernte Läufe blieben stehen, derselbe Lauf ließ sich doppelt aufnehmen.
+* **Knopf „Referenz“:** blieb nach einem langen Namen zu breit.
+
 ## v4.21 (31.12.2026), Vorabversion
 
 **Dritte Vorabversion.** Die Referenz wird auf der Ergebnisseite gewählt, fehlende Angaben aus dem HTML-Bericht stehen im Fenster, das Startfenster passt bei hoher Skalierung. Die Update-Funktion bietet sie nicht an.

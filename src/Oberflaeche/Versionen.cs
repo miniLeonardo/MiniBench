@@ -11,6 +11,15 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.22", "31.12.2026", "Vorabversion: Ergebnis, Datenbank und Vergleich auf einer Seite",
+            "• Neu, Ergebnisse: Ergebnis, Datenbank und Vergleich sind eine Seite mit einem Eintrag in der Seitenleiste. Links steht die Liste aller Geräte mit ihren Läufen, rechts unverändert die Ergebnisseite des gewählten Laufs.\r\n" +
+            "• Vergleich: Ab zwei Haken in der Liste zeigt die rechte Seite den Vergleich. Was dort hinzukommt oder entfernt wird, stimmt immer mit den Haken überein.\r\n" +
+            "• Suche: nach Gerät, Prozessor, Grafik, Laufwerk oder Datum. Dieser PC steht oben, Referenzen stehen am Ende.\r\n" +
+            "• Wenig Platz: Die Liste wird zum schmalen Streifen und klappt auf Klick über der Seite auf. Sie lässt sich auch dauerhaft einklappen.\r\n" +
+            "• Die bisherige Seite Datenbank ist als breite Tabelle geblieben (Knopf „Tabelle“) und heißt jetzt „Alle Geräte“. Haken bleiben dort beim Zuklappen erhalten.\r\n" +
+            "• Behoben, Vergleich: Ein aus der Datenbank entfernter Lauf stand weiter im Vergleich, und nach dem Neuladen ließ sich derselbe Lauf ein zweites Mal aufnehmen.\r\n" +
+            "• Behoben, Ergebnis: Der Knopf „Referenz“ blieb zu breit, nachdem er einmal einen langen Namen trug.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.21", "31.12.2026", "Vorabversion: Referenz auf der Ergebnisseite, Startzeit und Steckbrief",
             "• Neu, Ergebnis: Die Referenz lässt sich direkt auf der Seite wählen (Knopf „Referenz“ oben rechts): Referenz der Messung, eigene Referenz, Mediane, ein anderes Gerät oder ein früherer Lauf. Alle Prozentwerte rechnen sofort um. Der gezeigte Lauf lässt sich dort auch als eigene Referenz festlegen; die bisherige kommt ins Archiv.\r\n" +
             "• Neu, Ergebnis: aufgeschlüsselte Startzeit unten auf der Übersicht und als eigene Seite der Details, mit Bedeutung der Phasen und den Programmen, die den Start verzögern.\r\n" +

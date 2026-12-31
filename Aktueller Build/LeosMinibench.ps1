@@ -249,7 +249,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.21'
+$ScriptVersion = '4.22'
 # Vorabversion (ab v4.19): Kennzeichen in Titelzeile, Kopfzeile, Seite Versionen und Stand.txt; Veroeffentlichen.ps1 legt
 # damit eine GitHub-Vorabversion an, die die Update-Funktion nicht anbietet. Für den vollen Release auf $false setzen.
 $Vorabversion  = $true
@@ -6822,7 +6822,7 @@ public partial class DiagGui : Form
     internal List<DbEntry> db = new List<DbEntry>();
     Font wsBold;
 
-    Panel setupView, runView, content, head, body, contentHost, mainArea;
+    Panel setupView, runView, head, body, mainArea; internal Panel content, contentHost;
     internal Panel resultDashboard;
     Label lblDashTitle, lblDashMeta;
     TableLayoutPanel foot;
@@ -7259,7 +7259,7 @@ public partial class DiagGui : Form
     {
         if (keyData == Keys.F5)
         {
-            if (curPage == 9) RefreshAndSync();
+            if (curPage == 9 || GerSeite) RefreshAndSync();
             else FillPresets(false);
             return true;
         }
@@ -7319,6 +7319,7 @@ public partial class DiagGui : Form
         FillRefLists();
         FuelleLetztesErgebnis();
         LadeErgebnisAusDatenbank();
+        ErneuereVergleich();
         FillChangeList();
         UpdateSensTools();
         if (lblDbPath != null) SetText(lblDbPath, NasAblage.AblageText(dataDir));
@@ -7385,22 +7386,21 @@ public partial class DiagGui : Form
         navTools = ModNav("Tools", "Tools", "Portable Werkzeuge und Schnellstarter", UI.IcoTools); navTools.HasCheck = false; nav.Add(navTools);
         navSens = ModNav("Sensoren", "Sensoren live", "Temperatur, Takt, Lüfter, Leistung", UI.IcoSens); navSens.HasCheck = false; nav.Add(navSens);
         navUmzug = ModNav("Umzug", "System-Umzug", "Daten, Desktop & Programme für Neuinstallation sichern", UI.IcoBackup); navUmzug.HasCheck = false; nav.Add(navUmzug);
-        navDb = new NavItem("Datenbank", db.Count + " gespeicherte Systeme", UI.IcoDb); navDb.HasCheck = false; Tip(navDb, "Datenbank aller gespeicherten Systeme verwalten, ihre Ergebnisse ansehen und vergleichen."); nav.Add(navDb);
+        navDb = new NavItem("Alle Geräte", "", UI.IcoDb); navDb.HasCheck = false; nav.Add(navDb);
         navChg = new NavItem("Änderungen", "Protokoll und Rückgängig", UI.IcoChg); navChg.HasCheck = false; Tip(navChg, "Änderungsprotokoll: was Leos Minibench an diesem PC verändert hat, mit Rückgängig."); nav.Add(navChg);
 
         left.Controls.Add(navStart);
-        // ab v4.08: Ergebnis direkt unter Start, sichtbar sobald es ein Ergebnis gibt (letzter Lauf dieses PCs aus der
-        // Datenbank oder der Lauf von eben). Der Eintrag steht außerhalb der Liste nav, deren Stellen den Seiten 0 bis 10
-        // und den Modulen entsprechen.
-        navErgebnis = new NavItem("Ergebnis", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true; navErgebnis.Visible = false;
-        Tip(navErgebnis, "Ergebnis des letzten Laufs mit Urteil, Vergleich zur Referenz und den Hauptwerten je Komponente.");
-        navErgebnis.Picked += delegate { ZeigeLetztesErgebnis(); };
+        // ab v4.22 ein Eintrag für Ergebnis, Vergleich und die Tabelle aller Geräte. Er steht außerhalb der Liste nav, deren
+        // Stellen den Seiten 0 bis 10 und den Modulen entsprechen; navDb hält darin die Stelle der Tabelle, ist aber nicht zu sehen.
+        navErgebnis = new NavItem("Ergebnisse", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true;
+        Tip(navErgebnis, "Ergebnisse aller Geräte ansehen, vergleichen und verwalten. Zuerst erscheint der letzte Lauf dieses PCs.");
+        navErgebnis.Picked += delegate { ZeigeErgebnisse(true); };
         left.Controls.Add(navErgebnis);
         Label lm = SideHead("Ablauf"); lm.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lm);
         for (int i = 1; i < nav.Count; i++)
         {
             if (nav[i] == navTools) { Label lw = SideHead("Werkzeuge"); lw.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lw); }
-            left.Controls.Add(nav[i]);
+            if (nav[i] != navDb) left.Controls.Add(nav[i]);
         }
         for (int i = 0; i < nav.Count; i++)
         {
@@ -7440,6 +7440,7 @@ public partial class DiagGui : Form
         versionPage = pages.Count; pages.Add(BuildVersionPage()); SeitenZeit(sbSeiten, swSeite, "Versionen");
         resultDashboard = (Panel)BuildResultDashboard(); ergebnisPage = pages.Count; pages.Add(resultDashboard); SeitenZeit(sbSeiten, swSeite, "Ergebnis");
         vergleichPage = pages.Count; pages.Add(BuildVergleichPage()); SeitenZeit(sbSeiten, swSeite, "Vergleich");
+        BaueGeraeteliste(); SeitenZeit(sbSeiten, swSeite, "Geräteliste");
         seitenZeiten = sbSeiten.ToString();
         // ab v3.64 einheitlicher Seitenrand: Seiten ohne Dock stehen an der Position des Innenabstands (vorher bei 0,0,
         // dort wirkte der Innenabstand des Bildlaufbereichs nicht und der Titel klebte am Rahmen)
@@ -7653,6 +7654,8 @@ public partial class DiagGui : Form
         curPage = i;
         SetzeNavWahl(); SetzeSeitengrund();
         content.AutoScrollPosition = new Point(0, 0);
+        // Geräteliste vor dem Inhalt ordnen: Sie bestimmt dessen Breite
+        OrdneGeraete();
         for (int k = 0; k < pages.Count; k++) pages[k].Visible = (k == i);
         if (i == ergebnisPage) ErgebnisSeiteGezeigt();
         if (i == vergleichPage) OrdneVergleich(false);
@@ -8557,7 +8560,7 @@ public partial class DiagGui
             Button btnOpenData = UI.Secondary("Öffnen"); btnOpenData.Margin = new Padding(0, 0, UI.S(8), 0);
             btnOpenData.Click += delegate { if (dataDir.Length > 0) OpenShell(dataDir); };
             Button btnNasDlg = UI.Secondary("Netzlaufwerk …"); btnNasDlg.Margin = new Padding(0);
-            Tip(btnOpenData, "Öffnet den Datenordner im Explorer."); Tip(btnNasDlg, "Netzlaufwerk als Spiegel der Daten einrichten oder ändern. Abgeglichen wird über Aktualisieren in der Datenbank.");
+            Tip(btnOpenData, "Öffnet den Datenordner im Explorer."); Tip(btnNasDlg, "Netzlaufwerk als Spiegel der Daten einrichten oder ändern. Abgeglichen wird unter Ergebnisse über Verwalten, Aktualisieren und abgleichen.");
             rowDataBtns.Controls.Add(btnOpenData); rowDataBtns.Controls.Add(btnNasDlg);
             FlowLayoutPanel fDat = Zeile(gDat, "Datenordner", "Berichte, Datenbank, Werkzeuge und Vorlagen.", rowDataBtns);
             Label lblDataDir = Lbl(NasAblage.AblageText(dataDir), UI.SchriftHinweis, false, UI.Text); lblDataDir.MaximumSize = new Size(textW, 0); lblDataDir.Margin = new Padding(0, UI.S(4), 0, 0);
@@ -8691,7 +8694,7 @@ public partial class DiagGui
             FlowLayoutPanel p = new FlowLayoutPanel();
             p.Dock = DockStyle.Fill; p.FlowDirection = FlowDirection.TopDown; p.WrapContents = false; p.Padding = new Padding(UI.S(16));
 
-            Label lInfo = Lbl("Berichte, Datenbank und Änderungsprotokolle bleiben immer auf dem Stick. Ein Netzlaufwerk ist ein Spiegel dieser Daten: \"Aktualisieren\" auf der Seite Vergleichsdatenbank gleicht beide Seiten ab. Ohne Netzlaufwerk (unterwegs) funktioniert alles wie gewohnt.", 9f, false, UI.Muted);
+            Label lInfo = Lbl("Berichte, Datenbank und Änderungsprotokolle bleiben immer auf dem Stick. Ein Netzlaufwerk ist ein Spiegel dieser Daten: \"Aktualisieren und abgleichen\" unter Ergebnisse, Verwalten gleicht beide Seiten ab. Ohne Netzlaufwerk (unterwegs) funktioniert alles wie gewohnt.", 9f, false, UI.Muted);
             lInfo.MaximumSize = new Size(UI.S(500), 0); lInfo.Margin = new Padding(0, 0, 0, UI.S(12));
             p.Controls.Add(lInfo);
 
@@ -9984,7 +9987,7 @@ public partial class DiagGui
         toolRows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.4f));
 
         Control rowSensA = CreateToolItem(UI.IcoSens, "Sensoren live", "Temperatur, Takt, Lüfter laufend ansehen", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbA = CreateToolItem(UI.IcoDb, "Vergleichsdatenbank", db.Count + " Systeme ansehen und vergleichen", delegate { ShowPage(9); }, "Öffnet die Vergleichsdatenbank aller gespeicherten Messungen.");
+        Control rowDbA = CreateToolItem(UI.IcoDb, "Alle Geräte", LaufAnzahl + " gespeicherte Läufe ansehen und vergleichen", delegate { ShowPage(9); }, "Öffnet die Tabelle aller Geräte mit ihren Läufen und Messwerten.");
         Control rowToolsA = CreateToolItem(UI.IcoTools, "Tools", "Portable Werkzeuge, Programme, BIOS-Neustart", delegate { ShowPage(6); }, "Öffnet die Werkzeugseite mit portablen Hilfsprogrammen und Windows-Schnellstartern.");
 
         toolRows.Controls.Add(rowSensA, 0, 0);
@@ -10305,7 +10308,7 @@ public partial class DiagGui
         btnDash.UseVisualStyleBackColor = false;
         btnDash.MouseEnter += delegate { btnDash.ForeColor = UI.OnAccent; };
         btnDash.MouseLeave += delegate { btnDash.ForeColor = UI.Accent; };
-        Tip(btnDash, "Stellt diesen PC den zuletzt gemessenen Geräten der Datenbank gegenüber.");
+        Tip(btnDash, "Stellt diesen PC den zuletzt gemessenen anderen Geräten gegenüber.");
         btnDash.Click += delegate { ZeigeVergleich(new List<DbEntry>()); };
         pnlButtons.Controls.Add(btnDash);
         Button btnVerlauf = new Button();
@@ -10517,7 +10520,7 @@ public partial class DiagGui
         toolsListB.Margin = new Padding(0, UI.S(2), 0, 0);
 
         Control rowSensB = CreateToolItem(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbB = CreateToolItem(UI.IcoDb, "Datenbank", db.Count + " Systeme", delegate { ShowPage(9); }, "Öffnet die Datenbank aller gespeicherten Messungen.");
+        Control rowDbB = CreateToolItem(UI.IcoDb, "Alle Geräte", LaufAnzahl + " Läufe", delegate { ShowPage(9); }, "Öffnet die Tabelle aller Geräte mit ihren Läufen und Messwerten.");
         int openChanges = 0;
         foreach (ChangeEntry ce in changes) if (ce.Undoable) openChanges++;
         string chgInfo = openChanges == 0 ? "keine rücknehmbaren" : (openChanges + " rücknehmbar");
@@ -11205,7 +11208,7 @@ e.Result = items;
             string[][] steps = new string[][] {
                 new string[] { "1. Ablauf wählen", "Hake in der linken Leiste die gewünschten Module an (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Du kannst mehrere Module beliebig kombinieren." },
                 new string[] { "2. Starten", "Klicke unten rechts auf den Startknopf. Vor dem Start zeigt die Leiste die geschätzte Gesamtdauer aller gewählten Prüfungen an." },
-                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Ältere Läufe öffnet die Auswahl neben dem Titel oder ein Doppelklick in der Datenbank. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
+                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Links steht die Liste aller Geräte und Läufe: Ein Klick zeigt einen anderen Lauf, zwei oder mehr Haken den Vergleich. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
                 new string[] { "4. Änderungen rückgängig machen", "Wartungs- und Optimierungsmaßnahmen werden im Änderungsprotokoll erfasst und können auf der Seite Änderungen einzeln zurückgenommen werden." }
             };
 
@@ -11605,9 +11608,9 @@ public partial class DiagGui
         cmbRef.SelectionChangeCommitted += delegate { SetzeReferenz(RefWahlAusListe()); };
         // ab v4.04 ohne Haken "Dieses System als Referenz festlegen": Das geht in der Datenbank über Aktionen, wo der Lauf
         // mit seinen Werten sichtbar ist (Skriptparameter -ReferenzSpeichern bleibt für Aufrufe ohne Oberfläche)
-        lnkRefDb = KartenVerweis("Eigene Referenz in der Datenbank festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
+        lnkRefDb = KartenVerweis("Eigene Referenz aus einem Lauf festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
         lnkRefDb.LinkClicked += delegate { if (!running) ShowPage(9); };
-        Tip(lnkRefDb, "Öffnet die Seite Datenbank. Dort einen Lauf markieren, dann Aktionen › Als Referenz festlegen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
+        Tip(lnkRefDb, "Öffnet die Tabelle aller Geräte. Dort einen Lauf markieren und rechts Als Referenz festlegen wählen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
         kr.Frei(lnkRefDb);
 
         // Letztes Ergebnis dieses PCs aus der Datenbank (nur, wenn es einen Lauf gibt)
@@ -14738,7 +14741,8 @@ public partial class DiagGui
         catch (Exception ex) { MessageBox.Show(this, "Speichern fehlgeschlagen: " + ex.Message, "Leos Minibench"); }
     }
 }
-// Vergleichsdatenbank und Systemvergleich (Teilklasse DiagGui)
+// Alle Geräte und Läufe als Tabelle (Seite "Alle Geräte", bis v4.21 "Datenbank") und die Aktionen der Datenbank, die auch die
+// Geräteliste neben dem Ergebnis nutzt (DiagGui_Geraete.cs). Teilklasse DiagGui
 public partial class DiagGui
 {
     // ab v4.10: Zeile der Datenbankliste. Gruppe = Kopfzeile (Gerät oder Referenzen), sonst ein Lauf darunter. Bis v4.09
@@ -14761,21 +14765,25 @@ public partial class DiagGui
     internal DetailKarte dbDetail;
     internal HashSet<string> dbHaken = new HashSet<string>();
     internal LinkLabel lnkDbName, lnkDbRef, lnkDbBasis, lnkDbExport, lnkDbDelete;
-    Button btnDbFolder;
+    Button btnDbFolder; internal Button btnDbEinzeln;
     Label lblDbHint;
     FlowLayoutPanel dbFuss;
 
     static string DbKey(DbEntry e) { return e.IsReference ? "REF" : (String.IsNullOrEmpty(e.GeraetKey) ? "PC:" + (e.Computer ?? "").ToUpperInvariant() : e.GeraetKey); }
+
+    // Liste, auf die sich Kontextmenü, Tasten und Aktionen beziehen: neben Ergebnis und Vergleich die Geräteliste, sonst die Tabelle
+    internal ZeilenListe DbListe { get { return lvGer != null && gerStand != GER_AUS ? lvGer : lvDb; } }
 
     // markierte Läufe (Zeilen der Liste), in der Reihenfolge der Liste. Ab v4.17 ohne Zeilen von Geräten: Bericht, Ordner,
     // Export, Referenz und Entfernen gelten nur für Läufe.
     internal List<DbEntry> DbMarkierte()
     {
         List<DbEntry> l = new List<DbEntry>();
-        if (lvDb != null) foreach (ListenZeile z in lvDb.Zeilen) if (lvDb.Markiert.Contains(z)) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !d.Geraet) l.Add(d.E); }
+        ZeilenListe lv = DbListe;
+        if (lv != null) foreach (ListenZeile z in lv.Zeilen) if (lv.Markiert.Contains(z)) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !d.Geraet) l.Add(d.E); }
         return l;
     }
-    internal DbZeile DbMarkierteZeile() { if (lvDb == null) return null; List<ListenZeile> m = lvDb.Markiert; return m.Count == 1 ? m[0] as DbZeile : null; }
+    internal DbZeile DbMarkierteZeile() { ZeilenListe lv = DbListe; if (lv == null) return null; List<ListenZeile> m = lv.Markiert; return m.Count == 1 ? m[0] as DbZeile : null; }
     // genau eine Zeile markiert, und sie gehört zu einem Gerät
     internal DbZeile DbMarkiertesGeraet() { DbZeile z = DbMarkierteZeile(); return z != null && z.Geraet ? z : null; }
 
@@ -14787,7 +14795,7 @@ public partial class DiagGui
         Dictionary<string, int> counts = new Dictionary<string, int>();
         foreach (DbEntry e in db)
         {
-            string k = e.IsReference ? "REF" : (String.IsNullOrEmpty(e.GeraetKey) ? "PC:" + (e.Computer ?? "").ToUpperInvariant() : e.GeraetKey);
+            string k = DbKey(e);
             if (!counts.ContainsKey(k)) counts[k] = 0;
             counts[k]++;
         }
@@ -14845,7 +14853,7 @@ public partial class DiagGui
         btnToggleGroups.Enabled = true;
         bool anyCollapsed = (expandedGroups.Count < expandable.Count);
         btnToggleGroups.Text = anyCollapsed ? "Alle aufklappen" : "Alle einklappen";
-        Tip(btnToggleGroups, anyCollapsed ? "Klappt alle Gerätegruppen in der Datenbank auf." : "Klappt alle Gerätegruppen in der Datenbank ein.");
+        Tip(btnToggleGroups, anyCollapsed ? "Klappt alle Geräte auf." : "Klappt alle Geräte ein.");
     }
 
     int dbSortCol = -1;
@@ -14913,7 +14921,7 @@ public partial class DiagGui
         DbEntry target = null;
         DbZeile lvi = DbMarkierteZeile();
         if (lvi != null) target = lvi.E;
-        else if (CheckedEntries().Count == 1) { target = CheckedEntries()[0]; foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = z as DbZeile; if (d != null && d.E == target) { lvi = d; break; } } }
+        else if (CheckedEntries().Count == 1) { target = CheckedEntries()[0]; foreach (ListenZeile z in DbListe.Zeilen) { DbZeile d = z as DbZeile; if (d != null && d.E == target) { lvi = d; break; } } }
         if (target == null || target.IsReference) return;
 
         // Zeile eines Geräts: Der Name gilt für alle Läufe des Geräts
@@ -14963,26 +14971,28 @@ public partial class DiagGui
 
     Control BuildDbPage()
     {
-        dbSeite = new ListenSeite("Datenbank", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Zum Vergleichen Geräte oder Läufe anhaken und \"Vergleichen\" wählen. Doppelklick auf einen Lauf zeigt sein Ergebnis, ein Klick auf einen Spaltenkopf sortiert.", "Im Dashboard vergleichen");
+        dbSeite = new ListenSeite("Alle Geräte", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Ein Klick auf einen Spaltenkopf sortiert, ein Doppelklick auf einen Lauf zeigt sein Ergebnis. Zum Vergleichen Geräte oder Läufe anhaken.", "Im Dashboard vergleichen");
         listenSeiten.Add(dbSeite);
         btnDashboard = dbSeite.BandKnopf;
         btnDashboard.Click += delegate { VergleicheAuswahl(); };
         btnDashboard.Enabled = false;
         Tip(btnDashboard, "Stellt die angehakten Läufe im Fenster gegenüber, höchstens sechs. Ein einzelner Lauf wird mit dem letzten Lauf dieses PCs verglichen.");
-        dbSeite.BandVerweis.LinkClicked += delegate { dbHaken.Clear(); FillDbList(); };
+        dbSeite.BandVerweis.LinkClicked += delegate { HebeHakenAuf(); };
         Tip(dbSeite.BandVerweis, "Entfernt alle Haken.");
 
         lblDbHint = Lbl("Graue Einträge enthalten keine Benchmark-Werte.", UI.SchriftHinweis, false, UI.Muted); lblDbHint.Margin = new Padding(0, UI.S(6), 0, 0);
         dbSeite.Links.Controls.Add(lblDbHint);
 
-        Button imp = UI.Secondary("Importieren …"); imp.Margin = new Padding(0); imp.Click += delegate { ImportRuns(); };
+        btnDbEinzeln = UI.Secondary("Einzelansicht"); btnDbEinzeln.Margin = new Padding(0); btnDbEinzeln.Click += delegate { ZeigeErgebnisse(false); };
+        Tip(btnDbEinzeln, "Zurück zum Ergebnis eines Laufs mit der Geräteliste links daneben.");
+        Button imp = UI.Secondary("Importieren …"); imp.Margin = new Padding(UI.S(8), 0, 0, 0); imp.Click += delegate { ImportRuns(); };
         Tip(imp, "Importiert Durchläufe aus .minibench-Paketen, .zip-Archiven, .json-Dateien oder Ausgabeordnern früherer Läufe in die Datenbank samt Bericht.");
         btnToggleGroups = UI.Secondary("Alle aufklappen"); btnToggleGroups.Margin = new Padding(UI.S(8), 0, 0, 0); btnToggleGroups.Click += delegate { ToggleAllGroups(); };
-        Tip(btnToggleGroups, "Klappt alle Gerätegruppen in der Datenbank ein oder aus.");
+        Tip(btnToggleGroups, "Klappt alle Geräte ein oder aus.");
         Button rel = UI.Secondary("Aktualisieren"); rel.Margin = new Padding(UI.S(8), 0, 0, 0); rel.Click += delegate { RefreshAndSync(); };
         Tip(rel, "Liest Datenbank und Referenz neu ein. Ist ein Netzlaufwerk eingerichtet und erreichbar, werden Berichte, Datenbank und Änderungsprotokolle vorher in beide Richtungen abgeglichen.");
         btnDbClean = UI.Secondary("Aufräumen …"); btnDbClean.Margin = new Padding(UI.S(8), 0, 0, 0); btnDbClean.Click += delegate { CleanData(); }; btnDbClean.Enabled = dataDir.Length > 0;
-        dbSeite.Rechts.Controls.Add(imp); dbSeite.Rechts.Controls.Add(btnToggleGroups); dbSeite.Rechts.Controls.Add(rel); dbSeite.Rechts.Controls.Add(btnDbClean);
+        dbSeite.Rechts.Controls.Add(btnDbEinzeln); dbSeite.Rechts.Controls.Add(imp); dbSeite.Rechts.Controls.Add(btnToggleGroups); dbSeite.Rechts.Controls.Add(rel); dbSeite.Rechts.Controls.Add(btnDbClean);
 
         // Fuß: Ablage und Meldung der Datenpflege
         dbFuss = new FlowLayoutPanel(); dbFuss.FlowDirection = FlowDirection.TopDown; dbFuss.WrapContents = false; dbFuss.AutoSize = true; dbFuss.AutoSizeMode = AutoSizeMode.GrowAndShrink; dbFuss.BackColor = UI.Panel;
@@ -15002,54 +15012,15 @@ public partial class DiagGui
         dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
         lvDb.Resize += delegate { OrdneDbSpalten(); };
         lvDb.SpalteGeklickt += OnDbColumnClick;
-        lvDb.HakenGeklickt += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.E == null || String.IsNullOrEmpty(d.E.Path)) return; if (!dbHaken.Remove(d.E.Path)) dbHaken.Add(d.E.Path); FillDbList(); };
+        lvDb.HakenGeklickt += delegate(ListenZeile z) { if (SchalteHaken((DbZeile)z)) FillDbList(); };
         lvDb.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
         // Doppelklick: Lauf öffnet sein Ergebnis im Fenster (bis v4.18 den HTML-Bericht im Browser), Gerät klappt auf oder zu (ab v4.17 steht die Gerätezeile für keinen Lauf)
         lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) { if (d.E.IsReference) OpenEntry(d.E); else ZeigeLauf(d.E, ANS_UEBERSICHT); } };
         lvDb.MarkierungGeaendert += delegate { UpdateDbButtons(); };
         lvDb.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
-        Tip(lvDb, "Datenbank aller gespeicherten Systeme. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
+        Tip(lvDb, "Alle gespeicherten Geräte und Läufe. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
 
-        ContextMenu cm = new ContextMenu();
-        MenuItem miErgebnis = new MenuItem("Ergebnis ansehen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); });
-        MenuItem miDashboard = new MenuItem("Vergleichen", delegate { VergleicheAuswahl(); });
-        MenuItem miHistory = new MenuItem("Verlauf des Geräts", delegate { OpenDeviceHistory(); });
-        MenuItem miHtmlDash = new MenuItem("HTML-Dashboard im Browser", delegate { OpenDashboard(); });
-        MenuItem miSetRef = new MenuItem("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
-        MenuItem miDashboardBase = new MenuItem("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
-        MenuItem miExpandAll = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); });
-        MenuItem miCollapseAll = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); });
-        MenuItem miSort = new MenuItem("Sortieren nach");
-        miSort.MenuItems.Add(new MenuItem("Prozessor", delegate { OnDbColumnClick(3); }));
-        miSort.MenuItems.Add(new MenuItem("Grafik", delegate { OnDbColumnClick(4); }));
-        miSort.MenuItems.Add(new MenuItem("Arbeitsspeicher", delegate { OnDbColumnClick(5); }));
-        miSort.MenuItems.Add(new MenuItem("Datum, neueste zuerst", delegate { dbSortCol = -1; dbSortAsc = true; FillDbList(); }));
-        MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
-        MenuItem miOpen = new MenuItem("HTML-Bericht im Browser", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
-        MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
-        MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
-        MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
-        cm.MenuItems.AddRange(new MenuItem[] { miErgebnis, miHistory, miDashboard, miDashboardBase, miSetRef, new MenuItem("-"), miExpandAll, miCollapseAll, miSort, new MenuItem("-"), miRename, miOpen, miHtmlDash, miFolder, miExport, new MenuItem("-"), miDelete });
-        cm.Popup += delegate {
-            List<string> expandable = GetExpandableKeys();
-            miExpandAll.Enabled = expandable.Count > 0 && expandedGroups.Count < expandable.Count;
-            miCollapseAll.Enabled = expandable.Count > 0 && expandedGroups.Count > 0;
-            List<DbEntry> selL = DbMarkierte(), chkL = CheckedEntries();
-            int selN = selL.Count, chkN = chkL.Count;
-            miDashboard.Enabled = chkN >= 1 || selN >= 1;
-            miHistory.Enabled = (GetSelectedDeviceTarget() != null);
-            miSetRef.Enabled = selN == 1 || (selN == 0 && chkN == 1);
-            miDashboardBase.Enabled = selN == 1 || (selN == 0 && chkN == 1);
-            DbEntry selTarget = null;
-            if (selN == 1) selTarget = selL[0];
-            else if (chkN == 1) selTarget = chkL[0];
-            miRename.Enabled = DbMarkiertesGeraet() != null || (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
-            miOpen.Enabled = selN == 1; miFolder.Enabled = selN == 1; miErgebnis.Enabled = selN == 1 && !selL[0].IsReference;
-            miExport.Enabled = selN == 1 || (selN == 0 && chkN == 1);
-            miDelete.Enabled = chkN >= 1 || selN >= 1;
-            miDelete.Text = chkN > 1 ? String.Format("Angehakte Läufe entfernen ({0})", chkN) : "Aus Datenbank entfernen";
-        };
-        lvDb.ContextMenu = cm;
+        lvDb.ContextMenu = DbMenue(false);
 
         // Detailbereich rechts: der markierte Lauf mit den Aktionen, die bis v4.09 im Menü "Aktionen" standen
         dbDetail = new DetailKarte(); dbDetail.Zeichne = ZeichneDbDetail; dbDetail.AutoScroll = true; dbDetail.Padding = new Padding(0);
@@ -15090,6 +15061,56 @@ public partial class DiagGui
         dbSeite.Fuege(lvDb, dbDetail, dbFuss);
         FillDbList();
         return dbSeite.Seite;
+    }
+
+    // Kontextmenü eines Laufs oder Geräts, für die Tabelle und (liste) für die Geräteliste neben dem Ergebnis
+    internal ContextMenu DbMenue(bool liste)
+    {
+        ContextMenu cm = new ContextMenu();
+        MenuItem miErgebnis = new MenuItem("Ergebnis ansehen", delegate { DbZeile gz = DbMarkiertesGeraet(); DbEntry s = gz != null ? gz.Neu : SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); });
+        MenuItem miDashboard = new MenuItem("Vergleichen", delegate { VergleicheAuswahl(); });
+        MenuItem miHistory = new MenuItem("Verlauf des Geräts", delegate { OpenDeviceHistory(); });
+        MenuItem miHtmlDash = new MenuItem("HTML-Dashboard im Browser", delegate { OpenDashboard(); });
+        MenuItem miSetRef = new MenuItem("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
+        MenuItem miDashboardBase = new MenuItem("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
+        MenuItem miExpandAll = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); });
+        MenuItem miCollapseAll = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); });
+        MenuItem miSort = new MenuItem("Sortieren nach");
+        miSort.MenuItems.Add(new MenuItem("Prozessor", delegate { OnDbColumnClick(3); }));
+        miSort.MenuItems.Add(new MenuItem("Grafik", delegate { OnDbColumnClick(4); }));
+        miSort.MenuItems.Add(new MenuItem("Arbeitsspeicher", delegate { OnDbColumnClick(5); }));
+        miSort.MenuItems.Add(new MenuItem("Datum, neueste zuerst", delegate { dbSortCol = -1; dbSortAsc = true; FillDbList(); }));
+        MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
+        MenuItem miOpen = new MenuItem("HTML-Bericht im Browser", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
+        MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
+        MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
+        MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
+        cm.MenuItems.AddRange(new MenuItem[] { miErgebnis, miHistory, miDashboard, miDashboardBase, miSetRef, new MenuItem("-") });
+        // Auf- und Zuklappen und Sortieren stehen in der Geräteliste im Menü "Verwalten"
+        if (!liste) cm.MenuItems.AddRange(new MenuItem[] { miExpandAll, miCollapseAll, miSort, new MenuItem("-") });
+        cm.MenuItems.AddRange(new MenuItem[] { miRename, miOpen, miHtmlDash, miFolder, miExport, new MenuItem("-"), miDelete });
+        cm.Popup += delegate {
+            List<string> expandable = GetExpandableKeys();
+            miExpandAll.Enabled = expandable.Count > 0 && expandedGroups.Count < expandable.Count;
+            miCollapseAll.Enabled = expandable.Count > 0 && expandedGroups.Count > 0;
+            List<DbEntry> selL = DbMarkierte(), chkL = CheckedEntries();
+            int selN = selL.Count, chkN = chkL.Count;
+            miDashboard.Enabled = chkN >= 1 || selN >= 1;
+            miHistory.Enabled = (GetSelectedDeviceTarget() != null);
+            miSetRef.Enabled = selN == 1 || (selN == 0 && chkN == 1);
+            miDashboardBase.Enabled = selN == 1 || (selN == 0 && chkN == 1);
+            DbEntry selTarget = null;
+            if (selN == 1) selTarget = selL[0];
+            else if (chkN == 1) selTarget = chkL[0];
+            miRename.Enabled = DbMarkiertesGeraet() != null || (selTarget != null && !selTarget.IsReference && (selN == 1 || (selN == 0 && chkN == 1)));
+            miOpen.Enabled = selN == 1; miFolder.Enabled = selN == 1; miErgebnis.Enabled = DbMarkiertesGeraet() != null || (selN == 1 && !selL[0].IsReference);
+            miExport.Enabled = selN == 1 || (selN == 0 && chkN == 1);
+            // In der Geräteliste stehen Haken für den Vergleich; dort gilt Entfernen nur dem markierten Lauf
+            if (liste) chkN = 0;
+            miDelete.Enabled = chkN >= 1 || selN >= 1;
+            miDelete.Text = chkN > 1 ? String.Format("Angehakte Läufe entfernen ({0})", chkN) : "Aus Datenbank entfernen";
+        };
+        return cm;
     }
 
     // Schmale Liste (ab v4.15, Deck-Karte 239): Bis v4.14 blieben alle Messspalten stehen, und der Gerätename schrumpfte im
@@ -15221,6 +15242,52 @@ public partial class DiagGui
         return z;
     }
 
+    // gespeicherte Läufe ohne die Referenzen
+    int LaufAnzahl { get { int n = 0; foreach (DbEntry e in db) if (!e.IsReference) n++; return n; } }
+
+    // Läufe je Gerät, neueste zuerst; "REF" sind die Referenzen und stehen nicht in der Reihenfolge der Geräte
+    Dictionary<string, List<DbEntry>> DbGruppen(out List<string> geraete)
+    {
+        Dictionary<string, List<DbEntry>> m = new Dictionary<string, List<DbEntry>>(); geraete = new List<string>();
+        foreach (DbEntry e in db)
+        {
+            string k = DbKey(e); List<DbEntry> l;
+            if (!m.TryGetValue(k, out l)) { l = new List<DbEntry>(); m[k] = l; if (k != "REF") geraete.Add(k); }
+            l.Add(e);
+        }
+        foreach (List<DbEntry> l in m.Values) l.Sort(delegate(DbEntry a, DbEntry b) { return String.Compare(b.Datum, a.Datum, StringComparison.Ordinal); });
+        return m;
+    }
+
+    static DbEntry DbLeitReferenz(List<DbEntry> l) { foreach (DbEntry e in l) if (e.DisplayName.IndexOf("Median", StringComparison.OrdinalIgnoreCase) >= 0) return e; return l[0]; }
+
+    // ab v4.17 steht die Zeile für das Gerät: Werte aus dem neuesten Lauf mit Benchmark, darunter alle Läufe
+    DbZeile NeueGeraetezeile(string k, List<DbEntry> laeufe)
+    {
+        DbEntry neu = laeufe[0], bench = DbGeraetWert(laeufe, 2), befund = DbGeraetWert(laeufe, 9);
+        // ab v4.15: ein eigener Name (auch aus einem älteren Lauf) vor dem Namen, den ein Lauf selbst eingesetzt hat
+        string name = "";
+        foreach (DbEntry e in laeufe) if (!String.IsNullOrEmpty(e.Name) && DbEntry.KurzName(e.Name, e.Computer) == e.Name) { name = e.Name; break; }
+        if (name.Length == 0) foreach (DbEntry e in laeufe) if (!String.IsNullOrEmpty(e.Name)) { name = e.DisplayName; break; }
+        if (String.IsNullOrEmpty(name)) name = !String.IsNullOrEmpty(neu.DisplayName) ? neu.DisplayName : (!String.IsNullOrEmpty(neu.Computer) ? neu.Computer : "System");
+        DbZeile z = NeueDbZeile(bench, name, k, true, laeufe.Count);
+        z.Geraet = true; z.Neu = neu; z.Bench = DbHatBench(bench) ? bench : null; z.Befund = befund.Befunde.Length > 0 ? befund : null;
+        foreach (DbEntry e in laeufe) if (DbHardware(e).Length > 0) { z.Hw = e; break; }
+        z.Hinweis = DbGeraetHinweis(z);
+        if (z.Haken == 0 && !z.Offen) foreach (DbEntry e in laeufe) if (dbHaken.Contains(e.Path)) { z.Haken = 2; break; }
+        return z;
+    }
+
+    // Klick auf ein Kästchen. Am zugeklappten Gerät hebt er auch die Haken seiner älteren Läufe auf, sonst gilt er dem Lauf
+    // der Zeile (beim Gerät dem neuesten mit Benchmark).
+    bool SchalteHaken(DbZeile z)
+    {
+        if (z == null || z.E == null || String.IsNullOrEmpty(z.E.Path)) return false;
+        if (z.Haken == 2) { foreach (DbEntry e in db) if (DbKey(e) == z.Key) dbHaken.Remove(e.Path); }
+        else if (!dbHaken.Remove(z.E.Path)) dbHaken.Add(z.E.Path);
+        return true;
+    }
+
     internal void FillDbList()
     {
         if (lvDb == null) return;
@@ -15229,26 +15296,7 @@ public partial class DiagGui
         List<string> selKeys = new List<string>();
         foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null) selKeys.Add(DbMarkSchluessel(d)); }
 
-        Dictionary<string, List<DbEntry>> grpMap = new Dictionary<string, List<DbEntry>>();
-        List<string> orderedKeys = new List<string>();
-
-        foreach (DbEntry e in db)
-        {
-            string k = DbKey(e);
-            if (!grpMap.ContainsKey(k))
-            {
-                grpMap[k] = new List<DbEntry>();
-                if (k != "REF") orderedKeys.Add(k);
-            }
-            grpMap[k].Add(e);
-        }
-
-        foreach (KeyValuePair<string, List<DbEntry>> kv in grpMap)
-        {
-            kv.Value.Sort(delegate(DbEntry a, DbEntry b) {
-                return String.Compare(b.Datum, a.Datum, StringComparison.Ordinal);
-            });
-        }
+        List<string> orderedKeys; Dictionary<string, List<DbEntry>> grpMap = DbGruppen(out orderedKeys);
 
         // ab v4.17 sortiert die Liste Geräte nach dem, was ihre Zeile zeigt: Datum des letzten Laufs, Messwerte des neuesten
         // Laufs mit Benchmark, Befunde des neuesten Laufs mit Befunden
@@ -15276,21 +15324,10 @@ public partial class DiagGui
 
             if (k == "REF")
             {
-                DbEntry refRep = null;
-                foreach (DbEntry re in entries)
-                {
-                    if (re.DisplayName.IndexOf("Median", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        refRep = re;
-                        break;
-                    }
-                }
-                if (refRep == null) refRep = entries[0];
-
                 if (entries.Count == 1) lvDb.Zeilen.Add(NeueDbZeile(entries[0], entries[0].DisplayName, k, true, 1));
                 else
                 {
-                    DbZeile kopf = NeueDbZeile(refRep, "Referenz-Systeme", k, true, entries.Count);
+                    DbZeile kopf = NeueDbZeile(DbLeitReferenz(entries), "Referenz-Systeme", k, true, entries.Count);
                     lvDb.Zeilen.Add(kopf);
                     if (kopf.Offen) foreach (DbEntry e in entries) lvDb.Zeilen.Add(NeueDbZeile(e, e.DisplayName, k, false, 1));
                 }
@@ -15298,52 +15335,37 @@ public partial class DiagGui
             else
             {
                 geraete++;
-                DbEntry newest = entries[0];
-                // ab v4.15: ein eigener Name (auch aus einem älteren Lauf) vor dem Namen, den ein Lauf selbst eingesetzt hat
-                string devName = "";
-                foreach (DbEntry e in entries) if (!String.IsNullOrEmpty(e.Name) && DbEntry.KurzName(e.Name, e.Computer) == e.Name) { devName = e.Name; break; }
-                if (devName.Length == 0) foreach (DbEntry e in entries) if (!String.IsNullOrEmpty(e.Name)) { devName = e.DisplayName; break; }
-                if (String.IsNullOrEmpty(devName))
-                {
-                    devName = !String.IsNullOrEmpty(newest.DisplayName) ? newest.DisplayName : (!String.IsNullOrEmpty(newest.Computer) ? newest.Computer : "System");
-                }
-
-                // ab v4.17 steht die Zeile für das Gerät: Werte aus dem neuesten Lauf mit Benchmark, darunter alle Läufe
-                DbEntry bench = DbGeraetWert(entries, 2), befund = DbGeraetWert(entries, 9);
-                DbZeile kopf = NeueDbZeile(bench, devName, k, true, entries.Count);
-                kopf.Geraet = true; kopf.Neu = newest; kopf.Bench = DbHatBench(bench) ? bench : null; kopf.Befund = befund.Befunde.Length > 0 ? befund : null;
-                foreach (DbEntry e in entries) if (DbHardware(e).Length > 0) { kopf.Hw = e; break; }
-                kopf.Hinweis = DbGeraetHinweis(kopf);
+                DbZeile kopf = NeueGeraetezeile(k, entries);
                 lvDb.Zeilen.Add(kopf);
                 if (kopf.Offen) for (int i = 0; i < entries.Count; i++) lvDb.Zeilen.Add(NeueDbZeile(entries[i], entries[i].DisplayName, k, false, 1));
             }
         }
 
-        // Haken gelten nur für sichtbare Zeilen (wie bisher): Beim Zuklappen eines Geräts entfallen die seiner älteren Läufe
-        HashSet<string> sichtbar = new HashSet<string>();
-        foreach (ListenZeile z in lvDb.Zeilen) sichtbar.Add(((DbZeile)z).E.Path);
-        dbHaken.IntersectWith(sichtbar);
+        // ab v4.22 bleiben Haken beim Zuklappen erhalten; das Kästchen des Geräts zeigt sie als teilweise angehakt
+        HashSet<string> vorhanden = new HashSet<string>();
+        foreach (DbEntry e in db) vorhanden.Add(e.Path);
+        dbHaken.IntersectWith(vorhanden);
         lvDb.SortSpalte = dbSortCol < 0 ? 1 : dbSortCol; lvDb.SortAuf = dbSortCol < 0 ? false : dbSortAsc;
         lvDb.Aktualisiere();
         List<ListenZeile> wieder = new List<ListenZeile>();
         foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains(DbMarkSchluessel(d))) wieder.Add(z); }
         lvDb.MarkiereMehrere(wieder);
 
-        int laeufe = 0; foreach (DbEntry e in db) if (!e.IsReference) laeufe++;
-        SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(laeufe, "Lauf", "Läufe"));
+        SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(LaufAnzahl, "Lauf", "Läufe"));
         // ab v4.15 kein zweites Mal der Datenordner im Kopf: Er steht vollständig im Fuß der Seite (Deck-Karte 239)
         SetText(dbSeite.Unter, "");
         UpdateToggleGroupsButton();
-        if (navDb != null) { navDb.Desc = db.Count + " Systeme, vergleichen und verwalten"; navDb.Invalidate(); }
         UpdateDbButtons();
+        FillGeraete();
     }
 
     List<DbEntry> CheckedEntries()
     {
         List<DbEntry> l = new List<DbEntry>();
         if (lvDb == null) return l;
-        // in der Reihenfolge der Liste; eine Zeile je Lauf
+        // in der Reihenfolge der Liste; eine Zeile je Lauf. Läufe zugeklappter Geräte folgen am Ende.
         foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = z as DbZeile; if (d != null && d.E != null && dbHaken.Contains(d.E.Path) && !l.Contains(d.E)) l.Add(d.E); }
+        foreach (DbEntry e in db) if (dbHaken.Contains(e.Path) && !l.Contains(e)) l.Add(e);
         return l;
     }
 
@@ -15712,9 +15734,11 @@ public partial class DiagGui
     internal bool DbTaste(Keys k)
     {
         if (lvDb == null) return false;
-        if (k == Keys.F2 && lvDb.Markiert.Count == 1) { RenameSelectedEntry(); return true; }
+        ZeilenListe lv = DbListe; bool liste = lv == lvGer;
+        if (k == Keys.F2 && lv.Markiert.Count == 1) { RenameSelectedEntry(); return true; }
+        if (k == Keys.Delete && liste) { if (DbMarkierte().Count == 1) DeleteSelected(true); return true; }
         if (k == Keys.Delete && (lvDb.Markiert.Count > 0 || CheckedEntries().Count > 0)) { DeleteSelected(true); return true; }
-        if (k == Keys.Space && lvDb.Markiert.Count > 1)
+        if (k == Keys.Space && !liste && lvDb.Markiert.Count > 1)
         {
             List<string> pfade = new List<string>();
             foreach (ListenZeile z in lvDb.Markiert) { DbZeile d = z as DbZeile; if (d != null && d.E != null && !String.IsNullOrEmpty(d.E.Path) && !pfade.Contains(d.E.Path)) pfade.Add(d.E.Path); }
@@ -15732,7 +15756,8 @@ public partial class DiagGui
     // ab v4.14 mit markierteOhneHaken (Taste Entf): ohne angehakte Läufe gelten alle markierten, nicht nur genau einer.
     void DeleteSelected(bool markierteOhneHaken = false)
     {
-        List<DbEntry> sel = CheckedEntries();
+        // Neben dem Ergebnis stehen Haken für den Vergleich: dort gilt nur der markierte Lauf
+        List<DbEntry> sel = DbListe == lvGer ? new List<DbEntry>() : CheckedEntries();
         if (sel.Count == 0 && (DbMarkierte().Count == 1 || markierteOhneHaken))
             foreach (DbEntry m in DbMarkierte()) if (!String.IsNullOrEmpty(m.Path) && !sel.Contains(m)) sel.Add(m);
         if (sel.Count == 0) return;
@@ -18340,6 +18365,9 @@ public partial class DiagGui
         tabs.SetText(0, String.Format("Befunde ({0})", lvFind.Items.Count));
     }
 
+    // Kurzform (CPU, RAM), wenn der ausgeschriebene Name nicht in die Breite passt, etwa neben der Geräteliste
+    static string GruppenNameFuer(Graphics g, string s, Font f, int w) { string n = GruppenName(s); return (s == "CPU" || s == "RAM") && Mal.Breite(g, n, f) > w ? s : n; }
+
     static string GroupName(string g)
     {
         if (g == "CPU") return "Prozessor"; if (g == "RAM") return "Arbeitsspeicher"; if (g == "GPU") return "Grafik";
@@ -18653,11 +18681,9 @@ public partial class DiagGui
         }
     }
     internal ErgebnisDaten erg;                                              // gezeigter Lauf
-    internal ErgebnisDaten ergEigen;                                         // letzter Lauf dieses PCs (Eintrag "Ergebnis" der Seitenleiste)
+    internal ErgebnisDaten ergEigen;                                         // letzter Lauf dieses PCs (Eintrag "Ergebnisse" der Seitenleiste)
     internal int ergebnisPage = -1, ergebnisAufbauten;
     internal NavItem navErgebnis;
-    // Zustand des Eintrags für Tests: Visible eines Elements ist falsch, solange das Fenster nicht angezeigt wird
-    internal bool ergebnisNavSichtbar;
     bool ergVeraltet, ergBewegung;
     // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
     internal int ergBefund, ergAbschnitt = -1;                               // Abschnitt der Details, -1 = der erste
@@ -18672,7 +18698,7 @@ public partial class DiagGui
         lblDashMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblDashMeta.AutoSize = false; lblDashMeta.AutoEllipsis = true; lblDashMeta.TextAlign = ContentAlignment.MiddleLeft;
         btnErgLauf = UI.Secondary("Lauf");
         btnErgLauf.Click += delegate { ZeigeLaufwahl(); };
-        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Läufe anderer Geräte öffnet ein Doppelklick auf der Seite Datenbank.");
+        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Andere Geräte stehen links in der Geräteliste.");
         btnDashAgain = UI.Secondary("Erneut messen");
         btnDashAgain.Click += delegate { ErneutMessen(); };
         Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
@@ -18682,6 +18708,8 @@ public partial class DiagGui
         btnErgRef = UI.Secondary("Referenz");
         btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
         Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
+        // Mit GrowOnly (Vorgabe) blieb der Knopf in v4.21 so breit wie der längste Text, den er einmal trug
+        btnErgRef.AutoSizeMode = AutoSizeMode.GrowAndShrink; btnErgLauf.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
 
         ergReiter = new ReiterLeiste(); ergReiter.BackColor = UI.Bg; ergReiter.Tipp = tip;
@@ -18991,16 +19019,15 @@ public partial class DiagGui
         }
     }
 
-    // Eintrag in der Seitenleiste: sichtbar, sobald es ein Ergebnis dieses PCs gibt, mit der Punktzahl als Pille
+    // Eintrag in der Seitenleiste: die Punktzahl dieses PCs als Pille. Ab v4.22 immer sichtbar, weil er auch zu den Läufen
+    // anderer Geräte führt (bis v4.21 erst mit einem Ergebnis dieses PCs, daneben der eigene Eintrag Datenbank).
     void SetzeErgebnisNav()
     {
         if (navErgebnis == null) return;
         ErgebnisDaten d = ergEigen; bool da = d != null;
         string h = da && d.Score > 0 ? d.Score.ToString("N0", Mal.De) : "";
         if (navErgebnis.Hint != h) { navErgebnis.Hint = h; navErgebnis.Invalidate(); }
-        ergebnisNavSichtbar = da;
-        navErgebnis.Visible = da;
-        if (da) Tip(navErgebnis, "Ergebnis: " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ") mit allen Befunden, Messwerten, Sensoren und dem Verlauf.");
+        Tip(navErgebnis, !da ? "Ergebnisse aller gespeicherten Geräte ansehen, vergleichen und verwalten. Von diesem PC gibt es noch keinen Lauf." : "Ergebnisse aller Geräte ansehen und vergleichen. Zuerst erscheint " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ").");
     }
 
     // Letzter Lauf dieses PCs aus der Datenbank als Ergebnis (nach dem Programmstart, nach Änderungen an der Datenbank
@@ -19026,8 +19053,8 @@ public partial class DiagGui
         SetzeErgebnisNav();
         if (curPage == ergebnisPage && ergebnisPage >= 0)
         {
-            if (erg == null) ShowPage(0);
-            else FuelleErgebnis();
+            if (erg == null) ShowPage(9);
+            else { FuelleErgebnis(); ZeigeGerStand(); }
         }
     }
 
@@ -19057,13 +19084,14 @@ public partial class DiagGui
         else ShowPage(ergebnisPage);
     }
 
-    // Eintrag der Seitenleiste zur Seite: der eigene letzte Lauf gehört zu "Ergebnis", jeder andere zur Datenbank
+    // Lauf eines anderen Geräts: ohne "Erneut messen" und ohne das Netzteil dieses PCs
     internal bool ErgFremd { get { return erg != null && !Object.ReferenceEquals(erg, ergEigen) && (ergEigen == null || ergEigen.Eintrag == null || erg.Eintrag == null || ergEigen.Eintrag.GeraetKey != erg.Eintrag.GeraetKey); } }
     void SetzeNavWahl()
     {
-        bool fremd = curPage == ergebnisPage && ErgFremd;
-        for (int k = 0; k < nav.Count; k++) nav[k].Selected = (k == curPage) || (k == 9 && (fremd || (curPage >= 0 && curPage == vergleichPage)));
-        if (navErgebnis != null) navErgebnis.Selected = curPage == ergebnisPage && !fremd;
+        for (int k = 0; k < nav.Count; k++) nav[k].Selected = k == curPage;
+        // Ergebnis, Vergleich und die Tabelle aller Geräte gehören zu einem Eintrag
+        if (navErgebnis != null) navErgebnis.Selected = curPage == 9 || GerSeite;
+        ZeigeGerStand();
     }
 
     // Auswahl eines Laufs desselben Geräts, neuester zuerst
@@ -19078,9 +19106,9 @@ public partial class DiagGui
             if (k.Length > 0) t += "   " + k;
             MenuItem mi = new MenuItem(t, delegate { ZeigeLauf(e, -1); }); mi.Checked = erg.Eintrag != null && e.Path == erg.Eintrag.Path; mi.RadioCheck = true; m.MenuItems.Add(mi);
         }
-        if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere auf der Seite Datenbank ...", l.Count - n), delegate { ShowPage(9); }));
+        if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere in der Geräteliste ...", l.Count - n), delegate { OeffneGeraete(DbKey(erg.Eintrag)); }));
         if (n > 0) m.MenuItems.Add(new MenuItem("-"));
-        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { ShowPage(9); }));
+        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { OeffneGeraete(); }));
         return m;
     }
     void ZeigeLaufwahl() { if (erg != null) LaufMenue().Show(btnErgLauf, new Point(0, btnErgLauf.Height + UI.S(2))); }
@@ -19404,7 +19432,8 @@ public partial class DiagGui
             int x = q.Right + UI.S(14), b = r.Right - UI.S(16) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + (kh - h1 - h2 - UI.S(20)) / 2; bool da = !double.IsNaN(p[i]);
             string z = da ? Mal.Zahl(p[i] * l.Anteil, 0) + " %" : ""; int zw = Mal.Breite(g, z, Mal.F(14f, true)) + UI.S(2);
             Mal.Zeile(g, z, Mal.F(14f, true), UI.Text, new Rectangle(x + b - zw, ty, zw, h1), 1);
-            Mal.Zeile(g, n[i], Mal.F(10.5f, true), UI.Text, new Rectangle(x, ty, b - zw - UI.S(6), h1), -1);
+            string name = n[i]; if (i == 1) foreach (string kurz in new string[] { "Büro, Desktop", "Büro" }) if (Mal.Breite(g, name, Mal.F(10.5f, true)) > b - zw - UI.S(6)) name = kurz;
+            Mal.Zeile(g, name, Mal.F(10.5f, true), UI.Text, new Rectangle(x, ty, b - zw - UI.S(6), h1), -1);
             if (da) { double max = Math.Max(125, p[i] * 1.04); Mal.Balken(g, new Rectangle(x, ty + h1 + UI.S(5), b, UI.S(8)), p[i] / max * l.Anteil, UI.Accent, 100 / max); }
             Mal.Zeile(g, da ? t[i] : "nicht alle Teile gemessen", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + UI.S(19), b, h2), -1);
             l.Treffer(r, "", "Prozent der Referenz, gewichtet nach Einsatz. " + lang[i], null);
@@ -19844,7 +19873,7 @@ public partial class DiagGui
             Mal.Zeile(g, double.IsNaN(h.Pct) ? (da ? "?" : "") : Mal.Zahl(h.Pct, 0), Mal.F(eng ? 11f : 13f, true), UI.Text, Rectangle.Round(b), 0);
             List<KeyValuePair<DbEntry, double>> rang = Rangliste(s); int platz = Platz(rang);
             int x = (int)b.Right + UI.S(14), tw = r.Right - UI.S(10) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + (kh - h1 - 2 * h2 - UI.S(4)) / 2;
-            Mal.Zeile(g, GruppenName(s), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
+            Mal.Zeile(g, GruppenNameFuer(g, s, Mal.F(10f, true), tw), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
             Mal.Zeile(g, h.Geraet, Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + UI.S(2), tw, h2), -1);
             Mal.Zeile(g, !da ? "nicht gemessen" : platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : "", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + h2 + UI.S(4), tw, h2), -1);
             Leinwand.Feld f = l.Treffer(r, "Komponente " + s, h.Geraet + (double.IsNaN(h.Pct) ? (da ? ". Ohne Vergleich mit der Referenz." : ". In diesem Lauf nicht gemessen.") : ". " + Mal.Zahl(h.Pct, 0) + " % der Referenz, der Strich steht bei 100 %."), da ? (Action)delegate { ergKomponente = s; ergMess = ""; OrdneErgebnis(true); } : null); f.Radius = 10;
@@ -20463,7 +20492,7 @@ public partial class DiagGui
             List<double> xs = new List<double>(), ys = new List<double>(); string erstes = ""; double erster = double.NaN, letzter = double.NaN;
             foreach (DbEntry e in b) { double v = HauptwertVon(e, s); if (double.IsNaN(v)) continue; if (double.IsNaN(erster)) { erster = v; erstes = TagInReihe(b, b.IndexOf(e)); } letzter = v; xs.Add((DatumVon(e.Datum) - t0).TotalDays); ys.Add(v); }
             int x = r.X + UI.S(16), bw = r.Width - UI.S(32), h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), ty = r.Y + UI.S(14); string z = double.IsNaN(letzter) ? "" : Mal.Wert(letzter, RangEinheit(s)); int zw = Mal.Breite(g, z, Mal.F(10f, true)) + UI.S(2);
-            Mal.Symbol(g, Mal.KomponenteSymbol(s), 10f, c, new Rectangle(x, ty, UI.S(16), h1)); Mal.Zeile(g, GruppenName(s), Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, z, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1);
+            Mal.Symbol(g, Mal.KomponenteSymbol(s), 10f, c, new Rectangle(x, ty, UI.S(16), h1)); Mal.Zeile(g, GruppenNameFuer(g, s, Mal.F(9.5f, true), bw - UI.S(26) - zw), Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, z, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1);
             if (xs.Count > 0) Diagramm.Mini(g, new Rectangle(x, ty + h1 + UI.S(8), bw, UI.S(66)), xs, ys, c, double.NaN);
             string t = xs.Count == 0 ? "nicht gemessen" : xs.Count == 1 ? "ein Messwert" : Mal.Abstand(letzter, erster) == "0,0 %" ? "unverändert seit " + erstes : Mal.Abstand(letzter, erster) + " seit " + erstes;
             Mal.Zeile(g, t, Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1);
@@ -20508,7 +20537,7 @@ public partial class DiagGui
             Mal.Zeile(g, an ? "gezeigt" : "Öffnen", Mal.F(9.5f, false), an ? UI.Muted : UI.Accent, new Rectangle(r.Right - p - wO, zy, wO, zh), 1);
             l.Treffer(z, "Lauf " + k, ModuleKurz(e.Module) + ". " + gt + "." + (an ? "" : " Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); }); zy += zh;
         }
-        if (alle.Count > MAX) Mal.Zeile(g, String.Format("und {0} ältere, siehe Seite Datenbank", alle.Count - MAX), Mal.F(9f, false), UI.Muted, new Rectangle(x0, zy, b, UI.S(26)), -1);
+        if (alle.Count > MAX) Mal.Zeile(g, String.Format("und {0} ältere, siehe Geräteliste", alle.Count - MAX), Mal.F(9f, false), UI.Muted, new Rectangle(x0, zy, b, UI.S(26)), -1);
         return r.Height;
     }
 }
@@ -20846,7 +20875,7 @@ public partial class DiagGui
         vglSeite = new Panel(); vglSeite.BackColor = UI.Bg; vglSeite.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
         lblVglTitel = Lbl("Vergleich", UI.SchriftTitel, true, UI.Text); lblVglMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblVglMeta.AutoSize = false; lblVglMeta.AutoEllipsis = true; lblVglMeta.TextAlign = ContentAlignment.MiddleLeft;
         btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt den neuesten Lauf eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
-        btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { ShowPage(9); }; Tip(btnVglWahl, "Zur Datenbank: Läufe anhaken und \u201EVergleichen\u201C wählen.");
+        btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { OeffneGeraete(); }; Tip(btnVglWahl, "Öffnet die Geräteliste: Jeder angehakte Lauf steht im Vergleich.");
         btnVglWeiter = UI.Secondary("HTML-Dashboard"); btnVglWeiter.Click += delegate { List<string> p = new List<string>(); foreach (DbEntry e in vglLaeufe) p.Add(e.Path); HtmlDashboard(p, false); };
         Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Weitergeben oder für mehr als sechs Läufe.");
         foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglPlus, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
@@ -20866,7 +20895,9 @@ public partial class DiagGui
             for (int versuch = 0; versuch < 3; versuch++)
             {
                 int w = SeitenBreite(), h = UI.S(36), rx = w; Size st = lblVglTitel.PreferredSize; h = Math.Max(h, st.Height); lblVglTitel.Location = new Point(0, (h - st.Height) / 2);
-                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl, btnVglPlus }) { Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
+                // Steht die Geräteliste daneben, braucht es keinen Knopf dorthin
+                ErgZeige(btnVglWahl, gerStand != GER_DANEBEN);
+                foreach (Button b in new Button[] { btnVglWeiter, btnVglWahl, btnVglPlus }) { if (!ErgSoll(b)) continue; Size s = b.PreferredSize; b.SetBounds(rx - s.Width, (h - s.Height) / 2, s.Width, s.Height); rx -= s.Width + UI.S(8); }
                 lblVglMeta.SetBounds(st.Width + UI.S(12), 0, Math.Max(10, rx - st.Width - UI.S(16)), h); int y = h + UI.S(10); vglReiter.SetBounds(0, y, w, UI.S(46)); y += vglReiter.Height + UI.S(UI.Abstand3); bool breiter = vglFlaeche.Width != w; vglFlaeche.Location = new Point(0, y); if (breiter) vglFlaeche.Width = w;
                 if (neu || breiter) vglFlaeche.Neu(); neu = false; Size g = new Size(w, y + vglFlaeche.Height + UI.S(4)); if (vglSeite.Size != g) vglSeite.Size = g; if (SeitenBreite() == w) break;
             }
@@ -20883,7 +20914,29 @@ public partial class DiagGui
         if (r.Count < 2) { DbEntry eigen = null; foreach (DbEntry e in LaeufeVon(GetCurrentPcLastRun())) if (e.HasBench) eigen = e; if (eigen != null && !r.Contains(eigen)) r.Insert(0, eigen); }
         if (r.Count < 2) foreach (DbEntry e in NeuesteJeGeraet()) { if (r.Count >= 4) break; bool da = false; foreach (DbEntry x in r) if (x.GeraetKey == e.GeraetKey) da = true; if (!da) r.Add(e); }
         if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keinen Lauf mit Benchmark.", "Vergleich", this); return; }
-        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r; vglFarben.Clear(); vglReiter.Setze(VGL_UEBERSICHT); ZeigeVglStand();
+        SetzeVergleich(r, true);
+    }
+
+    // Übernimmt die Auswahl. neu = false: Farben und Reiter des gezeigten Vergleichs bleiben.
+    void SetzeVergleich(List<DbEntry> r, bool neu)
+    {
+        if (running || vergleichPage < 0 || r.Count == 0) return;
+        r = AktuelleEintraege(r); if (r.Count == 0) return;
+        vglGewaehlt = r.Count; if (r.Count > Mal.ReihenMax) r.RemoveRange(Mal.ReihenMax, r.Count - Mal.ReihenMax); vglLaeufe = r; if (neu) { vglFarben.Clear(); vglReiter.Setze(VGL_UEBERSICHT); } ZeigeVglStand();
+    }
+
+    // Nach dem Neuladen der Datenbank sind alle Einträge neue Objekte: Läufe über den Pfad wiederfinden, entfernte fallen weg.
+    // Bis v4.21 zeigte der Vergleich einen entfernten Lauf weiter und nahm denselben Lauf ein zweites Mal auf.
+    // Der gezeigte Lauf (erg.Eintrag) kann aus einer früheren Ladung stammen, deshalb gilt das auch für eine neue Auswahl.
+    List<DbEntry> AktuelleEintraege(List<DbEntry> alt) { List<DbEntry> r = new List<DbEntry>(); foreach (DbEntry a in alt) foreach (DbEntry e in db) if (e.Path == a.Path) { if (!r.Contains(e)) r.Add(e); break; } return r; }
+
+    void ErneuereVergleich()
+    {
+        if (vglLaeufe.Count == 0) return;
+        List<DbEntry> r = AktuelleEintraege(vglLaeufe);
+        vglDaten.Clear(); vglLaeufe = r; vglGewaehlt = r.Count;
+        if (curPage != vergleichPage || vergleichPage < 0) return;
+        if (r.Count > 1) ZeigeVglStand(); else { dbHaken.Clear(); FillDbList(); ZeigeEinzeln(r.Count == 1 ? r[0] : null); }
     }
 
     // Kopfzeile, Farben und Inhalt nach jeder Änderung der Auswahl
@@ -20892,7 +20945,10 @@ public partial class DiagGui
         List<string> weg = new List<string>(); foreach (string k in vglFarben.Keys) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.Path == k; if (!da) weg.Add(k); } foreach (string k in weg) vglFarben.Remove(k);
         foreach (DbEntry x in vglLaeufe) if (!vglFarben.ContainsKey(x.Path)) { int f = 0; while (vglFarben.ContainsValue(f)) f++; vglFarben[x.Path] = f; }
         int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Lauf, weitere über Hinzufügen" : n + " Läufe, 100 % = " + VglName(0));
+        // Haken der Geräteliste und Läufe des Vergleichs sind dasselbe; nur über die Grenze hinaus angehakte bleiben zusätzlich stehen
+        if (vglGewaehlt <= n) dbHaken.Clear(); foreach (DbEntry x in vglLaeufe) dbHaken.Add(x.Path);
         btnVglPlus.Enabled = n < Mal.ReihenMax; if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
+        FillDbList();
     }
     Color VglFarbe(int i) { int f; return Mal.Reihe(vglFarben.TryGetValue(vglLaeufe[i].Path, out f) ? f : i); }
 
@@ -20907,7 +20963,7 @@ public partial class DiagGui
         foreach (DbEntry e in NeuesteJeGeraet()) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.GeraetKey == e.GeraetKey; if (da || n >= 25) continue; DbEntry ziel = e; m.MenuItems.Add(new MenuItem(e.DisplayName + "   " + DbEntry.CleanCpuName(e.Cpu) + "   " + DatumKurz(e.Datum), delegate { VglDazu(ziel); })); n++; }
         MenuItem r = new MenuItem("Referenz"); foreach (DbEntry e in db) if (e.IsReference && e.HasBench && !vglLaeufe.Contains(e)) { DbEntry ziel = e; r.MenuItems.Add(new MenuItem(e.DisplayName, delegate { VglDazu(ziel); })); }
         if (r.MenuItems.Count > 0) { if (n > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(r); }
-        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Datenbank wählen ...", delegate { ShowPage(9); })); return m;
+        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Geräteliste wählen ...", delegate { OeffneGeraete(); })); return m;
     }
 
     // Neuester Lauf mit Benchmark je Gerät, zuletzt gemessene zuerst
@@ -22296,6 +22352,356 @@ public partial class DiagGui
         List<string> lines; string res = RunHelperPumped("-MedianAktualisieren", out lines, 180);
         MessageBox.Show(this, MedianErgebnisText(res, lines), "Median-Referenz", MessageBoxButtons.OK, res.Length > 0 && !res.StartsWith("Keine") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         refGelesen.Clear(); FillRefLists(); ZeigeReferenzNeu();
+    }
+}
+// Geräteliste links neben Ergebnis und Vergleich (Teilklasse DiagGui, ab v4.22)
+public partial class DiagGui
+{
+    // Bis v4.21 waren Ergebnis, Datenbank und Vergleich drei getrennte Seiten. Jetzt steht links die Liste aller Geräte mit
+    // ihren Läufen und rechts, unverändert, die Ergebnisseite des gewählten Laufs. Ab zwei Haken zeigt die rechte Seite den
+    // Vergleich. Die Liste liegt neben dem Bildlaufbereich, nicht darin: Beide rollen für sich, und die Seiten rechts
+    // ordnen sich nach der verbleibenden Breite wie in einem schmaleren Fenster.
+    internal const int GER_AUS = 0, GER_DANEBEN = 1, GER_STREIFEN = 2, GER_DARUEBER = 3;
+    const int GerBreite = 276, GerStreifenBreite = 40;
+    internal CardPanel gerLeiste; internal GeraeteStreifen gerStreifen; internal ZeilenListe lvGer; internal TextBox txtGerSuche;
+    internal Button btnGerTabelle, btnGerVerwalten, btnGerZu, btnGerVergleich; internal LinkLabel lnkGerAuf; internal Label lblGerTitel, lblGerAnzahl, lblGerBand, lblGerMeldung;
+    internal int gerStand = GER_AUS;
+    internal bool gerZu;                 // vom Nutzer eingeklappt (Einstellung "GeraeteZu")
+    internal bool gerOffen;              // bei wenig Platz über der Seite aufgeklappt, bis ein Lauf gewählt ist
+    internal string gerSort = "Datum"; string gerGezeigt = ""; bool ordnetGeraete, fuelltGeraete, gerBandDa; internal System.Windows.Forms.Timer gerSchluss;
+
+    // Schmaler Streifen anstelle der Liste: ein Klick öffnet sie
+    public class GeraeteStreifen : Control
+    {
+        bool drueber;
+        public GeraeteStreifen()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            Cursor = Cursors.Hand; TabStop = true; AccessibleRole = AccessibleRole.PushButton; AccessibleName = "Geräteliste öffnen";
+        }
+        protected override void OnMouseEnter(EventArgs e) { drueber = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { drueber = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { e.Handled = true; OnClick(EventArgs.Empty); } base.OnKeyDown(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(UI.Bg);
+            using (GraphicsPath p = UI.Round(new RectangleF(0.5f, 0.5f, Width - 2, Height - 2), UI.SF(8)))
+            {
+                using (SolidBrush b = new SolidBrush(drueber ? UI.Mix(UI.Panel, UI.Text, 0.05) : UI.Panel)) g.FillPath(b, p);
+                using (Pen pen = new Pen(Focused ? UI.Accent : UI.Line, 1f)) g.DrawPath(pen, p);
+            }
+            Mal.Symbol(g, "\uE76C", 9f, UI.Accent, new Rectangle(0, UI.S(12), Width, UI.S(22)));
+            // Text von oben nach unten, mit GDI+ gedreht (TextRenderer kann das nicht)
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using (Font f = new Font("Segoe UI Semibold", 9.5f)) using (SolidBrush b = new SolidBrush(UI.Text)) using (StringFormat sf = new StringFormat(StringFormatFlags.DirectionVertical | StringFormatFlags.NoWrap))
+            {
+                sf.LineAlignment = StringAlignment.Center;
+                g.DrawString("Geräte", f, b, new RectangleF(0, UI.S(42), Width, Math.Max(0, Height - UI.S(50))), sf);
+            }
+        }
+    }
+
+    void BaueGeraeteliste()
+    {
+        gerZu = Convert.ToString(LiesEinstellung(SettingsFile, "GeraeteZu"), CultureInfo.InvariantCulture) == "True";
+        gerLeiste = new CardPanel(); gerLeiste.Padding = new Padding(0); gerLeiste.Width = UI.S(GerBreite); gerLeiste.Visible = false;
+        gerStreifen = new GeraeteStreifen(); gerStreifen.Width = UI.S(GerStreifenBreite); gerStreifen.Dock = DockStyle.Left; gerStreifen.Visible = false;
+        gerStreifen.Click += delegate { if (gerStand == GER_DARUEBER) { gerOffen = false; OrdneGeraete(); } else OeffneGeraete(); };
+        Tip(gerStreifen, "Öffnet die Liste aller Geräte und Läufe.");
+
+        lblGerTitel = Lbl("Geräte", 11.5f, true, UI.Text); lblGerAnzahl = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblGerAnzahl.AutoSize = false; lblGerAnzahl.AutoEllipsis = true; lblGerAnzahl.TextAlign = ContentAlignment.MiddleLeft;
+        btnGerZu = UI.Secondary("\uE76B"); btnGerZu.Font = new Font(UI.SymbolFontFamily, 8.5f); btnGerZu.AutoSize = false; btnGerZu.Padding = new Padding(0); btnGerZu.AccessibleName = "Geräteliste einklappen";
+        btnGerZu.Click += delegate { KlappeGeraeteZu(); }; Tip(btnGerZu, "Klappt die Geräteliste ein. Der Streifen am Rand öffnet sie wieder.");
+        btnGerTabelle = UI.Secondary("Tabelle"); btnGerTabelle.Click += delegate { ShowPage(9); };
+        Tip(btnGerTabelle, "Zeigt alle Geräte und Läufe als breite Tabelle mit Messwerten, nach jeder Spalte sortierbar.");
+        btnGerVerwalten = UI.Secondary("Verwalten  \u25BE"); btnGerVerwalten.Click += delegate { VerwaltenMenue().Show(btnGerVerwalten, new Point(0, btnGerVerwalten.Height + UI.S(2))); };
+        Tip(btnGerVerwalten, "Läufe importieren, mit dem Netzlaufwerk abgleichen und aufräumen, Liste sortieren. Was einem Lauf gilt, steht im Kontextmenü der Liste (rechte Maustaste).");
+        foreach (Button b in new Button[] { btnGerTabelle, btnGerVerwalten }) { b.Font = new Font("Segoe UI", 9f); b.Padding = new Padding(UI.S(4), UI.S(1), UI.S(4), UI.S(1)); }
+        txtGerSuche = new TextBox(); txtGerSuche.BorderStyle = BorderStyle.FixedSingle; txtGerSuche.BackColor = UI.Panel; txtGerSuche.ForeColor = UI.Text; txtGerSuche.Font = new Font("Segoe UI", 9.5f); txtGerSuche.AccessibleName = "Geräte suchen";
+        txtGerSuche.TextChanged += delegate { FillGeraete(); };
+        txtGerSuche.HandleCreated += delegate { try { SendeText(txtGerSuche.Handle, 0x1501, (IntPtr)1, "Gerät oder Bauteil suchen"); } catch { } };
+        Tip(txtGerSuche, "Zeigt nur Geräte und Läufe, die alle eingegebenen Wörter enthalten: Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke oder Datum (31.12.2026).");
+
+        lvGer = new ZeilenListe(); lvGer.Tipp = tip; lvGer.Rahmen = false; lvGer.Zeichner = ZeichneGeraetezeile; lvGer.ZeilenHoehe = UI.S(48); lvGer.AccessibleName = "Geräte und Läufe";
+        Tip(lvGer, "Klick auf ein Gerät zeigt seinen neuesten Lauf, der Pfeil klappt alle Läufe auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten wählen, Enter öffnet, Leertaste hakt an, F2 benennt um, Entf entfernt einen Lauf (mit Rückfrage).");
+        lvGer.HakenGeklickt += delegate(ListenZeile z) { if (SchalteHaken((DbZeile)z)) WendeHakenAn(); };
+        lvGer.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
+        // Die linke Maustaste öffnet, die rechte markiert nur für das Kontextmenü; mit den Pfeiltasten öffnet erst Enter
+        lvGer.MarkierungGeaendert += delegate { if ((Control.MouseButtons & MouseButtons.Left) != 0 && lvGer.Markiert.Count == 1) OeffneZeile((DbZeile)lvGer.Markiert[0]); };
+        lvGer.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (!OeffneZeile(d) && d.Aufklappbar) ToggleGroup(d.Key); };
+        lvGer.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
+        lvGer.ContextMenu = DbMenue(true);
+
+        lblGerBand = Lbl("", UI.SchriftHinweis, true, UI.Accent); lblGerBand.Tag = "accent"; lblGerBand.AutoSize = false; lblGerBand.AutoEllipsis = true; lblGerBand.TextAlign = ContentAlignment.MiddleLeft;
+        lnkGerAuf = KartenVerweis("Aufheben"); lnkGerAuf.Margin = new Padding(0); lnkGerAuf.LinkClicked += delegate { HebeHakenAuf(); }; Tip(lnkGerAuf, "Entfernt alle Haken. Ein gezeigter Vergleich endet, rechts steht wieder ein einzelner Lauf.");
+        btnGerVergleich = UI.Primary("Vergleich zeigen"); btnGerVergleich.AutoSize = false; btnGerVergleich.Font = new Font("Segoe UI Semibold", 9f); btnGerVergleich.Padding = new Padding(0); btnGerVergleich.Click += delegate { VergleicheAusListe(); };
+        Tip(btnGerVergleich, "Zeigt die angehakten Läufe nebeneinander, höchstens sechs. Ist nur einer angehakt, kommt der gezeigte Lauf dazu.");
+        lblGerMeldung = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblGerMeldung.AutoSize = false;
+        if (lblDbPath != null) lblDbPath.TextChanged += delegate { OrdneGerInhalt(); };
+
+        foreach (Control c in new Control[] { lblGerTitel, lblGerAnzahl, btnGerZu, btnGerTabelle, btnGerVerwalten, txtGerSuche, lvGer, lblGerBand, lnkGerAuf, btnGerVergleich, lblGerMeldung }) { c.Margin = new Padding(0); gerLeiste.Controls.Add(c); }
+        gerLeiste.Resize += delegate { OrdneGerInhalt(); };
+        contentHost.Controls.Add(gerLeiste); contentHost.Controls.Add(gerStreifen);
+        contentHost.Resize += delegate { OrdneGeraete(); };
+        // Ein Klick in die Seite schließt die aufgeklappte Liste. Nur mit gedrückter Maustaste: WinForms meldet Enter auch, wenn
+        // beim Öffnen der Liste der Fokus wandert.
+        content.Enter += delegate { if (gerOffen && Control.MouseButtons != MouseButtons.None) { gerOffen = false; OrdneGeraete(); } };
+        FillGeraete();
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
+    static extern IntPtr SendeText(IntPtr h, int m, IntPtr w, string l);
+
+    // ------------------------------------------------------------ Lage
+    bool GerSeite { get { return curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage); } }
+    // Platz für die Liste neben einer Seite mit voller Mindestbreite samt Rand und Bildlaufleiste
+    bool GerPasst { get { return contentHost.ClientSize.Width - UI.S(GerBreite) >= UI.S(UI.Gruppenbreite) + content.Padding.Horizontal + UI.S(4) + SystemInformation.VerticalScrollBarWidth; } }
+
+    internal void OrdneGeraete()
+    {
+        if (gerLeiste == null || contentHost == null || ordnetGeraete) return;
+        ordnetGeraete = true;
+        try
+        {
+            if (!GerSeite || (!gerZu && GerPasst)) gerOffen = false;
+            int neu = !GerSeite ? GER_AUS : !gerZu && GerPasst ? GER_DANEBEN : gerOffen ? GER_DARUEBER : GER_STREIFEN;
+            contentHost.SuspendLayout();
+            if (neu == GER_DANEBEN) { gerLeiste.Dock = DockStyle.Left; gerLeiste.Width = UI.S(GerBreite); if (gerStand != neu) gerLeiste.SendToBack(); }
+            else if (neu == GER_DARUEBER)
+            {
+                // über der Seite, nicht im Umbruch: Die Seite rechts behält ihre Breite
+                gerLeiste.Dock = DockStyle.None; gerLeiste.SetBounds(1 + UI.S(GerStreifenBreite), 1, UI.S(GerBreite), Math.Max(UI.S(200), contentHost.ClientSize.Height - 2)); gerLeiste.BringToFront();
+            }
+            bool anders = gerStand != neu; gerStand = neu;
+            gerStreifen.Visible = neu == GER_STREIFEN || neu == GER_DARUEBER; gerLeiste.Visible = neu == GER_DANEBEN || neu == GER_DARUEBER;
+            contentHost.ResumeLayout(true);
+            if (anders && neu == GER_AUS && curPage == 9) UpdateDbButtons();
+        }
+        finally { ordnetGeraete = false; }
+        OrdneGerInhalt();
+    }
+
+    internal void OrdneGerInhalt()
+    {
+        if (lvGer == null || gerLeiste.Width < UI.S(120)) return;
+        int p = UI.S(12), w = gerLeiste.Width - 2 * p, y = UI.S(10), hz = UI.S(26);
+        btnGerZu.SetBounds(gerLeiste.Width - p - UI.S(28), y, UI.S(28), hz);
+        Size st = lblGerTitel.PreferredSize; lblGerTitel.Location = new Point(p - UI.S(2), y + (hz - st.Height) / 2); lblGerAnzahl.SetBounds(p + st.Width + UI.S(4), y, Math.Max(10, btnGerZu.Left - p - st.Width - UI.S(8)), hz); y += hz + UI.S(8);
+        Size s1 = btnGerTabelle.PreferredSize, s2 = btnGerVerwalten.PreferredSize; btnGerTabelle.SetBounds(p, y, s1.Width, s1.Height); btnGerVerwalten.SetBounds(p + s1.Width + UI.S(8), y, s2.Width, s2.Height); y += Math.Max(s1.Height, s2.Height) + UI.S(8);
+        txtGerSuche.SetBounds(p, y, w, txtGerSuche.Height); y += txtGerSuche.Height + UI.S(8);
+        int unten = gerLeiste.Height - UI.S(8);
+        // Meldungen des Abgleichs: nur, wenn mehr dasteht als der Ort der Daten
+        string m = lblDbPath == null || lblDbPath.Text == NasAblage.AblageText(dataDir) ? "" : lblDbPath.Text; if (m.StartsWith(NasAblage.AblageText(dataDir), StringComparison.Ordinal)) m = m.Substring(NasAblage.AblageText(dataDir).Length).Trim(' ', '\u00B7');
+        SetText(lblGerMeldung, m); ErgZeige(lblGerMeldung, m.Length > 0);
+        if (m.Length > 0) { int h = Math.Min(UI.S(72), TextRenderer.MeasureText(m, lblGerMeldung.Font, new Size(w, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + UI.S(4)); unten -= h; lblGerMeldung.SetBounds(p, unten, w, h); unten -= UI.S(6); }
+        if (gerBandDa)
+        {
+            bool knopf = ErgSoll(btnGerVergleich); if (knopf) { unten -= UI.S(30); btnGerVergleich.SetBounds(p, unten, w, UI.S(30)); unten -= UI.S(4); }
+            Size sl = lnkGerAuf.PreferredSize; int h = Math.Max(UI.S(22), sl.Height); unten -= h; lnkGerAuf.Location = new Point(gerLeiste.Width - p - sl.Width, unten + (h - sl.Height) / 2); lblGerBand.SetBounds(p - UI.S(2), unten, Math.Max(10, w - sl.Width - UI.S(4)), h); unten -= UI.S(6);
+        }
+        lvGer.SetBounds(1, y, gerLeiste.Width - 3, Math.Max(UI.S(60), unten - y));
+    }
+
+    void KlappeGeraeteZu()
+    {
+        if (gerStand == GER_DARUEBER) gerOffen = false;
+        else { gerZu = true; SchreibeEinstellung(SettingsFile, "GeraeteZu", gerZu); }
+        OrdneGeraete(); if (gerStreifen.CanFocus) gerStreifen.Focus();
+    }
+
+    // Zeigt die Liste, wo auch immer Platz ist; schluessel klappt ein Gerät auf
+    internal void OeffneGeraete(string schluessel = "")
+    {
+        if (gerLeiste == null || !GerSeite) return;
+        if (schluessel.Length > 0 && expandedGroups.Add(schluessel)) FillDbList();
+        if (gerSchluss != null) gerSchluss.Stop();
+        if (GerPasst) { if (gerZu) { gerZu = false; SchreibeEinstellung(SettingsFile, "GeraeteZu", gerZu); } } else gerOffen = true;
+        OrdneGeraete(); if (lvGer.CanFocus) lvGer.Focus();
+    }
+
+    // ------------------------------------------------------------ Inhalt
+    static string GerSuchtext(DbEntry e) { return e.Name + " " + e.Computer + " " + e.Cpu + " " + e.Gpu + " " + e.Ram + " " + e.Disk + " " + DatumKurz(e.Datum) + " " + ModuleKurz(e.Module); }
+    static bool GerPasstZu(string text, string[] woerter) { foreach (string w in woerter) if (text.IndexOf(w, StringComparison.CurrentCultureIgnoreCase) < 0) return false; return true; }
+
+    // Dieser PC oben, danach die anderen Geräte nach der gewählten Reihenfolge, am Ende die Referenzen
+    internal void FillGeraete()
+    {
+        if (lvGer == null || fuelltGeraete) return;
+        fuelltGeraete = true;
+        try
+        {
+            List<string> folge; Dictionary<string, List<DbEntry>> m = DbGruppen(out folge);
+            DbEntry eigen = GetCurrentPcLastRun(); string ich = eigen != null ? DbKey(eigen) : "";
+            string[] woerter = txtGerSuche.Text.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            List<DbZeile> koepfe = new List<DbZeile>(); foreach (string k in folge) koepfe.Add(NeueGeraetezeile(k, m[k]));
+            koepfe.Sort(delegate(DbZeile a, DbZeile b)
+            {
+                if ((a.Key == ich) != (b.Key == ich)) return a.Key == ich ? -1 : 1;
+                int c = gerSort == "Name" ? String.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase) : gerSort == "Punkte" ? b.E.OverallScore.CompareTo(a.E.OverallScore) : 0;
+                return c != 0 ? c : String.Compare(b.Neu.Datum, a.Neu.Datum, StringComparison.Ordinal);
+            });
+            lvGer.Zeilen.Clear(); int geraete = koepfe.Count, laeufe = 0, treffer = 0;
+            foreach (DbZeile z in koepfe)
+            {
+                List<DbEntry> alle = m[z.Key], zeigen = alle; laeufe += alle.Count; bool offen = z.Offen;
+                if (woerter.Length > 0)
+                {
+                    // Passt schon das Gerät, bleiben alle seine Läufe; sonst nur die passenden, gleich aufgeklappt
+                    if (!GerPasstZu(z.Name + " " + (z.Hw != null ? GerSuchtext(z.Hw) : ""), woerter)) { zeigen = alle.FindAll(delegate(DbEntry e) { return GerPasstZu(z.Name + " " + GerSuchtext(e), woerter); }); offen = true; }
+                    if (zeigen.Count == 0) continue;
+                }
+                treffer++; z.Hoehe = UI.S(52); z.Offen = offen; if (z.Key == ich) z.Hinweis = "Dieser PC\r\n" + z.Hinweis; SperreOhneWerte(z); lvGer.Zeilen.Add(z);
+                if (offen) foreach (DbEntry e in zeigen) { DbZeile l = NeueDbZeile(e, e.DisplayName, z.Key, false, 1); l.Hoehe = UI.S(44); SperreOhneWerte(l); lvGer.Zeilen.Add(l); }
+            }
+            List<DbEntry> refs;
+            if (m.TryGetValue("REF", out refs))
+            {
+                if (woerter.Length > 0) refs = refs.FindAll(delegate(DbEntry e) { return GerPasstZu(GerSuchtext(e), woerter); });
+                if (refs.Count > 0)
+                {
+                    DbZeile k = NeueDbZeile(DbLeitReferenz(refs), "Referenzen", "REF", true, refs.Count); k.Haken = -1; k.Hoehe = UI.S(34); k.Waehlbar = false; k.Grund = 1; k.Aufklappbar = true; k.Offen = expandedGroups.Contains("REF") || woerter.Length > 0;
+                    k.Hinweis = "Gespeicherte Referenzen und Medianwerte. Ein Klick nimmt sie in den Vergleich auf."; lvGer.Zeilen.Add(k);
+                    if (k.Offen) foreach (DbEntry e in refs) { DbZeile l = NeueDbZeile(e, e.DisplayName, "REF", false, 1); l.Hoehe = UI.S(44); SperreOhneWerte(l); lvGer.Zeilen.Add(l); }
+                }
+            }
+            lvGer.Leer = woerter.Length > 0 ? "Kein Gerät passt zur Suche." : "Noch keine Läufe gespeichert.";
+            SetText(lblGerAnzahl, woerter.Length > 0 ? treffer + " von " + geraete : geraete + "  \u00B7  " + Mehrzahl(laeufe, "Lauf", "Läufe"));
+            lvGer.Aktualisiere();
+        }
+        finally { fuelltGeraete = false; }
+        ZeigeGerStand();
+    }
+
+    // Ein Lauf ohne Messwerte lässt sich ansehen, aber nicht vergleichen
+    static void SperreOhneWerte(DbZeile z) { if (z.E.HasBench || z.Haken > 0) return; z.Haken = 0; z.Gesperrt = true; z.Hinweis += "\r\nOhne Benchmark-Werte kein Vergleich."; }
+
+    bool GerZeigt(DbZeile z)
+    {
+        if (z == null || erg == null || erg.Eintrag == null || curPage == vergleichPage) return false;
+        if (!z.Gruppe) return z.E.Path == erg.Eintrag.Path;
+        return z.Geraet && !z.Offen && DbKey(erg.Eintrag) == z.Key;
+    }
+
+    // Markierung, Band und Farben der Liste nach jedem Wechsel rechts
+    internal void ZeigeGerStand()
+    {
+        if (lvGer == null || fuelltGeraete) return;
+        // Ein älterer Lauf steht nur aufgeklappt in der Liste: beim Wechsel dorthin einmal aufklappen, danach entscheidet der Nutzer
+        string jetzt = GerSeite && curPage == ergebnisPage && erg != null && erg.Eintrag != null ? erg.Eintrag.Path : "";
+        if (jetzt.Length > 0 && jetzt != gerGezeigt)
+        {
+            gerGezeigt = jetzt; string k = DbKey(erg.Eintrag); List<DbEntry> l = LaeufeVon(erg.Eintrag);
+            if (l.Count > 1 && l[l.Count - 1].Path != jetzt && expandedGroups.Add(k)) { FillDbList(); return; }
+        }
+        List<ListenZeile> wahl = new List<ListenZeile>(); foreach (ListenZeile z in lvGer.Zeilen) if (GerZeigt((DbZeile)z)) wahl.Add(z);
+        lvGer.MarkiereMehrere(wahl); if (wahl.Count > 0) lvGer.Zeige(wahl[0]);
+
+        List<DbEntry> an = VergleichbareHaken(); int n = an.Count; bool vergleich = curPage == vergleichPage;
+        gerBandDa = dbHaken.Count > 0;
+        SetText(lblGerBand, vergleich ? Mehrzahl(vglLaeufe.Count, "Lauf", "Läufe") + " im Vergleich" : dbHaken.Count == 1 ? "1 Lauf angehakt" : dbHaken.Count + " Läufe angehakt");
+        bool dazu = n == 1 && erg != null && erg.Eintrag != null && erg.Eintrag.HasBench && erg.Eintrag.Path != an[0].Path;
+        SetText(btnGerVergleich, n == 1 ? "Mit gezeigtem Lauf vergleichen" : "Vergleich zeigen");
+        ErgZeige(lblGerBand, gerBandDa); ErgZeige(lnkGerAuf, gerBandDa); ErgZeige(btnGerVergleich, gerBandDa && !vergleich && (n > 1 || dazu));
+        OrdneGerInhalt(); lvGer.Invalidate();
+    }
+
+    void ZeichneGeraetezeile(Graphics g, ListenZeile zeile, Rectangle r, bool markiert)
+    {
+        DbZeile z = (DbZeile)zeile; DbEntry e = z.E; if (e == null) return;
+        int rechts = r.Right - UI.S(10), h1 = ZeilenListe.FFett.Height, h2 = ZeilenListe.FKlein.Height, y1 = r.Y + (r.Height - h1 - h2 - UI.S(1)) / 2, y2 = y1 + h1 + UI.S(1);
+        Color c = z.Blass ? UI.Muted : UI.Text;
+        if (z.Gruppe && !z.Geraet)
+        {
+            ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FKopf, new Rectangle(r.X, r.Y, rechts - r.X - UI.S(30), r.Height), UI.Muted, false);
+            ZeilenListe.Schreibe(g, z.Anzahl.ToString(Mal.De), ZeilenListe.FKlein, new Rectangle(rechts - UI.S(30), r.Y, UI.S(30), r.Height), UI.Muted, true); return;
+        }
+        // Streifen links: der gezeigte Lauf in Akzentfarbe, im Vergleich jeder Lauf in seiner Farbe
+        Color streifen = Color.Empty;
+        if (curPage == vergleichPage) { for (int i = vglLaeufe.Count - 1; i >= 0; i--) if (z.Gruppe ? !z.Offen && DbKey(vglLaeufe[i]) == z.Key : vglLaeufe[i].Path == e.Path) streifen = VglFarbe(i); }
+        else if (GerZeigt(z)) streifen = UI.Accent;
+        if (!streifen.IsEmpty) using (SolidBrush b = new SolidBrush(streifen)) g.FillRectangle(b, 0, r.Y + UI.S(6), UI.S(4), r.Height - UI.S(12));
+        string punkte = e.OverallScore > 0 ? Num(e.OverallScore, "N0") : ""; int pw = Math.Max(ZeilenListe.Breite(punkte, ZeilenListe.FFett), ZeilenListe.Breite(punkte, ZeilenListe.FText)); if (pw > 0) pw += UI.S(2);
+        if (pw > 0) ZeilenListe.Schreibe(g, punkte, z.Gruppe ? ZeilenListe.FFett : ZeilenListe.FText, new Rectangle(rechts - pw, y1, pw, h1), c, true);
+        // Punkt vor den Punkten: Befunde, bei denen etwas zu tun ist
+        DbEntry b0 = z.Geraet ? z.Befund : e; int px = rechts - pw - (pw > 0 ? UI.S(4) : 0);
+        if (b0 != null && !e.IsReference && (b0.NK > 0 || b0.NW > 0)) { px -= UI.S(10); using (SolidBrush b = new SolidBrush(b0.NK > 0 ? UI.Crit : UI.Warn)) g.FillEllipse(b, px, y1 + (h1 - UI.S(8)) / 2f, UI.S(8), UI.S(8)); }
+        if (z.Geraet)
+        {
+            ZeilenListe.Schreibe(g, z.Name, ZeilenListe.FFett, new Rectangle(r.X, y1, px - UI.S(4) - r.X, h1), c, false);
+            int x = r.X; DbEntry hw = z.Hw ?? e; bool ich = z.Hinweis.StartsWith("Dieser PC", StringComparison.Ordinal);
+            if (ich) { int w = ZeilenListe.Breite("Dieser PC", ZeilenListe.FKopf); ZeilenListe.Schreibe(g, "Dieser PC", ZeilenListe.FKopf, new Rectangle(x, y2, w, h2), UI.Accent, false); x += w; }
+            string teile = DbEntry.CleanCpuName(hw.Cpu); if (!ich && hw.Gpu.Length > 0) teile += (teile.Length > 0 ? ", " : "") + GpuKurz(hw.Gpu);
+            ZeilenListe.Schreibe(g, teile, ZeilenListe.FKlein, new Rectangle(x, y2, rechts - x, h2), UI.Muted, false); return;
+        }
+        ZeilenListe.Schreibe(g, e.IsReference ? z.Name : DatumKurz(e.Datum), ZeilenListe.FText, new Rectangle(r.X, y1, px - UI.S(4) - r.X, h1), c, false);
+        // Ein eigener Name des Laufs ("Vor Reinigung") steht vor den Modulen
+        string zwei = e.IsReference ? DbEntry.CleanCpuName(e.Cpu) : ModuleKurz(e.Module); DbZeile kopf = null; foreach (ListenZeile q in lvGer.Zeilen) { DbZeile d = (DbZeile)q; if (d.Geraet && d.Key == z.Key) { kopf = d; break; } }
+        if (!e.IsReference && kopf != null && e.Name.Length > 0 && e.DisplayName != kopf.Name && e.DisplayName != e.Computer) zwei = e.DisplayName + (zwei.Length > 0 ? ", " + zwei : "");
+        ZeilenListe.Schreibe(g, zwei, ZeilenListe.FKlein, new Rectangle(r.X, y2, rechts - r.X, h2), UI.Muted, false);
+    }
+
+    // ------------------------------------------------------------ Bedienung
+    // Zeigt den Lauf der Zeile rechts, der gewählte Reiter bleibt. false, wenn er schon zu sehen ist oder es keinen gibt.
+    // Eine Referenz hat weder Befunde noch Bericht: Sie lässt sich nur vergleichen, der Klick hakt sie an oder ab.
+    internal bool OeffneZeile(DbZeile z)
+    {
+        DbEntry e = z == null ? null : z.Geraet ? z.Neu : z.Gruppe ? null : z.E; if (e == null || running) return false;
+        if (e.IsReference) { if (!z.Gesperrt && SchalteHaken(z)) WendeHakenAn(); return true; }
+        bool schon = curPage == ergebnisPage && erg != null && erg.Eintrag != null && erg.Eintrag.Path == e.Path;
+        if (!schon) ZeigeLauf(e, -1);
+        // Erst nach der Zeit eines Doppelklicks schließen: Sonst träfe der zweite Klick die Seite darunter
+        if (gerOffen) { if (gerSchluss == null) { gerSchluss = new System.Windows.Forms.Timer(); gerSchluss.Interval = SystemInformation.DoubleClickTime + 50; gerSchluss.Tick += delegate { gerSchluss.Stop(); if (gerOffen) { gerOffen = false; OrdneGeraete(); } }; } gerSchluss.Stop(); gerSchluss.Start(); }
+        return !schon;
+    }
+
+    List<DbEntry> VergleichbareHaken() { return CheckedEntries().FindAll(delegate(DbEntry e) { return e.HasBench; }); }
+
+    // Nach einem Klick auf ein Kästchen: Ab zwei Läufen steht rechts der Vergleich. Neue Läufe kommen hinten dazu, Basis,
+    // Farben und Reiter bleiben. Bleibt einer übrig, zeigt die Seite ihn allein.
+    internal void WendeHakenAn()
+    {
+        List<DbEntry> an = VergleichbareHaken(), l = new List<DbEntry>();
+        if (curPage == vergleichPage) foreach (DbEntry e in vglLaeufe) if (an.Contains(e)) l.Add(e);
+        foreach (DbEntry e in an) if (!l.Contains(e)) l.Add(e);
+        if (l.Count > 1) { SetzeVergleich(l, curPage != vergleichPage); return; }
+        if (curPage == vergleichPage) { FillDbList(); ZeigeEinzeln(l.Count == 1 ? l[0] : null); return; }
+        FillDbList();
+    }
+
+    // Ende eines Vergleichs: der übrige Lauf, sonst der zuletzt gezeigte
+    void ZeigeEinzeln(DbEntry e) { if (e != null && !e.IsReference) ZeigeLauf(e, -1); else ZeigeErgebnisse(false); }
+
+    void VergleicheAusListe()
+    {
+        List<DbEntry> l = VergleichbareHaken(); if (l.Count == 1 && erg != null && erg.Eintrag != null && erg.Eintrag.HasBench && !l.Contains(erg.Eintrag)) l.Insert(0, erg.Eintrag);
+        if (l.Count > 1) SetzeVergleich(l, true);
+    }
+
+    internal void HebeHakenAuf() { dbHaken.Clear(); FillDbList(); if (curPage == vergleichPage) ZeigeErgebnisse(false); }
+
+    // Eintrag "Ergebnisse": der letzte Lauf dieses PCs; ohne eigenen Lauf die Tabelle aller Geräte. eigener = false kehrt zu
+    // dem Lauf zurück, der zuletzt zu sehen war.
+    internal void ZeigeErgebnisse(bool eigener)
+    {
+        if (running) { ZeigeLaufansicht(); return; }
+        if (!eigener && erg != null && ergebnisPage >= 0) { ShowPage(ergebnisPage); return; }
+        if (ergEigen == null) LadeErgebnisAusDatenbank();
+        if (ergEigen != null) ZeigeLetztesErgebnis(); else ShowPage(9);
+    }
+
+    internal ContextMenu VerwaltenMenue()
+    {
+        ContextMenu m = new ContextMenu();
+        m.MenuItems.Add(new MenuItem("Läufe importieren ...", delegate { ImportRuns(); }));
+        m.MenuItems.Add(new MenuItem("Aktualisieren und abgleichen", delegate { RefreshAndSync(); }));
+        MenuItem auf = new MenuItem("Aufräumen ...", delegate { CleanData(); }); auf.Enabled = dataDir.Length > 0; m.MenuItems.Add(auf);
+        m.MenuItems.Add(new MenuItem("HTML-Dashboard aller Geräte im Browser", delegate { HtmlDashboard(new List<string>(), false); }));
+        m.MenuItems.Add(new MenuItem("-"));
+        MenuItem s = new MenuItem("Sortieren nach"); foreach (string[] x in new string[][] { new string[] { "Datum", "Letztem Lauf" }, new string[] { "Punkte", "Punkten" }, new string[] { "Name", "Namen" } }) { string w = x[0]; MenuItem i = new MenuItem(x[1], delegate { gerSort = w; FillGeraete(); }); i.RadioCheck = true; i.Checked = gerSort == w; s.MenuItems.Add(i); } m.MenuItems.Add(s);
+        List<string> k = GetExpandableKeys(); MenuItem a = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); }), z = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); }); a.Enabled = k.Count > expandedGroups.Count; z.Enabled = expandedGroups.Count > 0; m.MenuItems.Add(a); m.MenuItems.Add(z);
+        return m;
     }
 }
 // Einordnung der Befunde für die Ergebnisseite (ab v4.19): betroffene Komponente, passender Abschnitt des Berichts und
@@ -28481,6 +28887,15 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.22", "31.12.2026", "Vorabversion: Ergebnis, Datenbank und Vergleich auf einer Seite",
+            "• Neu, Ergebnisse: Ergebnis, Datenbank und Vergleich sind eine Seite mit einem Eintrag in der Seitenleiste. Links steht die Liste aller Geräte mit ihren Läufen, rechts unverändert die Ergebnisseite des gewählten Laufs.\r\n" +
+            "• Vergleich: Ab zwei Haken in der Liste zeigt die rechte Seite den Vergleich. Was dort hinzukommt oder entfernt wird, stimmt immer mit den Haken überein.\r\n" +
+            "• Suche: nach Gerät, Prozessor, Grafik, Laufwerk oder Datum. Dieser PC steht oben, Referenzen stehen am Ende.\r\n" +
+            "• Wenig Platz: Die Liste wird zum schmalen Streifen und klappt auf Klick über der Seite auf. Sie lässt sich auch dauerhaft einklappen.\r\n" +
+            "• Die bisherige Seite Datenbank ist als breite Tabelle geblieben (Knopf „Tabelle“) und heißt jetzt „Alle Geräte“. Haken bleiben dort beim Zuklappen erhalten.\r\n" +
+            "• Behoben, Vergleich: Ein aus der Datenbank entfernter Lauf stand weiter im Vergleich, und nach dem Neuladen ließ sich derselbe Lauf ein zweites Mal aufnehmen.\r\n" +
+            "• Behoben, Ergebnis: Der Knopf „Referenz“ blieb zu breit, nachdem er einmal einen langen Namen trug.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.21", "31.12.2026", "Vorabversion: Referenz auf der Ergebnisseite, Startzeit und Steckbrief",
             "• Neu, Ergebnis: Die Referenz lässt sich direkt auf der Seite wählen (Knopf „Referenz“ oben rechts): Referenz der Messung, eigene Referenz, Mediane, ein anderes Gerät oder ein früherer Lauf. Alle Prozentwerte rechnen sofort um. Der gezeigte Lauf lässt sich dort auch als eigene Referenz festlegen; die bisherige kommt ins Archiv.\r\n" +
             "• Neu, Ergebnis: aufgeschlüsselte Startzeit unten auf der Übersicht und als eigene Seite der Details, mit Bedeutung der Phasen und den Programmen, die den Start verzögern.\r\n" +

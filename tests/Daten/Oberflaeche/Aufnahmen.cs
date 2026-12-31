@@ -2,7 +2,7 @@
 // einem Datenordner auf, außerhalb des Bildschirms und ohne sie zu aktivieren; es laufen weder Skript noch Updateprüfung.
 // Aufruf: Aufnahmen.exe <Datenordner> <Zielordner> <Breite> <Höhe> hell|dunkel <Maßstab in Prozent> <Liste> [<Version> [vorab]]
 // Liste: "alle" oder Einträge mit ";" getrennt: Seite0 bis Seite12 | <Eintrag der Datenbank>:<Ansicht 0 bis 6>[:<Zusatz>] |
-// Vergleich:<Eintrag>,<Eintrag>[:<Ansicht 0 bis 4>] | Weitergeben:<Eintrag> | pruefe:<Teil>/<Teile> (alle Läufe in allen Ansichten ohne Bilder). Zusatz: CPU, GPU, RAM, Laufwerke, b<n> Befund, a<n> Abschnitt, bench.
+// Vergleich:<Eintrag>,<Eintrag>[:<Ansicht 0 bis 4>] | Geraete:<Eintrag>[:REF] | Referenz:<Nummer>[:<Ansicht>] | Weitergeben:<Eintrag> | pruefe:<Teil>/<Teile> (alle Läufe in allen Ansichten ohne Bilder). Zusatz: CPU, GPU, RAM, Laufwerke, b<n> Befund, a<n> Abschnitt, bench.
 public static class Aufnahmen
 {
     class Kamera : DiagGui
@@ -12,6 +12,9 @@ public static class Aufnahmen
     }
 
     static void Bild(Control c, string datei) { using (Bitmap b = new Bitmap(c.Width, c.Height)) { c.DrawToBitmap(b, new Rectangle(0, 0, c.Width, c.Height)); b.Save(datei, System.Drawing.Imaging.ImageFormat.Png); } }
+    // Wie Windows das Fenster zusammensetzt: DrawToBitmap malt überlappende Elemente in falscher Reihenfolge
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, int art);
+    static void Fenster(Form f, string datei) { Application.DoEvents(); using (Bitmap b = new Bitmap(f.Width, f.Height)) { using (Graphics g = Graphics.FromImage(b)) { IntPtr dc = g.GetHdc(); try { PrintWindow(f.Handle, dc, 2); } finally { g.ReleaseHdc(dc); } } b.Save(datei, System.Drawing.Imaging.ImageFormat.Png); } }
     static void Ganz(Leinwand l, string datei) { using (Bitmap b = l.Bild()) b.Save(datei, System.Drawing.Imaging.ImageFormat.Png); }
     static DbEntry Suche(DiagGui g, string name) { if (name == "letzter") { DbEntry r = null; foreach (DbEntry e in g.db) if (!e.IsReference && e.HasBench && (r == null || String.CompareOrdinal(e.Datum, r.Datum) > 0)) r = e; if (r != null) return r; } foreach (DbEntry e in g.db) if (Path.GetFileNameWithoutExtension(e.Path).IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) return e; throw new Exception("Eintrag nicht gefunden: " + name); }
 
@@ -56,6 +59,9 @@ public static class Aufnahmen
                     string[] t = s.Split(':'); string datei = Path.Combine(ziel, s.Replace(':', '_').Replace(',', '+') + "_" + a[4] + ".png");
                     if (t[0] == "pruefe") { string[] p = t[1].Split('/'); fehler += Pruefe(g, int.Parse(p[0]), int.Parse(p[1])); continue; }
                     if (t[0].StartsWith("Seite", StringComparison.Ordinal)) { g.ShowPage(int.Parse(t[0].Substring(5))); Bild(g, datei); }
+                    // Geraete:<Eintrag> öffnet die Geräteliste zu diesem Lauf, auch im schmalen Fenster; Referenz:<n> zeigt die n-te Referenz
+                    else if (t[0] == "Geraete") { g.ZeigeLauf(Suche(g, t[1]), 0); g.OeffneGeraete(t.Length > 2 ? "REF" : ""); Fenster(g, datei); }
+                    else if (t[0] == "Referenz") { List<DbEntry> l = g.db.FindAll(delegate(DbEntry e) { return e.IsReference; }); g.ZeigeLauf(l[int.Parse(t[1])], t.Length > 2 ? int.Parse(t[2]) : 0); Bild(g, datei); }
                     else if (t[0] == "Vergleich") { List<DbEntry> l = new List<DbEntry>(); if (t[1] == "letzte") l.Add(Suche(g, "letzter")); else foreach (string n in t[1].Split(',')) l.Add(Suche(g, n)); g.ZeigeVergleich(l); if (t.Length > 2) g.vglReiter.Waehle(int.Parse(t[2])); Bild(g, datei); if (g.vglFlaeche.FehlerText.Length > 0) { fehler++; Console.WriteLine("FEHLER im Vergleich: " + g.vglFlaeche.FehlerText); } Ganz(g.vglFlaeche, datei.Replace(".png", "_ganz.png")); }
                     else if (t[0] == "Weitergeben") { g.ZeigeLauf(Suche(g, t[1]), 0); using (Form f = g.BaueWeitergeben()) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-9000, 0); f.CreateControl(); f.Show(); Bild(f, datei); f.Hide(); } }
                     else
