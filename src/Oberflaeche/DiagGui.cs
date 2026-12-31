@@ -124,6 +124,7 @@ public partial class DiagGui : Form
     public static string HwCpu = "";
     public static int HwCores = 0, HwThreads = 0;
     public static string HwRam = "", HwBoard = "";
+    public static int HwRiegel = 0;             // Zahl der Speichermodule (ab v4.23, für die Zeichnung), 0 = unbekannt
     public static bool HwIsLaptop = false;
     // ab v3.86: Resizable BAR / SAM Status
     public static bool HwRebarSupported = false;
@@ -652,7 +653,7 @@ public partial class DiagGui : Form
 
         content = new InhaltPanel(); content.Dock = DockStyle.Fill; content.BackColor = UI.Panel; content.Padding = new Padding(UI.S(UI.Seitenrand), UI.S(UI.Seitenrand), UI.S(UI.Seitenrand), UI.S(20)); content.AutoScroll = true;
         contentHost = new Panel(); contentHost.Dock = DockStyle.Fill; contentHost.BackColor = UI.Line; contentHost.Padding = new Padding(1);
-        contentHost.Controls.Add(content);
+        contentHost.Controls.Add(content); content.Resize += delegate { OrdneKategorien(curPage); }; content.ClientSizeChanged += delegate { OrdneKategorien(curPage); };
 
         // ab v4.07: Aufbauzeit je Seite für Start.log (Zusatz der Phase "Seiten aufgebaut")
         Stopwatch swSeite = Stopwatch.StartNew(); StringBuilder sbSeiten = new StringBuilder();
@@ -734,9 +735,13 @@ public partial class DiagGui : Form
             int avail = foot.ClientSize.Width - btnStart.Width - btnStart.Margin.Horizontal - UI.S(8);
             if (avail <= UI.S(80)) return;
             lblSel.MaximumSize = new Size(avail, UI.S(24));
+            // Schmales Fenster: kürzerer Text, danach ohne die Beschriftung; sonst verdeckt der Startknopf die letzte Pille
+            string kurz = "Speichern \u2026", lang = "Als Vorlage speichern \u2026"; int uebrig = avail - pnlPresetPills.PreferredSize.Width - pnlPresetPills.Margin.Horizontal - (pnlCustomPresets.Controls.Count > 0 ? pnlCustomPresets.PreferredSize.Width : 0) - pnlCustomPresets.Margin.Horizontal - btnPresetSave.Margin.Horizontal, wl = lp.PreferredSize.Width + lp.Margin.Horizontal;
+            if (btnPresetSave.Text != lang) btnPresetSave.Text = lang; if (btnPresetSave.Width + wl > uebrig) btnPresetSave.Text = kurz;
+            ErgZeige(lp, btnPresetSave.Width + wl <= uebrig);
         };
         foot.Resize += delegate { footLayout(); };
-        btnStart.SizeChanged += delegate { footLayout(); };
+        btnStart.SizeChanged += delegate { footLayout(); }; pnlCustomPresets.SizeChanged += delegate { footLayout(); };
         ShowPage(0);
         UpdateSummary();
         ApplySetupTips();
@@ -895,7 +900,7 @@ public partial class DiagGui : Form
         if (i == 3) UpdateLoadExtras();
         // ab v4.05: installierte Softwarepakete beim ersten Öffnen der Seite Tools im Hintergrund erkennen
         if (i == 6) { if (!paketGeprueft) StartSoftwareStateCheck(); if (toolsLayout != null) toolsLayout(); }
-        if (IstModulSeite(i)) OrdneModulSeiten();
+        if (IstModulSeite(i)) OrdneModulSeiten(); else OrdneKategorien(i);
         ApplyNativeControlThemes();
         if (vorher != null) Ueberblendung.Starte(content, vorher);
     }

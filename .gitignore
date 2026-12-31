@@ -56,3 +56,6 @@ _nextcloud-deck/
 
 # Fremde Datenordner zur Fehlersuche (z. B. "Minibench-Daten Matthias")
 Minibench-Daten */
+
+# Aufnahmen der Oberfläche für spätere Anpassungen (zeigen Gerätenamen, nur lokal)
+_aufnahmen/

@@ -566,8 +566,9 @@ public partial class DiagGui
             dlg.StartPosition = FormStartPosition.CenterParent; dlg.ClientSize = new Size(UI.S(440), UI.S(150)); dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9f);
             Label l = new Label(); l.Text = "Kennwort für " + benutzer + " auf " + NasAblage.Freigabe(pfad) + ":"; l.Location = new Point(UI.S(16), UI.S(14)); l.Size = new Size(UI.S(408), UI.S(36));
             TextBox tb = new TextBox(); tb.UseSystemPasswordChar = true; tb.Location = new Point(UI.S(16), UI.S(54)); tb.Size = new Size(UI.S(408), UI.S(24));
-            Button ok = UI.Primary("Verbinden"); ok.Location = new Point(UI.S(226), UI.S(98)); ok.Size = new Size(UI.S(95), UI.S(32)); ok.DialogResult = DialogResult.OK;
-            Button ab = UI.Secondary("Abbrechen"); ab.Location = new Point(UI.S(328), UI.S(98)); ab.Size = new Size(UI.S(96), UI.S(32)); ab.DialogResult = DialogResult.Cancel;
+            Button ok = UI.Primary("Verbinden"); ok.DialogResult = DialogResult.OK;
+            Button ab = UI.Secondary("Abbrechen"); ab.DialogResult = DialogResult.Cancel;
+            dlg.ClientSize = new Size(UI.S(440), UI.DialogKnoepfe(UI.S(440), UI.S(16), tb.Bottom + UI.S(18), ab, ok));
             dlg.Controls.Add(l); dlg.Controls.Add(tb); dlg.Controls.Add(ok); dlg.Controls.Add(ab); dlg.AcceptButton = ok; dlg.CancelButton = ab;
             UI.ThemeDialog(dlg);
             return dlg.ShowDialog(this) == DialogResult.OK ? tb.Text : null;

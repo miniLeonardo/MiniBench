@@ -90,8 +90,7 @@ public partial class DiagGui
         int iSchnell = Array.IndexOf(repKeys, "Schnellstart");
         if (iSchnell >= 0 && SchnellstartIstAus()) SperreWartungsaufgabe(iSchnell);
 
-        TableLayoutPanel md = new TableLayoutPanel();
-        md.Width = UI.S(UI.Gruppenbreite);
+        TableLayoutPanel md = new TableLayoutPanel(); repTeile = md;
         md.AutoSize = true;
         md.ColumnCount = 2;
         md.RowCount = 1;
@@ -195,7 +194,6 @@ public partial class DiagGui
                 string tit = parts[0];
                 string desc = parts.Length > 1 && parts[1].Length > 0 ? parts[1] : "";
                 SettingRow row = new SettingRow(tit, desc, localRepToggles[idx]);
-                row.Width = UI.S(UI.Gruppenbreite - 270);
                 string rsk = idx < repRisk.Length ? repRisk[idx] : "";
                 if (rsk.Length > 0) row.AddBadge(RiskBadge(rsk));
                 string rst = idx < repRestart.Length ? repRestart[idx] : "";
@@ -259,7 +257,7 @@ public partial class DiagGui
         chkRestorePoint = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
         SettingRow rWp = SchalterZeile(chkRestorePoint, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
             "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieses Laufs.", null);
-        rWp.Width = UI.S(UI.Gruppenbreite - 270); rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp);
+        rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp); repSicherung = rWp; OrdneKategorien(4);
         lblRestoreWarn = Lbl("", UI.SchriftText, true, UI.Warn); lblRestoreWarn.BackColor = UI.WarnBg; lblRestoreWarn.Padding = new Padding(UI.S(6)); lblRestoreWarn.Margin = new Padding(UI.S(4), UI.S(4), 0, UI.S(2));
         lblRestoreWarn.MaximumSize = new Size(UI.S(UI.Gruppenbreite), 0); lblRestoreWarn.Visible = false; f.Controls.Add(lblRestoreWarn);
         chkRestorePoint.CheckedChanged += delegate { UpdateRestoreWarn(); UpdateSummary(); };
@@ -334,6 +332,23 @@ public partial class DiagGui
         k.Controls.Add(titel, 0, 0); k.Controls.Add(anzahl, 1, 0);
         k.Controls.Add(einleitung, 0, 1); k.Controls.Add(dauer, 1, 1);
         f.Controls.Add(k); f.Controls.SetChildIndex(k, 0);
+    }
+
+    // ab v4.23: Wartung und Optimierung wachsen mit dem Fenster wie die übrigen Seiten. Bis v4.22 standen sie bei fester Breite:
+    // im kleinsten Fenster rechts abgeschnitten, im großen blieb die halbe Seite leer.
+    TableLayoutPanel repTeile, optTeile; SettingRow repSicherung, optSicherung;
+    internal void OrdneKategorien(int seite)
+    {
+        bool rep = seite == 4; TableLayoutPanel md = rep ? repTeile : optTeile; if (md == null || (!rep && seite != 5)) return;
+        int w = Math.Min(UI.S(StartBreiteMax), SeitenBreite()) - UI.S(4), zeile = w - UI.S(rep ? 240 : 262) - UI.S(8 + 28 + 14);
+        Label besch = rep ? lblRepCatDesc : lblOptCatDesc, dauer = rep ? lblRepDauer : lblOptDauer; SettingRow s = rep ? repSicherung : optSicherung;
+        Control seitenPanel = md.Parent; if (seitenPanel != null) seitenPanel.SuspendLayout(); md.SuspendLayout();
+        foreach (Control host in rep ? new List<Control>(repCatPanels.Values) : new List<Control>(optCatPanels.Values)) foreach (Control c in host.Controls) if (c is SettingRow && c.Width != zeile) c.Width = zeile;
+        if (besch != null) besch.MaximumSize = new Size(zeile - UI.S(130), 0);
+        if (s != null) s.Width = w;
+        TableLayoutPanel kopf = dauer != null ? dauer.Parent as TableLayoutPanel : null; Control einleitung = kopf != null ? kopf.GetControlFromPosition(0, 1) : null;
+        if (einleitung != null) einleitung.MaximumSize = new Size(Math.Min(UI.S(UI.Gruppenbreite - 120), w - Math.Max(UI.S(200), dauer.PreferredWidth) - UI.S(24)), 0);
+        md.Width = w; md.ResumeLayout(true); if (seitenPanel != null) seitenPanel.ResumeLayout(true);
     }
 
     // Legende der Risikostufen als Etiketten mit kurzer Erklärung (Wartung und Optimierung)

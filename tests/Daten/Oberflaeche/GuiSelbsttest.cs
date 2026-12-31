@@ -88,6 +88,10 @@ public static class GuiSelbsttest
         Fall("Aenderungen.Seite", AenderungenSeite);
         Fall("Sensoren.Seite", SensorenSeite);
         Fall("Geraete.Liste", GeraeteListe);
+        Fall("Geraete.OhneBenchmark", GeraeteOhneBenchmark);
+        Fall("Dialog.Knoepfe", DialogKnoepfePruefen);
+        Fall("Darstellung.Startseite", DarstellungStartseite);
+        Fall("Startseite.Bauteile", StartseiteBauteile);
         Fall("Geraete.Vergleich", GeraeteVergleich);
         Fall("Geraete.Lage", GeraeteLage);
         Fall("Datenbank.Seite", DatenbankSeite);
@@ -684,11 +688,6 @@ public static class GuiSelbsttest
         {
             Ist(row.Subtitle == "Untertitel" && row.BackColor == Color.Transparent, "StartTaskRow transparent");
         }
-        using (KpiBox kpi = new KpiBox("Gesamt", "12.111"))
-        {
-            Ist(kpi.Title == "Gesamt" && kpi.Value == "12.111" && kpi.BackColor == Color.Transparent, "KpiBox transparent");
-            Ist(kpi.Width >= UI.S(90), "KpiBox vergrößert");
-        }
         Ist(UI.StartGruppenbreite >= 860, "StartGruppenbreite mindestens 860");
         string[] origGpu = DiagGui.GpuNames;
         try
@@ -730,6 +729,8 @@ public static class GuiSelbsttest
         using (ToggleSwitch sw = new ToggleSwitch())
         using (SettingRow row = new SettingRow("Langer Titel für dynamische Prüfung", "Eine längere Beschreibung für dynamische Höhenberechnung.", sw))
         {
+            row.Width = 900; int flach = row.Height; row.Width = 300; int hoch = row.Height; Ist(hoch > flach, "Zeile wird schmaler höher: " + flach + " und " + hoch);
+            row.Width = 900; Ist(row.Height == flach, "und breiter wieder flach: " + row.Height);
             row.Width = 500;
             Badge b = new Badge("", "ok");
             row.AddBadge(b);
@@ -2332,6 +2333,107 @@ public static class GuiSelbsttest
         finally { UI.Meldungsprotokoll = null; Raeume(d); }
     }
 
+    // Der neueste Lauf eines Geräts hat keinen Benchmark: Die Zeile zeigt und öffnet den letzten mit Punkten
+    static void GeraeteOhneBenchmark()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-12 09:00", false, true, false);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                string ich = System.Environment.MachineName; g.Size = new Size(UI.S(1500), UI.S(900)); g.ZeigeLauf(Lauf(g, "2026-11-12 09:00"), -1);
+                g.lvGer.LoeseOeffnen(GerGeraet(g, ich)); Ist(g.erg.Datum == "2026-11-10 14:20", "Klick auf das Gerät zeigt den Lauf mit den Punkten der Zeile: " + g.erg.Datum);
+                System.Reflection.MethodInfo auf = typeof(ContextMenu).GetMethod("OnPopup", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                using (ContextMenu m = g.DbMenue(true))
+                {
+                    g.ZeigeLauf(Lauf(g, "2026-11-12 09:00"), -1); auf.Invoke(m, new object[] { EventArgs.Empty });
+                    foreach (MenuItem i in m.MenuItems) if (i.Text == "Vergleichen" || i.Text.StartsWith("Als ")) Ist(!i.Enabled, "ohne Benchmark gesperrt: " + i.Text);
+                    g.ZeigeLauf(Lauf(g, "2026-11-10 14:20"), -1); auf.Invoke(m, new object[] { EventArgs.Empty });
+                    foreach (MenuItem i in m.MenuItems) if (i.Text == "Vergleichen" || i.Text.StartsWith("Als ")) Ist(i.Enabled, "mit Benchmark wählbar: " + i.Text);
+                }
+            }
+            DbEntry last = new DbEntry(), diag = new DbEntry(); last.Module = "Lasttest"; last.Befunde = "0 / 0 / 0"; diag.Module = "Diagnose + Benchmark"; diag.Befunde = "1 / 10 / 7";
+            Ist(DiagGui.DbGeraetWert(new System.Collections.Generic.List<DbEntry>(new DbEntry[] { last, diag }), 9) == diag, "Befunde des Geräts aus der letzten Diagnose");
+            Ist(DiagGui.DbGeraetWert(new System.Collections.Generic.List<DbEntry>(new DbEntry[] { last }), 9) == last, "ohne Diagnose der neueste Lauf mit Befunden");
+            Ist(DbEntry.CleanCpuName("AMD Ryzen 7 2700 Eight-Core Processor") == "Ryzen 7 2700" && DbEntry.CleanCpuName("Ryzen 7 2700 Eight-Core (8 Kerne, 16 Threads)") == "Ryzen 7 2700", "Kernzahl in Worten: " + DbEntry.CleanCpuName("AMD Ryzen 7 2700 Eight-Core Processor"));
+        }
+        finally { Raeume(d); }
+    }
+
+    // Knöpfe der Meldungen liegen bei jeder Skalierung ganz im Fenster, unter dem Text und ohne Überlappung
+    static void DialogKnoepfePruefen()
+    {
+        float alt = UI.DpiScale;
+        try
+        {
+            foreach (float s in new float[] { 1f, 1.5f, 2f }) foreach (string text in new string[] { "Kurz.", "Ein langer Text, der mehrere Zeilen braucht. Datenbankeintrag und Berichtsordner werden verschoben und lassen sich von dort zurückholen, bis sie jemand löscht." })
+            {
+                UI.DpiScale = s; Button ja = UI.Primary("Ja"), nein = UI.Secondary("Nein"), ab = UI.Secondary("Abbrechen");
+                using (Form f = UI.MeldungsFenster(text, "Titel", null, UI.S(500), ab, nein, ja))
+                {
+                    f.CreateControl(); f.PerformLayout(); Control l = null; foreach (Control c in f.Controls) if (c is Label) l = c;
+                    foreach (Button b in new Button[] { ja, nein, ab }) Ist(b.Left >= 0 && b.Right < f.ClientSize.Width && b.Bottom < f.ClientSize.Height && b.Top >= l.Bottom && b.Height == ja.Height && b.Width >= b.GetPreferredSize(Size.Empty).Width, "Knopf " + b.Text + " bei " + s + ": " + b.Bounds + " in " + f.ClientSize);
+                    Ist(ja.Right < nein.Left && nein.Right < ab.Left, "Knöpfe überlappen bei " + s);
+                }
+            }
+        }
+        finally { UI.DpiScale = alt; }
+    }
+
+    // Nach dem Wechsel des Farbschemas trägt die Startseite die Farben des neuen Schemas
+    static void DarstellungStartseite()
+    {
+        string d = NeuerDatenordner(); bool alt = UI.IsDark;
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+                foreach (bool dunkel in new bool[] { true, false })
+                {
+                    g.WendeFarbschemaAn(dunkel, false);
+                    using (Bitmap b = g.startPc.Bild()) Ist(b.GetPixel(b.Width / 2, UI.S(5)).ToArgb() == UI.Panel.ToArgb(), "Karte dieses PCs, dunkel " + dunkel + ": " + b.GetPixel(b.Width / 2, UI.S(5)));
+                }
+        }
+        finally { UI.SetTheme(alt); Raeume(d); }
+    }
+
+    // Startseite: Zeichnung mit den verbauten Teilen auch ohne Lauf, Wege zur Ergebnisseite, kein Messwert je Bauteil
+    static void StartseiteBauteile()
+    {
+        string d = NeuerDatenordner(); string cpu = DiagGui.HwCpu, ram = DiagGui.HwRam; string[] gpu = DiagGui.GpuNames; int riegel = DiagGui.HwRiegel;
+        try
+        {
+            DiagGui.HwCpu = "AMD Ryzen 7 2700 Eight-Core Processor"; DiagGui.HwRam = "32 GB DDR4-3200"; DiagGui.HwRiegel = 2; DiagGui.GpuNames = new string[] { "AMD Radeon RX 6800" };
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                Mal.Mitschrift = new System.Collections.Generic.List<string>(); g.startPc.Neu(); string s = String.Join("|", Mal.Mitschrift.ToArray()); Mal.Mitschrift = null;
+                Ist(g.startPc.FehlerText.Length == 0, "ohne Lauf: " + g.startPc.FehlerText);
+                Ist(s.Contains("Ryzen 7 2700|") && s.Contains("Radeon RX 6800") && s.Contains("32 GB DDR4-3200") && s.Contains("2 Module") && s.Contains("|GPU") && s.Contains("Noch kein Lauf"), "neuer PC: " + s);
+                foreach (string f in new string[] { "CPU", "RAM", "GPU", "Laufwerke" }) Ist(g.startPc.HatFeld("Bauteil " + f), "Feld " + f); Ist(!g.startPc.HatFeld("Ergebnis"), "ohne Lauf kein Verweis auf ein Ergebnis");
+            }
+            SchreibeLauf(d, "2026-11-10 14:20", true, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                Mal.Mitschrift = new System.Collections.Generic.List<string>(); g.startPc.Neu(); string s = String.Join("|", Mal.Mitschrift.ToArray()); Mal.Mitschrift = null;
+                Ist(g.startPc.FehlerText.Length == 0 && s.Contains("Letzter Lauf 10.11.2026 14:20") && !s.Contains("GB/s") && !s.Contains("FPS"), "geprüfter PC ohne Messwerte je Bauteil: " + s + g.startPc.FehlerText);
+                Ist(g.startPc.Klicke("Ergebnis") && g.curPage == g.ergebnisPage && g.ergReiter.Wahl == DiagGui.ANS_UEBERSICHT, "Ergebnis ansehen führt zur Übersicht");
+                g.ShowPage(0); Ist(g.startPc.Klicke("Bauteil GPU") && g.curPage == g.ergebnisPage && g.ergReiter.Wahl == DiagGui.ANS_MESSWERTE && g.ergKomponente == "GPU", "Bauteil führt zu seinen Messwerten");
+                if (g.startPc.HatFeld("Befunde")) { g.ShowPage(0); Ist(g.startPc.Klicke("Befunde") && g.ergReiter.Wahl == DiagGui.ANS_BEFUNDE, "Befunde führen zu den Befunden"); }
+                g.ShowPage(0); Panel f = (Panel)g.pages[0];
+                foreach (int b in new int[] { 1500, 1160, 1300, 1900, 1160 }) { g.Size = new Size(UI.S(b), UI.S(700)); g.PerformLayout(); Ist(!f.HorizontalScroll.Visible && g.startPc.Right <= f.ClientSize.Width, "Fenster " + b + ": waagerechte Leiste " + f.HorizontalScroll.Visible + ", Karte bis " + g.startPc.Right + " von " + f.ClientSize.Width); }
+                foreach (int seite in new int[] { 1, 2, 3, 4, 6 })
+                {
+                    g.Size = new Size(UI.S(1700), UI.S(700)); g.ShowPage(seite); g.PerformLayout(); int gross = g.pages[seite].Width; g.Size = new Size(UI.S(1200), UI.S(700)); g.PerformLayout();
+                    Ist(!g.content.HorizontalScroll.Visible && g.pages[seite].Right <= g.content.ClientSize.Width, "Seite " + seite + ": waagerechte Leiste " + g.content.HorizontalScroll.Visible + ", Inhalt bis " + g.pages[seite].Right + " von " + g.content.ClientSize.Width);
+                    Ist(gross > g.pages[seite].Width, "Seite " + seite + " wächst mit dem Fenster: " + gross + " und " + g.pages[seite].Width);
+                }
+                foreach (int b in new int[] { UI.Gruppenbreite, 1000, DiagGui.StartBreiteMax }) { g.startPc.Width = UI.S(b); g.startPc.Neu(); Ist(g.startPc.FehlerText.Length == 0 && g.startPc.HatFeld("Bauteil CPU"), "Breite " + b + ": " + g.startPc.FehlerText); }
+            }
+        }
+        finally { DiagGui.HwCpu = cpu; DiagGui.HwRam = ram; DiagGui.HwRiegel = riegel; DiagGui.GpuNames = gpu; Mal.Mitschrift = null; Raeume(d); }
+    }
+
     // Haken der Liste und Läufe des Vergleichs sind dasselbe, in beiden Richtungen
     static void GeraeteVergleich()
     {
@@ -2593,7 +2695,7 @@ public static class GuiSelbsttest
         DiagGui.MarkierePaket(s, true);
         Ist(s.Gesperrt && s.Checked && s.ForeColor == UI.Ok && s.Pille.Right < s.Width / 3, "Paket als Schalter: installiert gesperrt und grün");
         using (Bitmap bmp = new Bitmap(s.Width, s.Height)) s.DrawToBitmap(bmp, new Rectangle(0, 0, s.Width, s.Height));
-        Ist(DiagGui.StartBreite(UI.S(2400)) == UI.S(DiagGui.StartBreiteMax) && DiagGui.StartBreite(UI.S(500)) == UI.S(UI.StartGruppenbreite) && DiagGui.StartBreite(UI.S(1100)) == UI.S(1100) - UI.S(28), "Startseite wächst mit dem Fenster: " + DiagGui.StartBreite(UI.S(1100)));
+        Ist(DiagGui.StartBreite(UI.S(2400)) == UI.S(DiagGui.StartBreiteMax) && DiagGui.StartBreite(UI.S(500)) == UI.S(UI.Gruppenbreite) && DiagGui.StartBreite(UI.S(1100)) == UI.S(1100) - UI.S(28), "Startseite wächst mit dem Fenster: " + DiagGui.StartBreite(UI.S(1100)));
         Ist(DiagGui.StartSchnellHoehe(0) < UI.S(110) && DiagGui.StartSchnellHoehe(1) > DiagGui.StartSchnellHoehe(0) && DiagGui.StartSchnellHoehe(5) == DiagGui.StartSchnellHoehe(2), "Schnell behebbar ohne Befund niedrig: " + DiagGui.StartSchnellHoehe(0));
         string d = NeuerDatenordner();
         string[] altKatalog = DiagGui.OptKatalog;

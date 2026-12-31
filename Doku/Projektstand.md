@@ -5,10 +5,17 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.22 (31.12.2026), Vorabversion
-Commit "Vorabversion v4.22: Ergebnis, Datenbank und Vergleich auf einer Seite", unter Windows (ULB-PC10039) mit Bauen.cmd
-gebaut. Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.22 und
+## Stand: Version 4.23 (31.12.2026), Vorabversion
+Commit "Vorabversion v4.23: Startseite mit den verbauten Teilen, Befunde des Bedientests", unter Windows (ULB-PC10039) mit Bauen.cmd
+gebaut. Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.23 und
 $Vorabversion = $false in src\Kern\Version.ps1; dort steht auch, was das Kennzeichen bewirkt.
+
+Inhalt von 4.23 (Doku\Änderungen_v4.23.txt): Aufgabenteilung (Rückmeldung Leonardo): Start = was in diesem PC steckt, was
+auffällt, was zu tun ist; Ergebnisse = Messwerte, Verlauf, Vergleich, Bericht. Nichts davon auf Start wiederholen. Zeichnung
+der Bauteile auf Start (startPc, StartPcKarte, MaleStartPc) mit denselben Bausteinen wie die Übersicht (BauteilKacheln,
+MaleBrett, MaleWarnzeichen). Auf der Übersicht erscheint sie weiter erst ab 960 Punkten Breite (von Leonardo so gewünscht).
+Dialogknöpfe über UI.DialogKnoepfe, UI.KnopfGroessen und UI.MeldungsFenster. Wartung und Optimierung wachsen mit dem
+Fenster (OrdneKategorien). Aufnahmen des Umbaus und das Bedienprogramm dazu liegen in _aufnahmen (nur lokal, aufheben).
 
 Inhalt von 4.22 (Doku\Änderungen_v4.22.txt): Idee 57. Geräteliste (gerLeiste, lvGer, gerStand, GER_*) links neben Ergebnis
 und Vergleich, ein Eintrag navErgebnis "Ergebnisse"; navDb hält nur noch die Stelle 9 der Tabelle "Alle Geräte". Haken
@@ -345,9 +352,13 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
 42. Control.Enter meldet WinForms auch, wenn der Fokus beim Öffnen eines anderen Elements wandert: Für "Klick daneben
     schließt" zusätzlich Control.MouseButtons prüfen. Überlappende Elemente nimmt DrawToBitmap falsch auf; Aufnahmen.cs
     nutzt dafür PrintWindow (Eintrag Geraete:).
+43. Knöpfe in Dialogen nie mit b.Width oder b.Height vor dem Einfügen ins Formular platzieren: AutoSize wächst erst danach.
+    UI.DialogKnoepfe setzt feste Größen aus der bevorzugten Größe (Selbsttest Dialog.Knoepfe).
+44. Ändert ein Resize-Handler die Breite von Elementen in einem Bereich mit Bildlauf, danach PerformLayout aufrufen, sonst
+    bleibt eine waagerechte Bildlaufleiste stehen. Eine Leinwand nach dem Ändern der Breite mit Neu() ganz malen.
 
 ## Letzter Commit
-Vorabversion v4.22 (lokal von Bauen.cmd). Vorgänger: 6bf4ea4 Vorabversion v4.21, 1b333d4 Vorabversion v4.20, ab6b9e9 Vorabversion v4.19, f0d8ef7 Release v4.18. Davor:
+Vorabversion v4.23 (lokal von Bauen.cmd). Vorgänger: e2de32a Vorabversion v4.22, 6bf4ea4 Vorabversion v4.21, 1b333d4 Vorabversion v4.20, ab6b9e9 Vorabversion v4.19, f0d8ef7 Release v4.18. Davor:
 Release-Commit v4.18 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
 2e81a04 Doku: Befunde 23 bis 26 aus den Läufen vom 07.12.2026 (6600K),
 73ce80a Doku: Ideen 28 bis 37 nach der Durchsicht von 4.17,

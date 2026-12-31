@@ -99,6 +99,10 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Aenderungen.Seite' }
         @{ Fall = 'Sensoren.Seite' }
         @{ Fall = 'Geraete.Liste' }
+        @{ Fall = 'Geraete.OhneBenchmark' }
+        @{ Fall = 'Dialog.Knoepfe' }
+        @{ Fall = 'Darstellung.Startseite' }
+        @{ Fall = 'Startseite.Bauteile' }
         @{ Fall = 'Geraete.Vergleich' }
         @{ Fall = 'Geraete.Lage' }
         @{ Fall = 'Datenbank.Seite' }

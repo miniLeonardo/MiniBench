@@ -93,29 +93,20 @@ public partial class DiagGui
         p.Margin = new Padding(0);
         p.Padding = new Padding(0);
 
-        // 1. Kopfbereich & Steckbrief (zweispaltig, Breite StartGruppenbreite)
-        TableLayoutPanel headGrid = new TableLayoutPanel();
-        headGrid.Width = UI.S(UI.StartGruppenbreite);
-        headGrid.Height = UI.S(148);
-        headGrid.ColumnCount = 2;
-        headGrid.RowCount = 1;
-        headGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
-        headGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
-        headGrid.Margin = new Padding(0, 0, 0, UI.S(14));
-
+        // 1. Kopfbereich, darunter die Karte dieses PCs mit der Zeichnung
         FlowLayoutPanel leftHead = new FlowLayoutPanel();
-        leftHead.Dock = DockStyle.Fill;
+        leftHead.AutoSize = true;
         leftHead.FlowDirection = FlowDirection.TopDown;
         leftHead.WrapContents = false;
         leftHead.BackColor = UI.Panel;
-        leftHead.Margin = new Padding(0);
+        leftHead.Margin = new Padding(0, 0, 0, UI.S(14));
 
         Label lblTitle = Lbl("Willkommen bei Leos Minibench", 15.5f, true, UI.Text);
         lblTitle.Margin = new Padding(0, 0, 0, UI.S(6));
         leftHead.Controls.Add(lblTitle);
 
         Label lblDesc = Lbl("Prüft, misst und pflegt diesen PC. Wähle unten eine Aufgabe oder links einen oder mehrere Abläufe und starte unten rechts. Am Ende steht ein Bericht mit allen Befunden.", 9.25f, false, UI.Muted);
-        lblDesc.MaximumSize = new Size(UI.S(460), 0);
+        lblDesc.MaximumSize = new Size(UI.S(760), 0);
         lblDesc.Margin = new Padding(0, 0, 0, UI.S(10));
         leftHead.Controls.Add(lblDesc);
 
@@ -135,78 +126,8 @@ public partial class DiagGui
         Tip(txt2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und lassen sich rückgängig machen.");
         statusRow.Controls.Add(dot1); statusRow.Controls.Add(txt1); statusRow.Controls.Add(dot2); statusRow.Controls.Add(txt2);
         leftHead.Controls.Add(statusRow);
-        headGrid.Controls.Add(leftHead, 0, 0);
-
-        Panel cardPc = new Panel();
-        cardPc.Dock = DockStyle.Fill;
-        cardPc.BackColor = UI.Panel;
-        cardPc.Padding = new Padding(UI.S(14), UI.S(10), UI.S(14), UI.S(10));
-        cardPc.Paint += delegate(object sender, PaintEventArgs pe) {
-            pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = UI.Round(new RectangleF(0.5f, 0.5f, cardPc.Width - 1.5f, cardPc.Height - 1.5f), UI.SF(8)))
-            using (Pen pen = new Pen(UI.Line)) pe.Graphics.DrawPath(pen, path);
-        };
-
-        TableLayoutPanel pcTop = new TableLayoutPanel();
-        pcTop.Dock = DockStyle.Top;
-        pcTop.Height = UI.S(24);
-        pcTop.ColumnCount = 2;
-        pcTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        pcTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        Label lblDpc = Lbl("DIESER PC", 8f, true, UI.Muted);
-        lblDpc.Margin = new Padding(0);
-        LinkLabel lnkInvA = new LinkLabel();
-        lnkInvA.Text = "Inventar";
-        lnkInvA.Font = new Font("Segoe UI", 8.5f);
-        lnkInvA.LinkColor = UI.Accent;
-        lnkInvA.ActiveLinkColor = UI.AccentHover;
-        lnkInvA.LinkBehavior = LinkBehavior.HoverUnderline;
-        lnkInvA.Anchor = AnchorStyles.Right;
-        lnkInvA.AutoSize = true;
-        Tip(lnkInvA, "Öffnet das detaillierte Hardware-Inventar dieses Rechners.");
-        lnkInvA.LinkClicked += delegate { ShowInventoryDialog(); };
-        pcTop.Controls.Add(lblDpc, 0, 0);
-        pcTop.Controls.Add(lnkInvA, 1, 0);
-        cardPc.Controls.Add(pcTop);
-
-        TableLayoutPanel pcGrid = new TableLayoutPanel();
-        pcGrid.Dock = DockStyle.Fill;
-        pcGrid.ColumnCount = 2;
-        pcGrid.RowCount = 5;
-        pcGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UI.S(75)));
-        pcGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-
-        string cleanCpu = DbEntry.CleanCpuName(HwCpu);
-        string cpuSpec = cleanCpu.Length > 0 ? (cleanCpu + (HwCores > 0 ? " · " + HwCores + " Kerne / " + HwThreads + " Threads" : "")) : "Standard-Prozessor";
-        string primaryGpu = GetPrimaryGpuName(); string gpuSpec = primaryGpu.Length > 0 ? primaryGpu : "Grafikeinheit";
-        string ramSpec = HwRam.Length > 0 ? HwRam : "Arbeitsspeicher";
-        string diskSpec = GetDisksSummary();
-        string boardSpec = HwBoard.Length > 0 ? HwBoard : "Standard-Mainboard";
-
-        string[][] specs = new string[][] {
-            new string[] { "Prozessor", cpuSpec },
-            new string[] { "Grafik", gpuSpec },
-            new string[] { "Speicher", ramSpec },
-            new string[] { "Laufwerke", diskSpec },
-            new string[] { "Mainboard", boardSpec }
-        };
-
-        for (int i = 0; i < specs.Length; i++)
-        {
-            Label k = Lbl(specs[i][0], 8.25f, false, UI.Muted);
-            k.Margin = new Padding(0, UI.S(1), UI.S(4), UI.S(1));
-            Label v = Lbl(specs[i][1], 8.25f, false, UI.Text);
-            v.Margin = new Padding(0, UI.S(1), 0, UI.S(1));
-            v.AutoEllipsis = true;
-            Tip(k, specs[i][0] + ": " + specs[i][1]);
-            Tip(v, specs[i][0] + ": " + specs[i][1]);
-            pcGrid.Controls.Add(k, 0, i);
-            pcGrid.Controls.Add(v, 1, i);
-        }
-        cardPc.Controls.Add(pcGrid);
-        pcGrid.BringToFront();
-        headGrid.Controls.Add(cardPc, 1, 0);
-        p.Controls.Add(headGrid);
+        p.Controls.Add(leftHead);
+        startPc = StartPcKarte(null); p.Controls.Add(startPc);
 
         // 2. Aufgabenkarten
         Label lblStartHead = Lbl("Womit möchtest du anfangen?", 11.5f, true, UI.Text);
@@ -252,22 +173,12 @@ public partial class DiagGui
         tasksGrid.Controls.Add(c4, 3, 0);
         p.Controls.Add(tasksGrid);
 
-        // 3. Erklärbereich (zweispaltig, Breite StartGruppenbreite)
-        TableLayoutPanel explGrid = new TableLayoutPanel();
-        explGrid.Width = UI.S(UI.StartGruppenbreite);
-        explGrid.Height = UI.S(154);
-        explGrid.ColumnCount = 2;
-        explGrid.RowCount = 1;
-        explGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
-        explGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
-        explGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        explGrid.Margin = new Padding(0, 0, 0, UI.S(16));
-
+        // 3. Erklärbereich. Die Karte Werkzeuge daneben ist ab v4.23 weg: Sie wiederholte Einträge der Seitenleiste.
         Panel cardSteps = new Panel();
-        cardSteps.Dock = DockStyle.Fill;
+        cardSteps.Size = new Size(UI.S(UI.StartGruppenbreite), UI.S(118));
         cardSteps.BackColor = UI.Panel;
         cardSteps.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(12));
-        cardSteps.Margin = new Padding(0, 0, UI.S(10), 0);
+        cardSteps.Margin = new Padding(0, 0, 0, UI.S(16));
         cardSteps.Paint += delegate(object sender, PaintEventArgs pe) {
             pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (GraphicsPath path = UI.Round(new RectangleF(0.5f, 0.5f, cardSteps.Width - 1.5f, cardSteps.Height - 1.5f), UI.SF(8)))
@@ -291,7 +202,7 @@ public partial class DiagGui
         string[][] stepData = new string[][] {
             new string[] { "1", "Ablauf wählen", "Links abhaken, mehrere lassen sich kombinieren. Die Seite daneben zeigt die Optionen." },
             new string[] { "2", "Starten", "Unten rechts. Die Fußleiste zeigt vorher die Gesamtdauer." },
-            new string[] { "3", "Bericht lesen", "Öffnet sich am Ende. Befunde sind nach kritisch, Warnung und Hinweis sortiert." }
+            new string[] { "3", "Ergebnis lesen", "Erscheint am Ende hier im Fenster. Befunde sind nach kritisch, Warnung und Hinweis sortiert." }
         };
 
         for (int i = 0; i < 3; i++)
@@ -319,58 +230,26 @@ public partial class DiagGui
             sp.Controls.Add(badgeRow);
 
             Label stDesc = Lbl(stepData[i][2], 8f, false, UI.Muted);
-            stDesc.MaximumSize = new Size(UI.S(125), 0);
+            stDesc.MaximumSize = new Size(UI.S(225), 0);
             Tip(stDesc, stepData[i][2]);
             sp.Controls.Add(stDesc);
             stepCols.Controls.Add(sp, i, 0);
         }
         cardSteps.Controls.Add(stepCols);
         stepCols.BringToFront();
-        explGrid.Controls.Add(cardSteps, 0, 0);
-
-        Panel cardTools = new Panel();
-        cardTools.Dock = DockStyle.Fill;
-        cardTools.BackColor = UI.Panel;
-        cardTools.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(12));
-        cardTools.Margin = new Padding(0);
-        cardTools.Paint += delegate(object sender, PaintEventArgs pe) {
-            pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = UI.Round(new RectangleF(0.5f, 0.5f, cardTools.Width - 1.5f, cardTools.Height - 1.5f), UI.SF(8)))
-            using (Pen pen = new Pen(UI.Line)) pe.Graphics.DrawPath(pen, path);
-        };
-
-        Label lblToolsHead = Lbl("Werkzeuge", 10.5f, true, UI.Text);
-        lblToolsHead.Dock = DockStyle.Top;
-        lblToolsHead.Height = UI.S(24);
-        Tip(lblToolsHead, "Schnellzugriff auf portable Hilfswerkzeuge und Übersichten.");
-        cardTools.Controls.Add(lblToolsHead);
-
-        TableLayoutPanel toolRows = new TableLayoutPanel();
-        toolRows.Dock = DockStyle.Fill;
-        toolRows.RowCount = 3;
-        toolRows.ColumnCount = 1;
-        toolRows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.3f));
-        toolRows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.3f));
-        toolRows.RowStyles.Add(new RowStyle(SizeType.Percent, 33.4f));
-
-        Control rowSensA = CreateToolItem(UI.IcoSens, "Sensoren live", "Temperatur, Takt, Lüfter laufend ansehen", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbA = CreateToolItem(UI.IcoDb, "Alle Geräte", LaufAnzahl + " gespeicherte Läufe ansehen und vergleichen", delegate { ShowPage(9); }, "Öffnet die Tabelle aller Geräte mit ihren Läufen und Messwerten.");
-        Control rowToolsA = CreateToolItem(UI.IcoTools, "Tools", "Portable Werkzeuge, Programme, BIOS-Neustart", delegate { ShowPage(6); }, "Öffnet die Werkzeugseite mit portablen Hilfsprogrammen und Windows-Schnellstartern.");
-
-        toolRows.Controls.Add(rowSensA, 0, 0);
-        toolRows.Controls.Add(rowDbA, 0, 1);
-        toolRows.Controls.Add(rowToolsA, 0, 2);
-        cardTools.Controls.Add(toolRows);
-        toolRows.BringToFront();
-        explGrid.Controls.Add(cardTools, 1, 0);
-        p.Controls.Add(explGrid);
+        p.Controls.Add(cardSteps);
 
         // 4. Abschlussleiste
-        p.Controls.Add(BuildStartFooter());
+        Control fuss = BuildStartFooter();
+        p.Controls.Add(fuss);
 
         f.Controls.Add(p);
+        StelleStartseite(f, startPc, tasksGrid, cardSteps, fuss);
     }
 
+    // Startseite eines schon geprüften PCs. Ab v4.23 klar getrennt: Start zeigt, was in diesem PC steckt, was auffällt und was
+    // als Nächstes zu tun ist; Messwerte, Verlauf, Vergleich und Bericht stehen nur auf der Seite Ergebnisse. Bis v4.22
+    // wiederholten vier Messwertkästen, vier Knöpfe und die Karte Werkzeuge, was dort oder in der Seitenleiste schon steht.
     void BuildStartPageB(Panel f, DbEntry lastRun)
     {
         FlowLayoutPanel p = new FlowLayoutPanel();
@@ -381,452 +260,42 @@ public partial class DiagGui
         p.Margin = new Padding(0);
         p.Padding = new Padding(0, 0, 0, UI.S(20));
 
-        // 1. Kopfzeile (ohne redundanten Inventar-Link)
         Label lblWelcome = Lbl("Willkommen zurück", 15.5f, true, UI.Text);
-        lblWelcome.Margin = new Padding(0, 0, 0, UI.S(6));
+        lblWelcome.Margin = new Padding(0, 0, 0, UI.S(10));
         Tip(lblWelcome, "Startübersicht für dieses bereits früher geprüfte System.");
         p.Controls.Add(lblWelcome);
 
-        // Pills-Reihe mit Hardwaredaten
-        FlowLayoutPanel pillsRow = new FlowLayoutPanel();
-        pillsRow.Width = UI.S(UI.StartGruppenbreite);
-        pillsRow.AutoSize = true;
-        pillsRow.WrapContents = true;
-        pillsRow.BackColor = UI.Panel;
-        pillsRow.Margin = new Padding(0, 0, 0, UI.S(16));
+        startPc = StartPcKarte(lastRun); p.Controls.Add(startPc);
 
-        string cleanCpu = DbEntry.CleanCpuName(HwCpu);
-        if (cleanCpu.Length > 0) { PillLabel pill = new PillLabel(cleanCpu); Tip(pill, "Prozessor: " + cleanCpu); pillsRow.Controls.Add(pill); }
-        string dispGpu = GetPrimaryGpuName(); if (dispGpu.Length > 0) { PillLabel pill = new PillLabel(dispGpu); Tip(pill, "Grafikkarte: " + dispGpu); pillsRow.Controls.Add(pill); }
-        if (HwRam.Length > 0) { PillLabel pill = new PillLabel(HwRam); Tip(pill, "Arbeitsspeicher: " + HwRam); pillsRow.Controls.Add(pill); }
-        string disksSummary = GetDisksSummary();
-        if (disksSummary.Length > 0) { PillLabel pill = new PillLabel(disksSummary); Tip(pill, "Laufwerke: " + disksSummary); pillsRow.Controls.Add(pill); }
-        if (HwBoard.Length > 0) { PillLabel pill = new PillLabel(HwBoard); Tip(pill, "Mainboard: " + HwBoard); pillsRow.Controls.Add(pill); }
-        p.Controls.Add(pillsRow);
-
-        // Bestimme letzten Benchmark und Lasttest DIESES PCs
-        string lastBenchDate = "";
-        string lastLoadDate = "";
-        DateTime lastBenchDt = DateTime.MinValue;
-        DateTime lastLoadDt = DateTime.MinValue;
-        string curPc = Environment.MachineName;
-
-        foreach (DbEntry e in db)
+        // Letzter Benchmark und Lasttest dieses PCs für die Unterzeilen der Aufgaben
+        string lastBench = "", lastLoad = "";
+        foreach (DbEntry e in LaeufeVon(lastRun))
         {
-            bool isThisPc = false;
-            if (!String.IsNullOrEmpty(e.Computer) && (String.Equals(e.Computer, curPc, StringComparison.OrdinalIgnoreCase) || e.Computer.StartsWith(curPc + "_", StringComparison.OrdinalIgnoreCase)))
-                isThisPc = true;
-            else if (!String.IsNullOrEmpty(e.Name) && String.Equals(e.Name, curPc, StringComparison.OrdinalIgnoreCase))
-                isThisPc = true;
-
-            if (isThisPc)
-            {
-                DateTime dt;
-                if (DateTime.TryParse(e.Datum, CultureInfo.CurrentCulture, DateTimeStyles.None, out dt) ||
-                    DateTime.TryParseExact(e.Datum, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt) ||
-                    DateTime.TryParseExact(e.Datum, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt) ||
-                    DateTime.TryParseExact(e.Datum, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt))
-                {
-                    if (e.HasBench && dt > lastBenchDt) { lastBenchDt = dt; lastBenchDate = dt.ToString("dd.MM."); }
-                    if (e.Module.IndexOf("Lasttest", StringComparison.OrdinalIgnoreCase) >= 0 && dt > lastLoadDt) { lastLoadDt = dt; lastLoadDate = dt.ToString("dd.MM."); }
-                }
-            }
+            string tag = DatumKurz(e.Datum).Split(' ')[0]; if (tag.Length == 10) tag = tag.Substring(0, 6);
+            if (e.HasBench) lastBench = tag;
+            if (e.Module.IndexOf("Lasttest", StringComparison.OrdinalIgnoreCase) >= 0) lastLoad = tag;
         }
 
-        // Raster: oben Letzter Lauf und Aufgaben, darunter über die ganze Breite Schnell behebbar und Werkzeuge. Bis v4.16
-        // standen die beiden unten als feste Kacheln nebeneinander; ohne Befund blieb die linke fast leer. Ab v4.17 ist
-        // Schnell behebbar so hoch wie ihr Inhalt (ohne Befund eine Zeile), die Werkzeuge stehen nebeneinander.
-        TableLayoutPanel grid2x2 = new TableLayoutPanel();
-        grid2x2.Width = UI.S(UI.StartGruppenbreite);
-        grid2x2.ColumnCount = 2;
-        grid2x2.RowCount = 3;
-        grid2x2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-        grid2x2.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
-        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(217)));
-        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, StartSchnellHoehe(0)));
-        grid2x2.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(100)));
-        grid2x2.Height = UI.S(217) + StartSchnellHoehe(0) + UI.S(100);
-        grid2x2.Margin = new Padding(0, 0, 0, UI.S(14));
-
-        // --- Kachel 1 (links oben): Letzter Lauf ---
-        Panel cardLast = new Panel();
-        cardLast.Dock = DockStyle.Fill;
-        cardLast.BackColor = UI.Panel;
-        cardLast.Margin = new Padding(0, 0, UI.S(12), UI.S(12));
-        cardLast.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(12));
-        cardLast.Paint += delegate(object sender, PaintEventArgs pe) {
-            pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = UI.Round(new RectangleF(1f, 1f, cardLast.Width - 2f, cardLast.Height - 2f), UI.SF(8)))
-            using (Pen pen = new Pen(UI.Line))
-            {
-                pen.Alignment = PenAlignment.Inset;
-                pe.Graphics.DrawPath(pen, path);
-            }
-        };
-
-        TableLayoutPanel lastLayout = new TableLayoutPanel();
-        lastLayout.Dock = DockStyle.Fill;
-        lastLayout.ColumnCount = 1;
-        lastLayout.RowCount = 3;
-        lastLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(26)));
-        lastLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(74)));
-        lastLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(38)));
-
-        // Row 0: Kopfzeile Letzter Lauf
-        TableLayoutPanel lastHead = new TableLayoutPanel();
-        lastHead.Dock = DockStyle.Fill;
-        lastHead.ColumnCount = 2;
-        lastHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40f));
-        lastHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60f));
-        lastHead.Margin = new Padding(0);
-        Label lblLTitle = Lbl("Letzter Lauf", 10.5f, true, UI.Text);
-        lblLTitle.Margin = new Padding(0);
-        string lastRunInfo = lastRun != null ? (FormatRunDate(lastRun.Datum) + " · " + (lastRun.Module.Length > 0 ? (lastRun.Module.IndexOf("Benchmark") >= 0 ? "Benchmark" : (lastRun.Module.IndexOf("Diagnose") >= 0 ? "Diagnose" : "Lauf")) : "Lauf")) : "keine Läufe";
-        Label lblLDate = Lbl(lastRunInfo, 8.25f, false, UI.Muted);
-        lblLDate.Anchor = AnchorStyles.Right;
-        lblLDate.Margin = new Padding(0);
-        lblLDate.AutoEllipsis = true;
-        Tip(lblLTitle, "Ergebnisse des letzten auf diesem Rechner durchgeführten Laufs.");
-        Tip(lblLDate, lastRunInfo);
-        lastHead.Controls.Add(lblLTitle, 0, 0);
-        lastHead.Controls.Add(lblLDate, 1, 0);
-        lastLayout.Controls.Add(lastHead, 0, 0);
-
-        // Row 1: KPI Grid (4 Spalten)
-        TableLayoutPanel kpiGrid = new TableLayoutPanel();
-        kpiGrid.Dock = DockStyle.Fill;
-        kpiGrid.ColumnCount = 4;
-        kpiGrid.RowCount = 1;
-        kpiGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        kpiGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        kpiGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        kpiGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
-        kpiGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        kpiGrid.Margin = new Padding(0, UI.S(4), 0, UI.S(6));
-
-        string kpiGesamt = (lastRun != null && lastRun.OverallScore > 0) ? lastRun.OverallScore.ToString("N0", CultureInfo.CurrentCulture) : "-";
-        string kpiCpu = (lastRun != null && lastRun.Get("CPU|MT") > 0) ? lastRun.Get("CPU|MT").ToString("N0", CultureInfo.CurrentCulture) : "-";
-        string kpiRam = "-";
-        if (lastRun != null)
-        {
-            double rVal = lastRun.Get("RAM|Lesen");
-            if (rVal <= 0) rVal = lastRun.Get("RAM|Read");
-            if (rVal > 0)
-            {
-                double gb = rVal > 1000.0 ? rVal / 1000.0 : rVal;
-                kpiRam = gb.ToString("N1", CultureInfo.CurrentCulture) + " GB/s";
-            }
-        }
-        string kpiGpu = "-";
-        if (lastRun != null)
-        {
-            double gVal = lastRun.Get("GPU|REND");
-            if (gVal <= 0) gVal = lastRun.Get("GPU|FPS");
-            if (gVal > 0) kpiGpu = Math.Round(gVal, 0) + " FPS";
-        }
-
-        // Finde vorherigen Lauf dieses Rechners (chronologisch aufsteigend)
-        List<DbEntry> thisPcRuns = new List<DbEntry>();
-        string devKey = lastRun != null ? lastRun.GeraetKey : null;
-        foreach (DbEntry e in db)
-        {
-            if (e.IsReference) continue;
-            bool match = false;
-            if (!String.IsNullOrEmpty(devKey) && !String.IsNullOrEmpty(e.GeraetKey) && String.Equals(e.GeraetKey, devKey, StringComparison.OrdinalIgnoreCase))
-                match = true;
-            else if (!String.IsNullOrEmpty(e.Computer) && (String.Equals(e.Computer, curPc, StringComparison.OrdinalIgnoreCase) || e.Computer.StartsWith(curPc + "_", StringComparison.OrdinalIgnoreCase)))
-                match = true;
-            else if (!String.IsNullOrEmpty(e.Name) && String.Equals(e.Name, curPc, StringComparison.OrdinalIgnoreCase))
-                match = true;
-
-            if (match) thisPcRuns.Add(e);
-        }
-        thisPcRuns.Sort(delegate(DbEntry a, DbEntry b) {
-            return String.Compare(a.Datum, b.Datum, StringComparison.Ordinal);
-        });
-
-        DbEntry prevRun = null;
-        if (thisPcRuns.Count >= 2 && lastRun != null)
-        {
-            int idx = thisPcRuns.IndexOf(lastRun);
-            if (idx > 0) prevRun = thisPcRuns[idx - 1];
-            else if (idx < 0) prevRun = thisPcRuns[thisPcRuns.Count - 2];
-        }
-
-        string dGesamt = null, dCpu = null, dRam = null, dGpu = null;
-        if (prevRun != null && lastRun != null)
-        {
-            if (prevRun.OverallScore > 0 && lastRun.OverallScore > 0)
-            {
-                double d = Math.Round(((lastRun.OverallScore - prevRun.OverallScore) / (double)prevRun.OverallScore) * 100.0, 0);
-                dGesamt = d > 0 ? ("\u2191 +" + d.ToString("0", CultureInfo.CurrentCulture) + " %") : (d < 0 ? ("\u2193 " + d.ToString("0", CultureInfo.CurrentCulture) + " %") : "\u2192 0 %");
-            }
-            double prevCpu = prevRun.Get("CPU|MT");
-            double curCpu = lastRun.Get("CPU|MT");
-            if (prevCpu > 0 && curCpu > 0)
-            {
-                double d = Math.Round(((curCpu - prevCpu) / prevCpu) * 100.0, 0);
-                dCpu = d > 0 ? ("\u2191 +" + d.ToString("0", CultureInfo.CurrentCulture) + " %") : (d < 0 ? ("\u2193 " + d.ToString("0", CultureInfo.CurrentCulture) + " %") : "\u2192 0 %");
-            }
-            double prevRam = prevRun.Get("RAM|Lesen");
-            if (prevRam <= 0) prevRam = prevRun.Get("RAM|Read");
-            double curRam = lastRun.Get("RAM|Lesen");
-            if (curRam <= 0) curRam = lastRun.Get("RAM|Read");
-            if (prevRam > 0 && curRam > 0)
-            {
-                double d = Math.Round(((curRam - prevRam) / prevRam) * 100.0, 0);
-                dRam = d > 0 ? ("\u2191 +" + d.ToString("0", CultureInfo.CurrentCulture) + " %") : (d < 0 ? ("\u2193 " + d.ToString("0", CultureInfo.CurrentCulture) + " %") : "\u2192 0 %");
-            }
-            double prevGpu = prevRun.Get("GPU|REND");
-            if (prevGpu <= 0) prevGpu = prevRun.Get("GPU|FPS");
-            double curGpu = lastRun.Get("GPU|REND");
-            if (curGpu <= 0) curGpu = lastRun.Get("GPU|FPS");
-            if (prevGpu > 0 && curGpu > 0)
-            {
-                double d = Math.Round(((curGpu - prevGpu) / prevGpu) * 100.0, 0);
-                dGpu = d > 0 ? ("\u2191 +" + d.ToString("0", CultureInfo.CurrentCulture) + " %") : (d < 0 ? ("\u2193 " + d.ToString("0", CultureInfo.CurrentCulture) + " %") : "\u2192 0 %");
-            }
-        }
-
-        KpiBox kpi1 = new KpiBox("Gesamt", kpiGesamt, dGesamt); kpi1.Dock = DockStyle.Fill; Tip(kpi1, "Gesamtpunktzahl des letzten Benchmarklaufs" + (dGesamt != null ? " (" + dGesamt + " zum vorigen Lauf)" : "") + ".");
-        KpiBox kpi2 = new KpiBox("CPU Mehrkern", kpiCpu, dCpu); kpi2.Dock = DockStyle.Fill; Tip(kpi2, "CPU-Mehrkern-Punktzahl des letzten Laufs" + (dCpu != null ? " (" + dCpu + " zum vorigen Lauf)" : "") + ".");
-        KpiBox kpi3 = new KpiBox("RAM Lesen", kpiRam, dRam); kpi3.Dock = DockStyle.Fill; Tip(kpi3, "Gemessener Speicherdurchsatz beim Lesen" + (dRam != null ? " (" + dRam + " zum vorigen Lauf)" : "") + ".");
-        KpiBox kpi4 = new KpiBox("Grafik", kpiGpu, dGpu); kpi4.Dock = DockStyle.Fill; kpi4.Margin = new Padding(0); Tip(kpi4, "Gemessene Bildrate im Grafik-Rendertest" + (dGpu != null ? " (" + dGpu + " zum vorigen Lauf)" : "") + ".");
-
-        kpiGrid.Controls.Add(kpi1, 0, 0);
-        kpiGrid.Controls.Add(kpi2, 1, 0);
-        kpiGrid.Controls.Add(kpi3, 2, 0);
-        kpiGrid.Controls.Add(kpi4, 3, 0);
-        lastLayout.Controls.Add(kpiGrid, 0, 1);
-
-        // Row 2: Aktionen & Befundstatus
-        TableLayoutPanel actGrid = new TableLayoutPanel();
-        actGrid.Dock = DockStyle.Fill;
-        actGrid.ColumnCount = 2;
-        actGrid.RowCount = 1;
-        actGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        actGrid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        actGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        actGrid.Margin = new Padding(0);
-
-        FlowLayoutPanel pnlButtons = new FlowLayoutPanel();
-        pnlButtons.Dock = DockStyle.Fill;
-        pnlButtons.WrapContents = false;
-        pnlButtons.AutoSize = true;
-        pnlButtons.BackColor = UI.Panel;
-        pnlButtons.Margin = new Padding(0);
-
-        Button btnOpenRep = new PrimaryButton();
-        // ab v4.19 zuerst das Ergebnis im Fenster, der HTML-Bericht steht als letzter Knopf
-        btnOpenRep.Text = "Ergebnis";
-        btnOpenRep.FlatStyle = FlatStyle.Flat;
-        btnOpenRep.FlatAppearance.BorderSize = 0;
-        btnOpenRep.BackColor = UI.Accent;
-        btnOpenRep.ForeColor = UI.OnAccent;
-        btnOpenRep.FlatAppearance.MouseOverBackColor = UI.AccentHover;
-        btnOpenRep.FlatAppearance.MouseDownBackColor = UI.AccentActive;
-        btnOpenRep.Font = new Font("Segoe UI Semibold", 8.5f);
-        btnOpenRep.Padding = new Padding(UI.S(5), UI.S(3), UI.S(5), UI.S(3));
-        btnOpenRep.Margin = new Padding(0, UI.S(2), UI.S(4), 0);
-        btnOpenRep.AutoSize = true;
-        btnOpenRep.Cursor = Cursors.Hand;
-        btnOpenRep.UseVisualStyleBackColor = false;
-        btnOpenRep.Enabled = (lastRun != null);
-        Tip(btnOpenRep, "Zeigt den letzten Lauf dieses PCs: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details.");
-        DbEntry targetRun = lastRun;
-        btnOpenRep.Click += delegate { ZeigeLetztesErgebnis(); };
-        pnlButtons.Controls.Add(btnOpenRep);
-
-        Button btnErgebnis = new Button();
-        btnErgebnis.Text = "Verlauf";
-        btnErgebnis.FlatStyle = FlatStyle.Flat;
-        btnErgebnis.FlatAppearance.BorderColor = UI.Accent;
-        btnErgebnis.FlatAppearance.BorderSize = 1;
-        btnErgebnis.BackColor = UI.AccentSoft;
-        btnErgebnis.ForeColor = UI.Accent;
-        btnErgebnis.FlatAppearance.MouseOverBackColor = UI.Accent;
-        btnErgebnis.FlatAppearance.MouseDownBackColor = UI.AccentActive;
-        btnErgebnis.Font = new Font("Segoe UI Semibold", 8.5f);
-        btnErgebnis.Padding = new Padding(UI.S(5), UI.S(3), UI.S(5), UI.S(3));
-        btnErgebnis.Margin = new Padding(0, UI.S(2), UI.S(4), 0);
-        btnErgebnis.AutoSize = true;
-        btnErgebnis.Cursor = Cursors.Hand;
-        btnErgebnis.UseVisualStyleBackColor = false;
-        btnErgebnis.MouseEnter += delegate { btnErgebnis.ForeColor = UI.OnAccent; };
-        btnErgebnis.MouseLeave += delegate { btnErgebnis.ForeColor = UI.Accent; };
-        Tip(btnErgebnis, "Zeigt die Punkte und Messwerte dieses PCs über alle Läufe.");
-        btnErgebnis.Enabled = (lastRun != null); btnErgebnis.Click += delegate { if (targetRun != null) OpenDeviceHistory(targetRun); };
-        pnlButtons.Controls.Add(btnErgebnis);
-
-        Button btnDash = new Button();
-        btnDash.Text = "Vergleich";
-        btnDash.FlatStyle = FlatStyle.Flat;
-        btnDash.FlatAppearance.BorderColor = UI.Accent;
-        btnDash.FlatAppearance.BorderSize = 1;
-        btnDash.BackColor = UI.AccentSoft;
-        btnDash.ForeColor = UI.Accent;
-        btnDash.FlatAppearance.MouseOverBackColor = UI.Accent;
-        btnDash.FlatAppearance.MouseDownBackColor = UI.AccentActive;
-        btnDash.Font = new Font("Segoe UI Semibold", 8.5f);
-        btnDash.Padding = new Padding(UI.S(5), UI.S(3), UI.S(5), UI.S(3));
-        btnDash.Margin = new Padding(0, UI.S(2), UI.S(4), 0);
-        btnDash.AutoSize = true;
-        btnDash.Cursor = Cursors.Hand;
-        btnDash.UseVisualStyleBackColor = false;
-        btnDash.MouseEnter += delegate { btnDash.ForeColor = UI.OnAccent; };
-        btnDash.MouseLeave += delegate { btnDash.ForeColor = UI.Accent; };
-        Tip(btnDash, "Stellt diesen PC den zuletzt gemessenen anderen Geräten gegenüber.");
-        btnDash.Click += delegate { ZeigeVergleich(new List<DbEntry>()); };
-        pnlButtons.Controls.Add(btnDash);
-        Button btnVerlauf = new Button();
-        btnVerlauf.Text = "Bericht";
-        btnVerlauf.FlatStyle = FlatStyle.Flat;
-        btnVerlauf.FlatAppearance.BorderColor = UI.Accent;
-        btnVerlauf.FlatAppearance.BorderSize = 1;
-        btnVerlauf.BackColor = UI.AccentSoft;
-        btnVerlauf.ForeColor = UI.Accent;
-        btnVerlauf.FlatAppearance.MouseOverBackColor = UI.Accent;
-        btnVerlauf.FlatAppearance.MouseDownBackColor = UI.AccentActive;
-        btnVerlauf.Font = new Font("Segoe UI Semibold", 8.5f);
-        btnVerlauf.Padding = new Padding(UI.S(5), UI.S(3), UI.S(5), UI.S(3));
-        btnVerlauf.Margin = new Padding(0, UI.S(2), 0, 0);
-        btnVerlauf.AutoSize = true;
-        btnVerlauf.Cursor = Cursors.Hand;
-        btnVerlauf.UseVisualStyleBackColor = false;
-        btnVerlauf.MouseEnter += delegate { btnVerlauf.ForeColor = UI.OnAccent; };
-        btnVerlauf.MouseLeave += delegate { btnVerlauf.ForeColor = UI.Accent; };
-        Tip(btnVerlauf, "Öffnet den HTML-Bericht des letzten Laufs im Browser.");
-        btnVerlauf.Enabled = (lastRun != null); btnVerlauf.Click += delegate { if (targetRun != null) OpenEntry(targetRun); };
-        pnlButtons.Controls.Add(btnVerlauf);
-        actGrid.Controls.Add(pnlButtons, 0, 0);
-
-        string befundeText = "Befunde: keine";
-        Color befundeColor = UI.Ok;
-        if (lastRun != null && lastRun.Befunde.Length > 0 && lastRun.Befunde != "0 / 0 / 0")
-        {
-            befundeText = "Befunde: " + lastRun.Befunde;
-            befundeColor = UI.Warn;
-        }
-        Label lblBef = Lbl(befundeText, 8.25f, true, befundeColor);
-        lblBef.AutoSize = true;
-        lblBef.Dock = DockStyle.Fill;
-        lblBef.TextAlign = ContentAlignment.MiddleRight;
-        lblBef.Margin = new Padding(UI.S(6), UI.S(4), 0, 0);
-        Tip(lblBef, "Befundzusammenfassung (Kritisch / Warnungen / Hinweise) des letzten Laufs.");
-        actGrid.Controls.Add(lblBef, 1, 0);
-        lastLayout.Controls.Add(actGrid, 0, 2);
-
-        cardLast.Controls.Add(lastLayout);
-        grid2x2.Controls.Add(cardLast, 0, 0);
-
-        // --- Kachel 2 (rechts oben): Aufgaben ---
-        Panel cardTasks = new Panel();
-        cardTasks.Dock = DockStyle.Fill;
-        cardTasks.BackColor = UI.Panel;
-        cardTasks.Margin = new Padding(0, 0, 0, UI.S(12));
-        cardTasks.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
-        cardTasks.Paint += delegate(object sender, PaintEventArgs pe) {
-            pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = UI.Round(new RectangleF(1f, 1f, cardTasks.Width - 2f, cardTasks.Height - 2f), UI.SF(8)))
-            using (Pen pen = new Pen(UI.Line))
-            {
-                pen.Alignment = PenAlignment.Inset;
-                pe.Graphics.DrawPath(pen, path);
-            }
-        };
-
-        TableLayoutPanel tasksLayout = new TableLayoutPanel();
-        tasksLayout.Dock = DockStyle.Fill;
-        tasksLayout.ColumnCount = 1;
-        tasksLayout.RowCount = 2;
-        tasksLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(24)));
-        tasksLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-        Label lblTHead = Lbl("Aufgaben", 10.5f, true, UI.Text);
-        lblTHead.Margin = new Padding(0);
-        Tip(lblTHead, "Aufgaben zur schnellen Auswahl und Durchführung.");
-        tasksLayout.Controls.Add(lblTHead, 0, 0);
-
+        // Aufgaben: zwei Spalten über die ganze Breite
+        CardPanel cardTasks = StartKarte("Aufgaben", "", "Aufgaben zur schnellen Auswahl und Durchführung.", UI.S(142));
         TableLayoutPanel taskList = new TableLayoutPanel();
-        taskList.Dock = DockStyle.Fill;
-        taskList.RowCount = 4;
-        taskList.ColumnCount = 1;
-        taskList.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        taskList.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        taskList.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        taskList.RowStyles.Add(new RowStyle(SizeType.Percent, 25f));
-        taskList.Margin = new Padding(0);
-
-        StartTaskRow tr1 = new StartTaskRow("PC durchchecken", "Diagnose, Benchmark, Lasttest", "Lesen", "ok", UI.IcoDiag);
-        tr1.Dock = DockStyle.Fill;
-        Tip(tr1, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
-        tr1.RowClicked += delegate { SelectTask("PC durchchecken"); };
-
-        string bSub = "Benchmark · ca. 7 Min." + (lastBenchDate.Length > 0 ? " · zuletzt " + lastBenchDate : " · noch nie");
-        StartTaskRow tr2 = new StartTaskRow("Leistung messen", bSub, "Lesen", "ok", UI.IcoSpeed);
-        tr2.Dock = DockStyle.Fill;
-        Tip(tr2, "Startet den Leistungsbenchmark für CPU, RAM, Grafikkarte und Datenträger.");
-        tr2.RowClicked += delegate { SelectTask("Leistung messen"); };
-
-        string lSub = "Lasttest · ab 2 Min." + (lastLoadDate.Length > 0 ? " · zuletzt " + lastLoadDate : " · noch nie");
-        StartTaskRow tr3 = new StartTaskRow("Stabilität prüfen", lSub, "Lesen", "ok", UI.IcoFlame);
-        tr3.Dock = DockStyle.Fill;
-        Tip(tr3, "Startet den Stabilitätstest unter Volllast zur Erkennung von Überhitzung und Instabilitäten.");
-        tr3.RowClicked += delegate { SelectTask("Stabilität prüfen"); };
-
-        StartTaskRow tr4 = new StartTaskRow("Pflegen und beschleunigen", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung);
-        tr4.Dock = DockStyle.Fill;
-        Tip(tr4, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
-        tr4.RowClicked += delegate { SelectTask("Pflegen und beschleunigen"); };
-
-        taskList.Controls.Add(tr1, 0, 0);
-        taskList.Controls.Add(tr2, 0, 1);
-        taskList.Controls.Add(tr3, 0, 2);
-        taskList.Controls.Add(tr4, 0, 3);
-        tasksLayout.Controls.Add(taskList, 0, 1);
-        cardTasks.Controls.Add(tasksLayout);
-        grid2x2.Controls.Add(cardTasks, 1, 0);
-
-        // --- Kachel 3 (links unten): Schnell behebbar ---
-        Panel cardQuick = new Panel();
-        cardQuick.Dock = DockStyle.Fill;
-        cardQuick.BackColor = UI.Panel;
-        cardQuick.Margin = new Padding(0, 0, 0, UI.S(12));
-        cardQuick.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
-        cardQuick.Paint += delegate(object sender, PaintEventArgs pe) {
-            pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = UI.Round(new RectangleF(1f, 1f, cardQuick.Width - 2f, cardQuick.Height - 2f), UI.SF(8)))
-            using (Pen pen = new Pen(UI.Line))
-            {
-                pen.Alignment = PenAlignment.Inset;
-                pe.Graphics.DrawPath(pen, path);
-            }
+        taskList.Dock = DockStyle.Fill; taskList.BackColor = UI.Panel; taskList.Margin = new Padding(0);
+        taskList.RowCount = 2; taskList.ColumnCount = 2;
+        for (int n = 0; n < 2; n++) { taskList.RowStyles.Add(new RowStyle(SizeType.Percent, 50f)); taskList.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f)); }
+        Action<int, string, string, string, string, string, string> aufgabe = delegate(int platz, string name, string unter, string stufe, string farbe, string symbol, string tipp)
+        {
+            StartTaskRow r = new StartTaskRow(name, unter, stufe, farbe, symbol); r.Dock = DockStyle.Fill; r.Margin = new Padding(platz % 2 == 0 ? 0 : UI.S(12), 0, platz % 2 == 0 ? UI.S(12) : 0, 0);
+            Tip(r, tipp); r.RowClicked += delegate { SelectTask(name); }; taskList.Controls.Add(r, platz % 2, platz / 2);
         };
+        aufgabe(0, "PC durchchecken", "Diagnose, Benchmark, Lasttest", "Lesen", "ok", UI.IcoDiag, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
+        aufgabe(1, "Leistung messen", "Benchmark · ca. 7 Min." + (lastBench.Length > 0 ? " · zuletzt " + lastBench : " · noch nie"), "Lesen", "ok", UI.IcoSpeed, "Startet den Leistungsbenchmark für CPU, RAM, Grafikkarte und Datenträger.");
+        aufgabe(2, "Stabilität prüfen", "Lasttest · ab 2 Min." + (lastLoad.Length > 0 ? " · zuletzt " + lastLoad : " · noch nie"), "Lesen", "ok", UI.IcoFlame, "Startet den Stabilitätstest unter Volllast zur Erkennung von Überhitzung und Instabilitäten.");
+        aufgabe(3, "Pflegen und beschleunigen", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
+        cardTasks.Controls.Add(taskList); taskList.BringToFront();
+        p.Controls.Add(cardTasks);
 
-        TableLayoutPanel quickLayout = new TableLayoutPanel();
-        quickLayout.Dock = DockStyle.Fill;
-        quickLayout.ColumnCount = 1;
-        quickLayout.RowCount = 2;
-        quickLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(24)));
-        quickLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-        TableLayoutPanel qHead = new TableLayoutPanel();
-        qHead.Dock = DockStyle.Fill;
-        qHead.ColumnCount = 2;
-        qHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
-        qHead.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-        qHead.Margin = new Padding(0);
-        Label lblQTitle = Lbl("Schnell behebbar", 10.5f, true, UI.Text);
-        lblQTitle.Margin = new Padding(0);
-        Label lblQSub = Lbl("beim Start erkannt, ohne Messung", 8f, false, UI.Muted);
-        lblQSub.Anchor = AnchorStyles.Right;
-        lblQSub.Margin = new Padding(0);
-        Tip(lblQTitle, "Häufige Konfigurationsbremsen, die ohne Neustart oder Messung erkannt werden.");
-        Tip(lblQSub, "Konfigurationsprüfungen laufen asynchron im Hintergrund.");
-        qHead.Controls.Add(lblQTitle, 0, 0);
-        qHead.Controls.Add(lblQSub, 1, 0);
-        quickLayout.Controls.Add(qHead, 0, 0);
-
+        // Schnell behebbar: so hoch wie der Inhalt, ohne Befund eine Zeile
+        CardPanel cardQuick = StartKarte("Schnell behebbar", "beim Start erkannt, ohne Messung", "Häufige Konfigurationsbremsen, die ohne Neustart oder Messung erkannt werden.", StartSchnellHoehe(0) - UI.S(12));
         Panel pQuickFixes = new Panel();
         pQuickFixes.Dock = DockStyle.Fill;
         pQuickFixes.BackColor = UI.Panel;
@@ -835,83 +304,107 @@ public partial class DiagGui
         lblLoad.AutoSize = true;
         Tip(lblLoad, "Prüfungen laufen ...");
         pQuickFixes.Controls.Add(lblLoad);
-        quickLayout.Controls.Add(pQuickFixes, 0, 1);
-        cardQuick.Controls.Add(quickLayout);
-        grid2x2.Controls.Add(cardQuick, 0, 1);
-        grid2x2.SetColumnSpan(cardQuick, 2);
+        cardQuick.Controls.Add(pQuickFixes); pQuickFixes.BringToFront();
+        p.Controls.Add(cardQuick);
+        StartQuickFixChecks(pQuickFixes, lastLoad.Length > 0, delegate(int befunde) { if (!cardQuick.IsDisposed) cardQuick.Height = StartSchnellHoehe(befunde) - UI.S(12); });
 
-        TableLayoutPanel rasterStart = grid2x2;
-        StartQuickFixChecks(pQuickFixes, lastLoadDt > DateTime.MinValue, delegate(int befunde) {
-            int h = StartSchnellHoehe(befunde);
-            if (rasterStart.IsDisposed || (int)rasterStart.RowStyles[1].Height == h) return;
-            rasterStart.RowStyles[1].Height = h;
-            rasterStart.Height = UI.S(217) + h + UI.S(100);
-        });
-
-        // --- Kachel 4 (rechts unten): Werkzeuge ---
-        Panel cardToolsB = new Panel();
-        cardToolsB.Dock = DockStyle.Fill;
-        cardToolsB.BackColor = UI.Panel;
-        cardToolsB.Margin = new Padding(0, 0, 0, UI.S(4));
-        cardToolsB.Padding = new Padding(UI.S(14), UI.S(12), UI.S(14), UI.S(10));
-        cardToolsB.Paint += delegate(object sender, PaintEventArgs pe) {
-            pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = UI.Round(new RectangleF(1f, 1f, cardToolsB.Width - 2f, cardToolsB.Height - 2f), UI.SF(8)))
-            using (Pen pen = new Pen(UI.Line))
-            {
-                pen.Alignment = PenAlignment.Inset;
-                pe.Graphics.DrawPath(pen, path);
-            }
-        };
-
-        TableLayoutPanel toolsLayoutB = new TableLayoutPanel();
-        toolsLayoutB.Dock = DockStyle.Fill;
-        toolsLayoutB.ColumnCount = 1;
-        toolsLayoutB.RowCount = 2;
-        toolsLayoutB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(24)));
-        toolsLayoutB.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-
-        Label lblWHead = Lbl("Werkzeuge", 10.5f, true, UI.Text);
-        lblWHead.Margin = new Padding(0);
-        Tip(lblWHead, "Schnellzugriff auf integrierte Werkzeuge und Übersichten.");
-        toolsLayoutB.Controls.Add(lblWHead, 0, 0);
-
-        // ab v4.17 nebeneinander in einer Zeile über die ganze Breite
-        TableLayoutPanel toolsListB = new TableLayoutPanel();
-        toolsListB.Dock = DockStyle.Top;
-        toolsListB.Height = UI.S(40);
-        toolsListB.RowCount = 1;
-        toolsListB.ColumnCount = 3;
-        toolsListB.RowStyles.Add(new RowStyle(SizeType.Absolute, UI.S(40)));
-        for (int ci = 0; ci < 3; ci++) toolsListB.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
-        toolsListB.Margin = new Padding(0, UI.S(2), 0, 0);
-
-        Control rowSensB = CreateToolItem(UI.IcoSens, "Sensoren live", "CPU [°C] · GPU [°C]", delegate { ShowPage(7); }, "Öffnet die Live-Sensoranzeige für Temperaturen, Taktraten und Spannungen.");
-        Control rowDbB = CreateToolItem(UI.IcoDb, "Alle Geräte", LaufAnzahl + " Läufe", delegate { ShowPage(9); }, "Öffnet die Tabelle aller Geräte mit ihren Läufen und Messwerten.");
-        int openChanges = 0;
-        foreach (ChangeEntry ce in changes) if (ce.Undoable) openChanges++;
-        string chgInfo = openChanges == 0 ? "keine rücknehmbaren" : (openChanges + " rücknehmbar");
-        Control rowChgB = CreateToolItem(UI.IcoChg, "Änderungen", chgInfo, delegate { ShowPage(10); }, "Öffnet das Protokoll der Systemänderungen mit Rückgängig-Funktion.");
-
-        toolsListB.Controls.Add(rowSensB, 0, 0);
-        toolsListB.Controls.Add(rowDbB, 1, 0);
-        toolsListB.Controls.Add(rowChgB, 2, 0);
-        toolsLayoutB.Controls.Add(toolsListB, 0, 1);
-        cardToolsB.Controls.Add(toolsLayoutB);
-        grid2x2.Controls.Add(cardToolsB, 0, 2);
-        grid2x2.SetColumnSpan(cardToolsB, 2);
-
-        p.Controls.Add(grid2x2);
-
-        // 4. Abschlussleiste
         Control fussStart = BuildStartFooter();
         p.Controls.Add(fussStart);
 
         f.Controls.Add(p);
+        StelleStartseite(f, startPc, cardTasks, cardQuick, fussStart);
+    }
 
-        // ab v4.17 wächst die Startseite mit dem Fenster bis StartBreiteMax, statt bei StartGruppenbreite stehen zu bleiben
-        // (bei 1440 Punkten Fensterbreite blieb rechts ein Drittel leer)
-        startBreit = new Control[] { pillsRow, grid2x2, fussStart };
+    // Karte der Startseite mit Titel links und Zusatz rechts; der Inhalt füllt den Platz darunter
+    CardPanel StartKarte(string titel, string rechts, string tipp, int hoehe)
+    {
+        CardPanel c = new CardPanel(); c.Size = new Size(UI.S(UI.StartGruppenbreite), hoehe); c.BackColor = UI.Panel; c.Margin = new Padding(0, 0, 0, UI.S(12)); c.Padding = new Padding(UI.S(18), UI.S(12), UI.S(18), UI.S(10));
+        Panel kopf = new Panel(); kopf.Dock = DockStyle.Top; kopf.Height = UI.S(26); kopf.BackColor = UI.Panel;
+        Label lt = Lbl(titel, 10.5f, true, UI.Text); lt.Margin = new Padding(0); lt.Dock = DockStyle.Left; Tip(lt, tipp); kopf.Controls.Add(lt);
+        if (rechts.Length > 0) { Label lr = Lbl(rechts, 8f, false, UI.Muted); lr.Margin = new Padding(0); lr.Dock = DockStyle.Right; Tip(lr, tipp); kopf.Controls.Add(lr); }
+        c.Controls.Add(kopf); return c;
+    }
+
+    // ---------------------------------------------------- Dieser PC: Zeichnung mit den verbauten Teilen (ab v4.23)
+    internal Leinwand startPc;
+
+    Leinwand StartPcKarte(DbEntry lauf)
+    {
+        // Befunde aus dem Lauf, den auch die Geräteliste nennt: der letzten Diagnose
+        DbEntry diag = null; List<BefundInfo> infos = new List<BefundInfo>();
+        if (lauf != null)
+        {
+            List<DbEntry> neueste = LaeufeVon(lauf); neueste.Reverse(); diag = DbGeraetWert(neueste, 9);
+            if (diag != null) { List<string[]> z = new List<string[]>(); foreach (string s in diag.BefundListe) z.Add(BefundTeile(s)); foreach (string[] b in NachDringlichkeit(z)) infos.Add(BefundHilfe.Erklaere(b[0], b[1], b[2])); }
+        }
+        Leinwand l = new Leinwand(); l.Name = "StartPc"; l.BackColor = UI.Panel; l.Tipp = tip; l.AccessibleName = "Dieser PC"; l.Margin = new Padding(0, 0, 0, UI.S(12)); l.Size = new Size(UI.S(UI.StartGruppenbreite), StartPcHoehe);
+        l.Zeichner = delegate(Leinwand x, Graphics g, int w) { return MaleStartPc(x, g, w, lauf, diag, infos); };
+        return l;
+    }
+
+    static int StartPcHoehe { get { return UI.S(338); } }
+
+    // Name und Zusatz eines Bauteils ohne Messung: aus der Hardwareabfrage beim Start, sonst aus dem letzten Lauf
+    string[] StartBauteil(string gruppe, DbEntry lauf)
+    {
+        if (gruppe == "CPU") { string n = DbEntry.CleanCpuName(HwCpu.Length > 0 || lauf == null ? HwCpu : lauf.Cpu); return new string[] { n, HwCores > 0 ? HwCores + " Kerne, " + HwThreads + " Threads" : lauf != null && lauf.Kerne > 0 ? lauf.Kerne + " Kerne, " + lauf.Threads + " Threads" : "" }; }
+        // Mehr als vier Einträge meldet Windows bei verlötetem Speicher (je Chip einer): Das sind keine Module
+        if (gruppe == "RAM") return new string[] { HwRam.Length > 0 || lauf == null ? HwRam : lauf.Ram, HwRiegel == 1 ? "1 Modul" : HwRiegel > 1 && HwRiegel <= 4 ? HwRiegel + " Module" : "" };
+        if (gruppe == "GPU") { string n = GpuKurz(GetPrimaryGpuName()); return new string[] { n.Length > 0 || lauf == null ? n : GpuKurz(lauf.Gpu), "" }; }
+        string name = ""; if (disks != null) foreach (string d in disks) { string[] x = d.Split('|'); if (x.Length >= 7 && x[6] != "1") { name = x[1]; break; } }
+        string summe = GetDisksSummary(); return name.Length > 0 ? new string[] { name, summe } : new string[] { summe, "" };
+    }
+
+    int MaleStartPc(Leinwand l, Graphics g, int w, DbEntry lauf, DbEntry diag, List<BefundInfo> infos)
+    {
+        int hoehe = StartPcHoehe; Rectangle i = Mal.KarteMitTitel(g, new Rectangle(0, 0, w, hoehe), "Dieser PC", HwBoard.Length > 0 ? "Mainboard " + HwBoard : "");
+        int fuss = UI.S(28), gap = UI.S(14), kh = (i.Height - fuss - gap) / 2, kw = Math.Min(UI.S(270), i.Width * 29 / 100);
+        Dictionary<string, Rectangle> k = BauteilKacheln(i, i.Y, kw, kh, gap); Dictionary<string, bool> an = new Dictionary<string, bool>(); Dictionary<string, string[]> teil = new Dictionary<string, string[]>();
+        foreach (string s in Bauteile) { teil[s] = StartBauteil(s, lauf); an[s] = teil[s][0].Length > 0; }
+        Dictionary<string, Rectangle> lage = MaleBrett(g, i, k, an, HwRiegel > 0 ? HwRiegel : 2);
+        bool werte = lauf != null && lauf.HasBench;
+        foreach (string s in Bauteile)
+        {
+            string gruppe = s, name = an[s] ? teil[s][0] : "nicht erkannt"; Rectangle r = k[s]; int p = UI.S(14), x = r.X + p, b = r.Width - 2 * p, h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, false)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false));
+            int hn = Mal.AbsatzHoehe(g, name, Mal.F(11f, true), b, 2), y = r.Y + Math.Max(UI.S(6), (r.Height - h1 - UI.S(4) - hn - (teil[s][1].Length > 0 ? h3 + UI.S(2) : 0)) / 2);
+            Mal.Flaeche(g, r, Mal.Kachel, 8); Mal.Rand(g, r, UI.Line, 8, 1f);
+            Mal.Symbol(g, Mal.KomponenteSymbol(s), 10f, an[s] ? Mal.Komponente(s) : UI.Muted, new Rectangle(x, y, UI.S(16), h1));
+            Mal.Zeile(g, GruppenName(s), Mal.F(9.5f, false), UI.Muted, new Rectangle(x + UI.S(22), y, b - UI.S(22), h1), -1); y += h1 + UI.S(4);
+            y += Mal.Absatz(g, name, Mal.F(11f, true), an[s] ? UI.Text : UI.Muted, x, y, b, 2) + UI.S(2);
+            Mal.Zeile(g, teil[s][1], Mal.F(9f, false), UI.Muted, new Rectangle(x, y, b, h3), -1);
+            l.Treffer(r, "Bauteil " + s, name + (teil[s][1].Length > 0 ? ", " + teil[s][1] : "") + ". " + (werte ? "Öffnet die Messwerte des letzten Laufs." : "Öffnet das Hardware-Inventar."), delegate { if (werte) ZeigeBauteil(gruppe); else ShowInventoryDialog(); });
+        }
+        MaleWarnzeichen(l, g, infos, lage, k, delegate(int ziel) { ZeigeStartBefund(diag, infos[ziel].Text); });
+
+        // Fußzeile: Stand dieses PCs links, Wege zu den Einzelheiten rechts
+        Font f = Mal.F(9.5f, false), ff = Mal.F(9.5f, true); int fh = Mal.Zeilenhoehe(g, f), fy = i.Bottom - fh, fx = i.X, rechts = i.Right;
+        Diagramm.Verweis(l, g, "Inventar", rechts, fy, "Inventar", "Öffnet das Hardware-Inventar dieses PCs.", delegate { ShowInventoryDialog(); }); rechts -= Mal.Breite(g, "Inventar", ff) + UI.S(22);
+        if (lauf == null) { Mal.Zeile(g, "Noch kein Lauf auf diesem PC. Die Teile sind ohne Messung erkannt.", f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1); return hoehe; }
+        Diagramm.Verweis(l, g, "Ergebnis ansehen", rechts, fy, "Ergebnis", "Zeigt den letzten Lauf dieses PCs auf der Seite Ergebnisse: Befunde, Messwerte, Sensoren, Verlauf und Vergleich.", delegate { ZeigeLetztesErgebnis(); }); rechts -= Mal.Breite(g, "Ergebnis ansehen", ff) + UI.S(22);
+        string bt = diag == null || (diag.Befunde ?? "").Length == 0 ? "" : diag.Befunde == "0 / 0 / 0" ? "Befunde: keine" : "Befunde: " + diag.Befunde;
+        if (bt.Length > 0)
+        {
+            int bw = Mal.Breite(g, bt, ff); Mal.Text(g, bt, ff, diag.Befunde == "0 / 0 / 0" ? UI.Ok : UI.Warn, fx, fy);
+            l.Treffer(new Rectangle(fx, fy, bw, fh), "Befunde", "Kritische Befunde, Warnungen und Hinweise der letzten Diagnose. Öffnet die Befunde.", delegate { ZeigeStartBefund(diag, ""); }); fx += bw + UI.S(18);
+        }
+        string stand = "Letzter Lauf " + DatumKurz(lauf.Datum) + (lauf.OverallScore > 0 ? ", " + Mal.Zahl(lauf.OverallScore, 0) + " Punkte, " : ", ") + ModuleKurz(lauf.Module);
+        Mal.Zeile(g, stand, f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1);
+        return hoehe;
+    }
+
+    void ZeigeBauteil(string gruppe) { ZeigeLetztesErgebnis(); if (erg == null || curPage != ergebnisPage) return; ergKomponente = gruppe; ergReiter.Waehle(ANS_MESSWERTE); }
+    // Über den Text gesucht: Die Ergebnisseite kennt aus dem Bericht oft mehr Befunde als der Datenbankeintrag
+    void ZeigeStartBefund(DbEntry lauf, string text)
+    {
+        ZeigeLauf(lauf, ANS_UEBERSICHT); if (erg == null || curPage != ergebnisPage) return;
+        ergBefund = Math.Max(0, erg.Infos.FindIndex(delegate(BefundInfo b) { return text.Length > 0 && b.Text == text; })); ergReiter.Waehle(ANS_BEFUNDE);
+    }
+
+    // ab v4.17 wächst die Startseite mit dem Fenster bis StartBreiteMax, statt bei StartGruppenbreite stehen zu bleiben
+    // (bei 1440 Punkten Fensterbreite blieb rechts ein Drittel leer). Ab v4.23 gilt das auch für die Seite eines neuen PCs.
+    void StelleStartseite(Panel f, params Control[] breit)
+    {
+        startBreit = breit;
         if (startOrdne == null) { startOrdne = delegate { OrdneStartseite(f); }; f.Resize += startOrdne; }
         OrdneStartseite(f);
     }
@@ -923,75 +416,21 @@ public partial class DiagGui
     internal void OrdneStartseite(Panel f)
     {
         int w = StartBreite(f.ClientSize.Width);
-        foreach (Control c in startBreit) if (!c.IsDisposed && c.Width != w) c.Width = w;
+        // Die Zeichnung ganz neu malen: Windows zeichnet beim Verbreitern sonst nur den neuen Streifen
+        bool neu = false; foreach (Control c in startBreit) if (!c.IsDisposed && c.Width != w) { neu = true; c.Width = w; Leinwand l = c as Leinwand; if (l != null) l.Neu(); }
+        // Ohne erneutes Anordnen bleibt nach dem Verkleinern eine waagerechte Bildlaufleiste stehen
+        if (neu) f.PerformLayout();
     }
 
-    // Breite der Startseite für die Innenbreite des Bereichs: mindestens StartGruppenbreite, höchstens StartBreiteMax
-    internal static int StartBreite(int innen) { return Math.Max(UI.S(UI.StartGruppenbreite), Math.Min(UI.S(StartBreiteMax), innen - UI.S(28))); }
+    // Breite der Startseite für die Innenbreite des Bereichs: mindestens Gruppenbreite, höchstens StartBreiteMax. Bis v4.22 war
+    // StartGruppenbreite (860) die Untergrenze: Im kleinsten Fenster passte sie nicht, die Seite rollte waagerecht.
+    internal static int StartBreite(int innen) { return Math.Max(UI.S(UI.Gruppenbreite), Math.Min(UI.S(StartBreiteMax), innen - UI.S(28))); }
 
     // Höhe der Zeile Schnell behebbar: Kopf, ohne Befund eine Textzeile, sonst bis zu zwei Befunde
     internal static int StartSchnellHoehe(int befunde)
     {
         int inhalt = befunde <= 0 ? UI.S(24) : Math.Min(2, befunde) * UI.S(62);
         return UI.S(24) + inhalt + UI.S(12 + 10) + UI.S(12);
-    }
-
-    Control CreateToolItem(string icon, string title, string sub, Action click, string tipText)
-    {
-        Panel row = new Panel();
-        row.Dock = DockStyle.Fill;
-        row.Cursor = Cursors.Hand;
-        row.Margin = new Padding(0);
-        bool hover = false;
-
-        row.MouseEnter += delegate { hover = true; row.Invalidate(); };
-        row.MouseLeave += delegate { hover = false; row.Invalidate(); };
-
-        Panel capturedRow = row;
-        row.Paint += delegate(object sender, PaintEventArgs pe) {
-            if (hover)
-            {
-                pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                Color hbg = UI.IsDark ? Color.FromArgb(46, 48, 52) : Color.FromArgb(240, 242, 246);
-                using (GraphicsPath p = UI.Round(new RectangleF(0.5f, 0.5f, capturedRow.Width - 1.5f, capturedRow.Height - 1.5f), UI.SF(6)))
-                using (SolidBrush b = new SolidBrush(hbg)) pe.Graphics.FillPath(b, p);
-            }
-        };
-
-        Label lblIco = Lbl(icon, 11f, false, UI.Accent);
-        lblIco.Font = UI.SymbolFont(11f);
-        lblIco.Location = new Point(UI.S(6), UI.S(7));
-        lblIco.Size = new Size(UI.S(22), UI.S(22));
-
-        Label lblT = Lbl(title, 9f, true, UI.Text);
-        lblT.Location = new Point(UI.S(34), UI.S(3));
-        lblT.AutoSize = true;
-
-        Label lblS = Lbl(sub, 8f, false, UI.Muted);
-        lblS.Location = new Point(UI.S(34), UI.S(20));
-        lblS.AutoSize = true;
-
-        Tip(row, tipText);
-        Tip(lblIco, tipText);
-        Tip(lblT, tipText);
-        Tip(lblS, tipText);
-
-        EventHandler eh = delegate { if (click != null) click(); };
-        row.Click += eh;
-        lblIco.Click += eh;
-        lblT.Click += eh;
-        lblS.Click += eh;
-
-        EventHandler onEnter = delegate { hover = true; capturedRow.Invalidate(); };
-        EventHandler onLeave = delegate { hover = false; capturedRow.Invalidate(); };
-        lblIco.MouseEnter += onEnter; lblIco.MouseLeave += onLeave;
-        lblT.MouseEnter += onEnter; lblT.MouseLeave += onLeave;
-        lblS.MouseEnter += onEnter; lblS.MouseLeave += onLeave;
-
-        row.Controls.Add(lblIco);
-        row.Controls.Add(lblT);
-        row.Controls.Add(lblS);
-        return row;
     }
 
     Control BuildStartFooter()

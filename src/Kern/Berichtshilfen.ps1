@@ -337,6 +337,7 @@ function Get-CpuAnzeigename([string]$Name) {
     $s = $s -replace '\s*Qualcomm\s+Oryon\s+CPU.*$', ''
     $s = $s -replace '\s*(-?\s*\d+-Core)?\s*(Processor|Prozessor).*$', ''
     $s = $s -replace '\s*\d+-Core.*$', ''
+    $s = $s -replace '\s*\b(Dual|Triple|Quad|Six|Eight|Ten|Twelve|Sixteen|Twenty|Twenty-Four|Thirty-Two|Sixty-Four)-Core\b.*$', ''
     $s = $s -replace '\s+(w/|with)\s+Radeon.*$', ''
     $s = $s -replace '^\d+(st|nd|rd|th)\s+Gen\s+', ''
     $s = $s -replace '\s+CPU$', ''

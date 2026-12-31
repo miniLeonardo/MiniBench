@@ -2,6 +2,24 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.23 (31.12.2026), Vorabversion
+
+**Fünfte Vorabversion.** Die Startseite zeigt die verbauten Teile, Start und Ergebnisse haben getrennte Aufgaben, Befunde eines vollständigen Bedientests sind behoben. Die Update-Funktion bietet sie nicht an.
+
+### Neu
+* **Start:** Zeichnung des Mainboards mit Prozessor, Arbeitsspeicher, Laufwerken und Grafik, auch ohne Lauf und bei kleinem Fenster.
+
+### Verbessert
+* **Start und Ergebnisse getrennt:** Messwerte, Verlauf, Vergleich und Bericht stehen nur noch auf der Seite Ergebnisse.
+* **Geräteliste:** Ein Klick zeigt den Lauf mit den Punkten der Zeile; Befunde stammen aus der letzten Diagnose.
+* **Wartung und Optimierung:** wachsen mit dem Fenster.
+
+### Behoben
+* **Dialoge:** abgeschnittene Knöpfe bei hoher Skalierung.
+* **Start:** alte Farben nach dem Farbwechsel, waagerechtes Rollen im kleinsten Fenster.
+* **Ergebnisse:** Suche traf Uhrzeiten, Läufe ohne Benchmark waren als Vergleich oder Referenz wählbar.
+* **Kleinigkeiten:** Hinweis der Seite Benchmark, Knopf „Als Vorlage speichern“, Prozentangabe bei Energie, Prozessornamen.
+
 ## v4.22 (31.12.2026), Vorabversion
 
 **Vierte Vorabversion.** Ergebnis, Datenbank und Vergleich sind eine Seite (Idee 57). Die Update-Funktion bietet sie nicht an.

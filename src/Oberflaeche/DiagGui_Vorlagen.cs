@@ -201,7 +201,7 @@ public partial class DiagGui
             CheckBox cs = new CheckBox(); cs.AutoSize = true; cs.Margin = new Padding(UI.S(3), UI.S(10), UI.S(3), UI.S(3)); cs.Text = "Beim Start automatisch laden (dann genügt ein Klick auf Start)"; cs.Checked = start.Length == 0 || start == tb.Text; p.Controls.Add(cs);
             FlowLayoutPanel b = new FlowLayoutPanel(); b.AutoSize = true; b.Margin = new Padding(0, UI.S(12), 0, 0);
             Button ok = UI.Primary("Speichern"); ok.DialogResult = DialogResult.OK; Button ab = UI.Secondary("Abbrechen"); ab.DialogResult = DialogResult.Cancel;
-            b.Controls.Add(ok); b.Controls.Add(ab); p.Controls.Add(b);
+            UI.KnopfGroessen(ok, ab); b.Controls.Add(ok); b.Controls.Add(ab); p.Controls.Add(b);
             f.Controls.Add(p); f.AcceptButton = ok; f.CancelButton = ab;
             UI.ThemeDialog(f);
             if (f.ShowDialog(this) != DialogResult.OK) return;

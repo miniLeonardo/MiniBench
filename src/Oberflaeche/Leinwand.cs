@@ -512,5 +512,9 @@ public class ReiterLeiste : Control
 // Sie ist meist höher als das Fenster, und Windows Forms rollt sonst jedes Element beim Fokus in den Blick.
 public class InhaltPanel : Panel
 {
+    // Die Seiten passen ihre Breite im Resize-Ereignis an. Die Bildlaufleisten sind dann schon mit der alten Breite berechnet:
+    // Nach dem Verkleinern blieb sonst eine waagerechte Leiste stehen, obwohl alles passt.
+    protected override void OnResize(EventArgs e) { base.OnResize(e); if (IsHandleCreated && HorizontalScroll.Visible) PerformLayout(); }
+
     protected override Point ScrollToControl(Control c) { return c is Leinwand || (c != null && c.Parent is Leinwand) ? DisplayRectangle.Location : base.ScrollToControl(c); }
 }

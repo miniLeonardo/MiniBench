@@ -159,37 +159,55 @@ public partial class DiagGui
         string[] g4 = new string[] { "CPU", "RAM", "Laufwerke", "GPU" }; Dictionary<string, Hauptwert> h = new Dictionary<string, Hauptwert>(); Dictionary<string, bool> an = new Dictionary<string, bool>();
         foreach (string s in g4) { h[s] = HauptwertFuer(s); an[s] = h[s].Da; }
         int gap = UI.S(14), kw = brett ? Math.Min(UI.S(220), i.Width * 25 / 100) : (i.Width - gap) / 2, kh = Math.Min(UI.S(134), (i.Height - gap) / 2), oben = i.Y + (i.Height - 2 * kh - gap) / 2;
-        Dictionary<string, Rectangle> k = new Dictionary<string, Rectangle>();
-        k["CPU"] = new Rectangle(i.X, oben, kw, kh); k["RAM"] = new Rectangle(i.Right - kw, oben, kw, kh); k["Laufwerke"] = new Rectangle(i.X, oben + kh + gap, kw, kh); k["GPU"] = new Rectangle(i.Right - kw, oben + kh + gap, kw, kh);
-        Dictionary<string, Rectangle> lage = null;
-        if (brett)
-        {
-            int frei = i.Width - 2 * kw; Rectangle br = new Rectangle(i.X + kw + UI.S(34), oben - UI.S(2), frei - UI.S(68), 2 * kh + gap + UI.S(4));
-            lage = Diagramm.Mainboard(g, br, an, RamModule());
-            foreach (string s in g4)
-            {
-                Rectangle b = lage[s], t = k[s]; bool links = s == "CPU" || s == "Laufwerke"; int ty = s == "CPU" || s == "RAM" ? b.Y + b.Height / 4 : b.Y + b.Height / 2; ty = Math.Max(t.Y + UI.S(12), Math.Min(t.Bottom - UI.S(12), ty));
-                int bx = links ? b.X : s == "RAM" ? b.Right - b.Width / 5 : b.Right, by = b.Y + b.Height / 2; if (s == "CPU" || s == "RAM") by = ty;
-                using (Pen n = new Pen(an[s] ? Mal.Komponente(s) : UI.Muted, UI.SF(1.5f)))
-                {
-                    if (Math.Abs(by - ty) < 2) g.DrawLine(n, links ? t.Right : t.X, ty, bx, ty);
-                    else { int mx = ((links ? t.Right : t.X) + bx) / 2; g.DrawLines(n, new Point[] { new Point(links ? t.Right : t.X, ty), new Point(mx, ty), new Point(mx, by), new Point(bx, by) }); }
-                }
-            }
-        }
+        Dictionary<string, Rectangle> k = BauteilKacheln(i, oben, kw, kh, gap), lage = brett ? MaleBrett(g, i, k, an, RamModule()) : null;
         foreach (string s in g4)
         {
             string gruppe = s; Hauptwert v = h[s]; Rectangle t = k[s]; MaleHauptkachel(g, t, v, l.Anteil);
             string tipp = (v.Geraet.Length > 0 ? v.Geraet + ". " : "") + (double.IsNaN(v.Pct) ? "" : Mal.Zahl(v.Pct, 0) + " % der Referenz, " + RatingWord(v.Pct) + ". ") + (v.Da ? "Öffnet alle Messwerte dieser Komponente." : "In diesem Lauf nicht gemessen.");
             l.Treffer(t, "Kachel " + s, tipp, v.Da ? (Action)delegate { ergKomponente = gruppe; ergReiter.Waehle(ANS_MESSWERTE); } : null);
         }
-        // Warnzeichen am Bauteil, sonst an der Kachel
-        foreach (string s in g4)
-            for (int n = 0; n < erg.Infos.Count; n++)
+        MaleWarnzeichen(l, g, erg.Infos, lage, k, delegate(int ziel) { ergBefund = ziel; ergReiter.Waehle(ANS_BEFUNDE); });
+    }
+
+    // ---------------------------------------------------- Zeichnung des Mainboards (ab v4.23 auch auf der Startseite)
+    static readonly string[] Bauteile = new string[] { "CPU", "RAM", "Laufwerke", "GPU" };
+
+    // Vier Kacheln: links Prozessor und Laufwerke, rechts Arbeitsspeicher und Grafik; dazwischen bleibt Platz für das Mainboard
+    static Dictionary<string, Rectangle> BauteilKacheln(Rectangle i, int oben, int kw, int kh, int gap)
+    {
+        Dictionary<string, Rectangle> k = new Dictionary<string, Rectangle>();
+        k["CPU"] = new Rectangle(i.X, oben, kw, kh); k["RAM"] = new Rectangle(i.Right - kw, oben, kw, kh); k["Laufwerke"] = new Rectangle(i.X, oben + kh + gap, kw, kh); k["GPU"] = new Rectangle(i.Right - kw, oben + kh + gap, kw, kh);
+        return k;
+    }
+
+    // Mainboard zwischen den Kacheln mit einer Linie von jeder Kachel zu ihrem Bauteil; liefert die Lage der Bauteile
+    static Dictionary<string, Rectangle> MaleBrett(Graphics g, Rectangle i, Dictionary<string, Rectangle> k, Dictionary<string, bool> an, int riegel)
+    {
+        Rectangle erste = k["CPU"]; int kw = erste.Width, frei = i.Width - 2 * kw, abstand = Math.Min(UI.S(34), frei / 8);
+        Rectangle br = new Rectangle(i.X + kw + abstand, erste.Y - UI.S(2), frei - 2 * abstand, k["Laufwerke"].Bottom - erste.Y + UI.S(4));
+        Dictionary<string, Rectangle> lage = Diagramm.Mainboard(g, br, an, riegel);
+        foreach (string s in Bauteile)
+        {
+            Rectangle b = lage[s], t = k[s]; bool links = s == "CPU" || s == "Laufwerke"; int ty = s == "CPU" || s == "RAM" ? b.Y + b.Height / 4 : b.Y + b.Height / 2; ty = Math.Max(t.Y + UI.S(12), Math.Min(t.Bottom - UI.S(12), ty));
+            int bx = links ? b.X : s == "RAM" ? b.Right - b.Width / 5 : b.Right, by = b.Y + b.Height / 2; if (s == "CPU" || s == "RAM") by = ty;
+            using (Pen n = new Pen(an[s] ? Mal.Komponente(s) : UI.Muted, UI.SF(1.5f)))
             {
-                BefundInfo f = erg.Infos[n]; if (!f.Wichtig || f.Komponente != s) continue;
+                if (Math.Abs(by - ty) < 2) g.DrawLine(n, links ? t.Right : t.X, ty, bx, ty);
+                else { int mx = ((links ? t.Right : t.X) + bx) / 2; g.DrawLines(n, new Point[] { new Point(links ? t.Right : t.X, ty), new Point(mx, ty), new Point(mx, by), new Point(bx, by) }); }
+            }
+        }
+        return lage;
+    }
+
+    // Je Bauteil ein Warnzeichen für den dringlichsten Befund: am Bauteil der Zeichnung, ohne Zeichnung an der Kachel
+    static void MaleWarnzeichen(Leinwand l, Graphics g, List<BefundInfo> infos, Dictionary<string, Rectangle> lage, Dictionary<string, Rectangle> k, Action<int> klick)
+    {
+        foreach (string s in Bauteile)
+            for (int n = 0; n < infos.Count; n++)
+            {
+                BefundInfo f = infos[n]; if (!f.Wichtig || f.Komponente != s) continue;
                 int ziel = n; Rectangle b = lage != null ? lage[s] : k[s]; Rectangle z = Diagramm.Warnzeichen(g, b.Right - (lage != null ? 0 : UI.S(14)), b.Y + (lage != null ? 0 : UI.S(14)), f.Stufe);
-                Leinwand.Feld fe = l.Treffer(z, "Warnzeichen " + s, f.Text, delegate { ergBefund = ziel; ergReiter.Waehle(ANS_BEFUNDE); }); fe.Radius = 20; break;
+                Leinwand.Feld fe = l.Treffer(z, "Warnzeichen " + s, f.Text, delegate { klick(ziel); }); fe.Radius = 20; break;
             }
     }
 

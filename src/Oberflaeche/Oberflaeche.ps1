@@ -9,7 +9,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
             # ab v4.07 fragt jede Abfrage nur die gebrauchten Eigenschaften ab. Ohne -Property ermittelt WMI alle, bei
             # Win32_Processor auch LoadPercentage (misst rund eine Sekunde lang die Auslastung).
             $hwUhr = [Diagnostics.Stopwatch]::StartNew()
-            $res = [ordered]@{ Ms = 0; Disks = @(); Uuid = ''; Bv = ''; Bp = ''; Bs = ''; Bios = ''; Gpus = @(); Domain = $false; Cpu = ''; Cores = 0; Threads = 0; Ram = ''; Board = ''; IsLaptop = $false }
+            $res = [ordered]@{ Ms = 0; Disks = @(); Uuid = ''; Bv = ''; Bp = ''; Bs = ''; Bios = ''; Gpus = @(); Domain = $false; Cpu = ''; Cores = 0; Threads = 0; Ram = ''; Riegel = 0; Board = ''; IsLaptop = $false }
             # ab v4.01 direkt über CIM statt Get-PhysicalDisk/Get-Partition: diese laden beim Start das Storage-Modul (Sekunden).
             # BusType und MediaType kommen als Zahl; Namen wie bei Get-PhysicalDisk.
             try {
@@ -50,6 +50,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
                     if (-not $mType -and $typeMap.ContainsKey([int]$m.SMBIOSMemoryType)) { $mType = $typeMap[[int]$m.SMBIOSMemoryType] }
                 }
                 if ($totalCap -gt 0) {
+                    $res.Riegel = $mems.Count
                     $res.Ram = ('{0} GB {1}{2}' -f [math]::Round($totalCap / 1GB), $(if ($mType) { $mType } else { 'RAM' }), $(if ($spd -gt 0) { '-' + $spd } else { '' }))
                 }
             } catch { }
@@ -164,6 +165,7 @@ if (-not $EventMode -and -not $ImportOrdner -and -not $Vergleich -and -not $Ruec
                 [DiagGui]::HwCores = [int]$hw.Cores
                 [DiagGui]::HwThreads = [int]$hw.Threads
                 [DiagGui]::HwRam = [string]$hw.Ram
+                [DiagGui]::HwRiegel = [int]$hw.Riegel
                 [DiagGui]::HwBoard = [string]$hw.Board
                 [DiagGui]::HwIsLaptop = [bool]$hw.IsLaptop
             }

@@ -41,6 +41,7 @@ public class DbEntry
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*Qualcomm\s+Oryon\s+CPU.*$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*(-?\s*\d+-Core)?\s*(Processor|Prozessor).*$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*\d+-Core.*$", "");
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*\b(Dual|Triple|Quad|Six|Eight|Ten|Twelve|Sixteen|Twenty|Twenty-Four|Thirty-Two|Sixty-Four)-Core\b.*$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+(w/|with)\s+Radeon.*$", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"^\d+(st|nd|rd|th)\s+Gen\s+", "");
         s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+CPU$", "");

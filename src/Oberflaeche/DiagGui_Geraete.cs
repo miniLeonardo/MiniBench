@@ -69,7 +69,7 @@ public partial class DiagGui
         Tip(txtGerSuche, "Zeigt nur Geräte und Läufe, die alle eingegebenen Wörter enthalten: Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke oder Datum (31.12.2026).");
 
         lvGer = new ZeilenListe(); lvGer.Tipp = tip; lvGer.Rahmen = false; lvGer.Zeichner = ZeichneGeraetezeile; lvGer.ZeilenHoehe = UI.S(48); lvGer.AccessibleName = "Geräte und Läufe";
-        Tip(lvGer, "Klick auf ein Gerät zeigt seinen neuesten Lauf, der Pfeil klappt alle Läufe auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten wählen, Enter öffnet, Leertaste hakt an, F2 benennt um, Entf entfernt einen Lauf (mit Rückfrage).");
+        Tip(lvGer, "Klick auf ein Gerät zeigt den Lauf, dessen Punkte in der Zeile stehen, der Pfeil klappt alle Läufe auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten wählen, Enter öffnet, Leertaste hakt an, F2 benennt um, Entf entfernt einen Lauf (mit Rückfrage).");
         lvGer.HakenGeklickt += delegate(ListenZeile z) { if (SchalteHaken((DbZeile)z)) WendeHakenAn(); };
         lvGer.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
         // Die linke Maustaste öffnet, die rechte markiert nur für das Kontextmenü; mit den Pfeiltasten öffnet erst Enter
@@ -166,7 +166,7 @@ public partial class DiagGui
     }
 
     // ------------------------------------------------------------ Inhalt
-    static string GerSuchtext(DbEntry e) { return e.Name + " " + e.Computer + " " + e.Cpu + " " + e.Gpu + " " + e.Ram + " " + e.Disk + " " + DatumKurz(e.Datum) + " " + ModuleKurz(e.Module); }
+    static string GerSuchtext(DbEntry e) { return e.Name + " " + e.Computer + " " + e.Cpu + " " + e.Gpu + " " + e.Ram + " " + e.Disk + " " + DatumKurz(e.Datum).Split(' ')[0] + " " + ModuleKurz(e.Module); }
     static bool GerPasstZu(string text, string[] woerter) { foreach (string w in woerter) if (text.IndexOf(w, StringComparison.CurrentCultureIgnoreCase) < 0) return false; return true; }
 
     // Dieser PC oben, danach die anderen Geräte nach der gewählten Reihenfolge, am Ende die Referenzen
@@ -287,11 +287,13 @@ public partial class DiagGui
     }
 
     // ------------------------------------------------------------ Bedienung
-    // Zeigt den Lauf der Zeile rechts, der gewählte Reiter bleibt. false, wenn er schon zu sehen ist oder es keinen gibt.
+    // Zeigt den Lauf der Zeile rechts, der gewählte Reiter bleibt. Beim Gerät ist das der Lauf, dessen Punkte in der Zeile stehen
+    // (der neueste mit Benchmark): Ein späterer reiner Lasttest zeigte sonst "ohne Punktzahl" neben 8.872 Punkten.
+    // false, wenn er schon zu sehen ist oder es keinen gibt.
     // Eine Referenz hat weder Befunde noch Bericht: Sie lässt sich nur vergleichen, der Klick hakt sie an oder ab.
     internal bool OeffneZeile(DbZeile z)
     {
-        DbEntry e = z == null ? null : z.Geraet ? z.Neu : z.Gruppe ? null : z.E; if (e == null || running) return false;
+        DbEntry e = z == null || (z.Gruppe && !z.Geraet) ? null : z.E; if (e == null || running) return false;
         if (e.IsReference) { if (!z.Gesperrt && SchalteHaken(z)) WendeHakenAn(); return true; }
         bool schon = curPage == ergebnisPage && erg != null && erg.Eintrag != null && erg.Eintrag.Path == e.Path;
         if (!schon) ZeigeLauf(e, -1);

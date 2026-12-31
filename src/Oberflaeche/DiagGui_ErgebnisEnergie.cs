@@ -92,7 +92,7 @@ public partial class DiagGui
                 string zt = Mal.Zahl(t[q], 0) + " W"; if (Mal.Breite(g, zt, f) + UI.S(8) < r.Width) Mal.Zeile(g, zt, f, Diagramm.AufFarbe(EnergieFarbe(q)), r, 0);
                 l.Treffer(r, "", stufe + ": " + namen[q] + " " + Mal.Zahl(t[q], 1) + " W" + (q == 0 || q == 1 ? ", gemessen" + (q == 1 && !v.Notebook && GpuKurz(erg.Eintrag.Gpu).IndexOf("Radeon", StringComparison.OrdinalIgnoreCase) >= 0 ? " (bei Radeon mit Zuschlag für die ganze Karte)" : "") : ", Zuschlag nach Erfahrungswerten") + ".", null); x = bis;
             }
-            string u = "intern " + Mal.Zahl(s.DC, 0) + " W, Wirkungsgrad des Netzteils " + Mal.Zahl(s.Eta, 1) + " %" + (engEigen && engWatt > 0 && !v.Notebook && !double.IsNaN(s.Last) ? ", " + Mal.Zahl(s.Last, 0) + " % ausgelastet" : "") + (n == 1 && v.OhneGrafik ? ". Ohne Grafikkarte: Ihre Leistung war nicht lesbar" : "");
+            string u = "intern " + Mal.Zahl(s.DC, 0) + " W" + (double.IsNaN(s.Eta) ? "" : ", Wirkungsgrad des Netzteils " + Mal.Zahl(s.Eta, 1) + " %") + (engEigen && engWatt > 0 && !v.Notebook && !double.IsNaN(s.Last) ? ", " + Mal.Zahl(s.Last, 0) + " % ausgelastet" : "") + (n == 1 && v.OhneGrafik ? ". Ohne Grafikkarte: Ihre Leistung war nicht lesbar" : "");
             Mal.Zeile(g, u, f, UI.Muted, new Rectangle(bx, by + bh + UI.S(4), bw, fh), -1);
         }
         int lx = i.X, ly = i.Y + 2 * zh + UI.S(8);

@@ -578,51 +578,58 @@ public static class UI
     public static List<string> Meldungsprotokoll;
     public static bool MeldungsAntwort;
 
-    // ab v4.0: Thematisierte Rueckfragedialoge fuer konsistenten Hell- und Dunkelmodus (ohne ungestyltes MessageBox.Show)
+    // Einheitliche Knöpfe in Dialogen: feste Größe aus dem Text, alle gleich hoch. Bis v4.22 stand die Lage mit der Startgröße
+    // der Knöpfe fest (75 x 23), erst danach wuchsen sie nach rechts und unten: Bei 150 % ragten sie aus dem Fenster.
+    public static int KnopfGroessen(params Button[] knoepfe)
+    {
+        int h = 0; foreach (Button b in knoepfe) h = Math.Max(h, b.GetPreferredSize(Size.Empty).Height);
+        foreach (Button b in knoepfe) { int w = Math.Max(S(84), b.GetPreferredSize(Size.Empty).Width); b.AutoSize = false; b.Size = new Size(w, h); }
+        return h;
+    }
+
+    // Knopfzeile am rechten Rand, der erste Knopf ganz rechts. Rückgabe: Höhe des Fensterinhalts darunter
+    public static int DialogKnoepfe(int breite, int rand, int y, params Button[] vonRechts)
+    {
+        int h = KnopfGroessen(vonRechts), x = breite - rand;
+        foreach (Button b in vonRechts) { b.Location = new Point(x - b.Width, y); x -= b.Width + S(10); }
+        return y + h + S(16);
+    }
+
+    // Gemeinsamer Aufbau von Ask, Ask3 und Hinweis: Text, darunter die Knöpfe
+    public static Form MeldungsFenster(string text, string title, IWin32Window owner, int w, params Button[] vonRechts)
+    {
+        Form f = new Form();
+        f.Text = title;
+        f.FormBorderStyle = FormBorderStyle.FixedDialog;
+        f.MaximizeBox = false;
+        f.MinimizeBox = false;
+        f.ShowInTaskbar = false;
+        f.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
+
+        Font mf = new Font("Segoe UI", 9.5f);
+        Size textSize = TextRenderer.MeasureText(text ?? "", mf, new Size(w - S(40), int.MaxValue), TextFormatFlags.WordBreak);
+        Label lbl = new Label();
+        lbl.Text = text ?? "";
+        lbl.Font = mf;
+        lbl.UseMnemonic = false;
+        lbl.Location = new Point(S(20), S(16));
+        lbl.Size = new Size(w - S(40), Math.Max(S(40), Math.Min(S(420), textSize.Height + S(10))));
+        lbl.TextAlign = ContentAlignment.TopLeft;
+        f.ClientSize = new Size(w, DialogKnoepfe(w, S(20), lbl.Bottom + S(10), vonRechts));
+
+        f.Controls.Add(lbl);
+        for (int i = vonRechts.Length - 1; i >= 0; i--) f.Controls.Add(vonRechts[i]);
+        UI.ThemeDialog(f);
+        return f;
+    }
+
+    // ab v4.0: Thematisierte Rückfragedialoge für konsistenten Hell- und Dunkelmodus (ohne ungestyltes MessageBox.Show)
     public static bool Ask(string text, string title = "Frage", IWin32Window owner = null)
     {
         if (Meldungsprotokoll != null) { Meldungsprotokoll.Add((title ?? "") + "|" + (text ?? "")); return MeldungsAntwort; }
-        using (Form f = new Form())
-        {
-            f.Text = title ?? "Frage";
-            f.FormBorderStyle = FormBorderStyle.FixedDialog;
-            f.MaximizeBox = false;
-            f.MinimizeBox = false;
-            f.ShowInTaskbar = false;
-            f.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
-
-            int w = S(450);
-            Font mf = new Font("Segoe UI", 9.5f);
-            Size textSize = TextRenderer.MeasureText(text ?? "", mf, new Size(w - S(40), int.MaxValue), TextFormatFlags.WordBreak);
-            int textH = Math.Max(S(40), Math.Min(S(420), textSize.Height + S(10)));
-            int clientH = textH + S(74);
-            f.ClientSize = new Size(w, clientH);
-
-            Label lbl = new Label();
-            lbl.Text = text ?? "";
-            lbl.Font = mf;
-            lbl.Location = new Point(S(20), S(16));
-            lbl.Size = new Size(w - S(40), textH);
-            lbl.TextAlign = ContentAlignment.TopLeft;
-
-            Button btnOk = Primary("Ja");
-            btnOk.DialogResult = DialogResult.Yes;
-            Button btnNo = Secondary("Nein");
-            btnNo.DialogResult = DialogResult.No;
-
-            int btnY = clientH - btnOk.Height - S(14);
-            btnNo.Location = new Point(w - btnNo.Width - S(20), btnY);
-            btnOk.Location = new Point(btnNo.Left - btnOk.Width - S(10), btnY);
-
-            f.Controls.Add(lbl);
-            f.Controls.Add(btnOk);
-            f.Controls.Add(btnNo);
-            f.AcceptButton = btnOk;
-            f.CancelButton = btnNo;
-
-            UI.ThemeDialog(f);
-            return f.ShowDialog(owner) == DialogResult.Yes;
-        }
+        Button btnOk = Primary("Ja"); btnOk.DialogResult = DialogResult.Yes;
+        Button btnNo = Secondary("Nein"); btnNo.DialogResult = DialogResult.No;
+        using (Form f = MeldungsFenster(text, title ?? "Frage", owner, S(450), btnNo, btnOk)) { f.AcceptButton = btnOk; f.CancelButton = btnNo; return f.ShowDialog(owner) == DialogResult.Yes; }
     }
     public static bool Ask(IWin32Window owner, string text, string title)
     {
@@ -682,9 +689,7 @@ public static class UI
             Button btnNo = Secondary("Nein");
             btnNo.DialogResult = DialogResult.No;
             int btnY = feld.Bottom + S(16);
-            f.ClientSize = new Size(w, btnY + btnOk.Height + S(14));
-            btnNo.Location = new Point(w - btnNo.Width - S(20), btnY);
-            btnOk.Location = new Point(btnNo.Left - btnOk.Width - S(10), btnY);
+            f.ClientSize = new Size(w, DialogKnoepfe(w, S(20), btnY, btnNo, btnOk));
 
             f.Controls.Add(lbl);
             f.Controls.Add(lblTitel);
@@ -700,45 +705,12 @@ public static class UI
         }
     }
 
-    // ab v4.0: Thematisierter Hinweisdialog fuer konsistenten Hell- und Dunkelmodus
+    // ab v4.0: Thematisierter Hinweisdialog für konsistenten Hell- und Dunkelmodus
     public static void Hinweis(string text, string title = "Hinweis", IWin32Window owner = null)
     {
         if (Meldungsprotokoll != null) { Meldungsprotokoll.Add((title ?? "") + "|" + (text ?? "")); return; }
-        using (Form f = new Form())
-        {
-            f.Text = title ?? "Hinweis";
-            f.FormBorderStyle = FormBorderStyle.FixedDialog;
-            f.MaximizeBox = false;
-            f.MinimizeBox = false;
-            f.ShowInTaskbar = false;
-            f.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
-
-            int w = S(450);
-            Font mf = new Font("Segoe UI", 9.5f);
-            Size textSize = TextRenderer.MeasureText(text ?? "", mf, new Size(w - S(40), int.MaxValue), TextFormatFlags.WordBreak);
-            int textH = Math.Max(S(40), Math.Min(S(420), textSize.Height + S(10)));
-            int clientH = textH + S(74);
-            f.ClientSize = new Size(w, clientH);
-
-            Label lbl = new Label();
-            lbl.Text = text ?? "";
-            lbl.Font = mf;
-            lbl.Location = new Point(S(20), S(16));
-            lbl.Size = new Size(w - S(40), textH);
-            lbl.TextAlign = ContentAlignment.TopLeft;
-
-            Button btnOk = Primary("OK");
-            btnOk.DialogResult = DialogResult.OK;
-            int btnY = clientH - btnOk.Height - S(14);
-            btnOk.Location = new Point(w - btnOk.Width - S(20), btnY);
-
-            f.Controls.Add(lbl);
-            f.Controls.Add(btnOk);
-            f.AcceptButton = btnOk;
-
-            UI.ThemeDialog(f);
-            f.ShowDialog(owner);
-        }
+        Button btnOk = Primary("OK"); btnOk.DialogResult = DialogResult.OK;
+        using (Form f = MeldungsFenster(text, title ?? "Hinweis", owner, S(450), btnOk)) { f.AcceptButton = btnOk; f.CancelButton = btnOk; f.ShowDialog(owner); }
     }
     public static void Hinweis(IWin32Window owner, string text, string title)
     {
@@ -756,51 +728,10 @@ public static class UI
     // ab v4.0: Thematisierter 3-Wege-Dialog (Ja / Nein / Abbrechen)
     public static DialogResult Ask3(string text, string title = "Frage", IWin32Window owner = null)
     {
-        using (Form f = new Form())
-        {
-            f.Text = title ?? "Frage";
-            f.FormBorderStyle = FormBorderStyle.FixedDialog;
-            f.MaximizeBox = false;
-            f.MinimizeBox = false;
-            f.ShowInTaskbar = false;
-            f.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
-
-            int w = S(500);
-            Font mf = new Font("Segoe UI", 9.5f);
-            Size textSize = TextRenderer.MeasureText(text ?? "", mf, new Size(w - S(40), int.MaxValue), TextFormatFlags.WordBreak);
-            int textH = Math.Max(S(40), Math.Min(S(420), textSize.Height + S(10)));
-            int clientH = textH + S(74);
-            f.ClientSize = new Size(w, clientH);
-
-            Label lbl = new Label();
-            lbl.Text = text ?? "";
-            lbl.Font = mf;
-            lbl.Location = new Point(S(20), S(16));
-            lbl.Size = new Size(w - S(40), textH);
-            lbl.TextAlign = ContentAlignment.TopLeft;
-
-            Button btnCancel = Secondary("Abbrechen");
-            btnCancel.DialogResult = DialogResult.Cancel;
-            Button btnNo = Secondary("Nein");
-            btnNo.DialogResult = DialogResult.No;
-            Button btnYes = Primary("Ja");
-            btnYes.DialogResult = DialogResult.Yes;
-
-            int btnY = clientH - btnYes.Height - S(14);
-            btnCancel.Location = new Point(w - btnCancel.Width - S(20), btnY);
-            btnNo.Location = new Point(btnCancel.Left - btnNo.Width - S(10), btnY);
-            btnYes.Location = new Point(btnNo.Left - btnYes.Width - S(10), btnY);
-
-            f.Controls.Add(lbl);
-            f.Controls.Add(btnYes);
-            f.Controls.Add(btnNo);
-            f.Controls.Add(btnCancel);
-            f.AcceptButton = btnYes;
-            f.CancelButton = btnCancel;
-
-            UI.ThemeDialog(f);
-            return f.ShowDialog(owner);
-        }
+        Button btnYes = Primary("Ja"); btnYes.DialogResult = DialogResult.Yes;
+        Button btnNo = Secondary("Nein"); btnNo.DialogResult = DialogResult.No;
+        Button btnCancel = Secondary("Abbrechen"); btnCancel.DialogResult = DialogResult.Cancel;
+        using (Form f = MeldungsFenster(text, title ?? "Frage", owner, S(500), btnCancel, btnNo, btnYes)) { f.AcceptButton = btnYes; f.CancelButton = btnCancel; return f.ShowDialog(owner); }
     }
 }
 
@@ -1112,67 +1043,6 @@ public class StartTaskRow : Control
                     g.FillPath(bb, bp);
                 }
                 TextRenderer.DrawText(g, badgeText, fBadge, rBadge, bfg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            }
-        }
-    }
-}
-
-// ab v3.72: KPI-Kachel für Letzter Lauf auf der Startseite
-public class KpiBox : Control
-{
-    string title = "", val = "", delta = "";
-    public KpiBox(string title, string val, string delta = null)
-    {
-        this.title = title ?? "";
-        this.val = val ?? "";
-        this.delta = delta ?? "";
-        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent;
-        Size = new Size(UI.S(96), UI.S(64));
-        Dock = DockStyle.Fill;
-        Margin = new Padding(0, 0, UI.S(4), 0);
-    }
-    public KpiBox(string title, string val) : this(title, val, null) { }
-
-    public string Title { get { return title; } set { title = value ?? ""; AccessibleName = title; Invalidate(); } }
-    public string Value { get { return val; } set { val = value ?? ""; Invalidate(); } }
-    public string Delta { get { return delta; } set { delta = value ?? ""; Invalidate(); } }
-
-    public override Size GetPreferredSize(Size proposedSize)
-    {
-        return new Size(UI.S(96), UI.S(64));
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        Color bg = UI.IsDark ? Color.FromArgb(32, 36, 42) : Color.FromArgb(242, 244, 248);
-        using (GraphicsPath p = UI.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), UI.SF(6)))
-        {
-            using (SolidBrush b = new SolidBrush(bg)) g.FillPath(b, p);
-            using (Pen pen = new Pen(UI.Line)) g.DrawPath(pen, p);
-        }
-
-        using (Font fTitle = new Font("Segoe UI", 7.5f))
-        {
-            Rectangle rTitle = new Rectangle(UI.S(6), UI.S(6), Width - UI.S(12), UI.S(16));
-            TextRenderer.DrawText(g, title, fTitle, rTitle, UI.Muted, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
-        }
-
-        using (Font fVal = new Font("Segoe UI Semibold", 10.75f))
-        {
-            int hVal = String.IsNullOrEmpty(delta) ? (Height - UI.S(27)) : UI.S(20);
-            Rectangle rVal = new Rectangle(UI.S(6), UI.S(21), Width - UI.S(12), hVal);
-            TextRenderer.DrawText(g, val, fVal, rVal, UI.Text, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
-        }
-
-        if (!String.IsNullOrEmpty(delta))
-        {
-            Color dCol = delta.IndexOf("\u2191") >= 0 ? UI.Ok : (delta.IndexOf("\u2193") >= 0 ? UI.Crit : UI.Muted);
-            using (Font fDelta = new Font("Segoe UI", 7.5f, FontStyle.Bold))
-            {
-                Rectangle rDelta = new Rectangle(UI.S(6), Height - UI.S(18), Width - UI.S(12), UI.S(14));
-                TextRenderer.DrawText(g, delta, fDelta, rDelta, dCol, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
         }
     }
@@ -1960,7 +1830,7 @@ public class SettingRow : Control
                 else
                 {
                     Size dsz = TextRenderer.MeasureText(desc, fd, new Size(textW, int.MaxValue), TextFormatFlags.WordBreak);
-                    int maxDescH = (int)Math.Ceiling(fd.Height * 2.2f) + UI.S(2);
+                    int maxDescH = (int)Math.Ceiling(fd.Height * 3.2f) + UI.S(2);   // bis v4.22 zwei Zeilen: Die dritte war angeschnitten
                     int descH = Math.Min(dsz.Height, maxDescH);
                     targetH = Math.Max(UI.S(42), UI.S(8) + titleH + UI.S(2) + descH + UI.S(8));
                 }
@@ -1974,7 +1844,8 @@ public class SettingRow : Control
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
-        RecalcHeight();
+        // Erst Schalter und Etiketten an die neue Breite setzen: Die Höhe richtet sich nach dem Platz links davon
+        LayoutControls(); RecalcHeight();
     }
 
     void LayoutControls()

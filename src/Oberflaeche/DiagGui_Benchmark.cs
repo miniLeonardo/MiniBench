@@ -99,7 +99,7 @@ public partial class DiagGui
         karteLetztes.KopfRechts.Controls.Add(lblLetztDatum);
         lblLetztScore = Lbl("", 17f, true, UI.Accent); lblLetztScore.Tag = "accent"; lblLetztScore.Margin = new Padding(0, 0, 0, UI.S(4)); karteLetztes.Frei(lblLetztScore);
         pnlLetztWerte = new FlowLayoutPanel(); pnlLetztWerte.FlowDirection = FlowDirection.TopDown; pnlLetztWerte.WrapContents = false; pnlLetztWerte.AutoSize = true; pnlLetztWerte.BackColor = UI.Panel; pnlLetztWerte.Margin = new Padding(0);
-        karteLetztes.Frei(pnlLetztWerte);
+        karteLetztes.Frei(pnlLetztWerte); karteLetztes.Karte.SizeChanged += delegate { OrdneLetztWerte(); };
         lnkLetztes = KartenVerweis("Ergebnis ansehen"); lnkLetztes.Margin = new Padding(0, UI.S(6), 0, UI.S(2));
         lnkLetztes.LinkClicked += delegate { ZeigeLetztesErgebnis(); };
         Tip(lnkLetztes, "Öffnet die Ergebnisseite mit dem letzten Lauf dieses PCs aus der Datenbank.");
@@ -134,6 +134,9 @@ public partial class DiagGui
         if (benchDauer != null && benchDauer[3] != null) SetText(benchDauer[3], MinText(BenchMinuten(3)));
     }
 
+    // Der Hinweis steht in einem eigenen Bereich, den ZeilenKarte.Breite nicht umbricht: bei jeder Breite der Karte selbst setzen
+    void OrdneLetztWerte() { if (karteLetztes == null || pnlLetztWerte == null) return; foreach (Control c in pnlLetztWerte.Controls) if (c is Label) c.MaximumSize = new Size(karteLetztes.Innenbreite, 0); }
+
     // Karte "Letztes Ergebnis auf diesem PC": Punktzahl, Datum und Prozent je Gruppe, soweit gespeichert
     void FuelleLetztesErgebnis()
     {
@@ -160,8 +163,7 @@ public partial class DiagGui
         if (pnlLetztWerte.Controls.Count == 0 && e.HasBench)
         {
             Label l = Lbl("Prozentwerte je Gruppe sind bei diesem Lauf nicht gespeichert (Lauf vor Version 4.08).", UI.SchriftHinweis, false, UI.Muted); l.Margin = new Padding(0);
-            l.MaximumSize = new Size(karteLetztes.Innenbreite, 0);
-            pnlLetztWerte.Controls.Add(l);
+            pnlLetztWerte.Controls.Add(l); OrdneLetztWerte();
         }
         karteLetztes.Breite(karteLetztes.Karte.Width);
     }

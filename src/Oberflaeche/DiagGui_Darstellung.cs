@@ -128,6 +128,8 @@ public partial class DiagGui
             UpdateRefState(); FuelleLetztesErgebnis();
             if (erg != null && ergebnisAufbauten > 0 && !ergVeraltet) FuelleErgebnis();
             if (vglFlaeche != null) vglFlaeche.Neu();
+            // Die Startseite trägt Farben je Bedeutung (Befunde, Symbole): neu aufbauen, sonst bleiben die des anderen Schemas
+            if (pages.Count > 0 && pages[0] is Panel) BuildStartContent((Panel)pages[0]);
             SetzeSeitengrund();
             UpdateLoadEnabled(); ThemeLog();
             if (umzugRechne != null) umzugRechne();
@@ -168,7 +170,7 @@ public partial class DiagGui
             c.BackColor = UI.Panel;
             c.Invalidate();
         }
-        else if (c is ToggleSwitch || c is Badge || c is PillLabel || c is StartTaskRow || c is KpiBox)
+        else if (c is ToggleSwitch || c is Badge || c is PillLabel || c is StartTaskRow)
         {
             c.Invalidate();
         }

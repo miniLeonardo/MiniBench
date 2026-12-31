@@ -144,8 +144,7 @@ public partial class DiagGui
         KopfZusammenfassung(f, out lblOptAnzahl, out lblOptDauer);
         if (optItems.Count == 0) { lblOptInfo = Lbl("Der Katalog der Optimierung fehlt (Skript ohne Modul Optimierung).", 9f, false, UI.Muted); f.Controls.Add(lblOptInfo); return f; }
 
-        TableLayoutPanel md = new TableLayoutPanel();
-        md.Width = UI.S(UI.Gruppenbreite);
+        TableLayoutPanel md = new TableLayoutPanel(); optTeile = md;
         md.AutoSize = true;
         md.ColumnCount = 2;
         md.RowCount = 1;
@@ -313,7 +312,7 @@ public partial class DiagGui
         chkOptRestore = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
         SettingRow rWp = SchalterZeile(chkOptRestore, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
             "Legt vor der Optimierung einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für Eingriffe wie entfernte Apps und Zusatzfeatures.", null);
-        rWp.Width = UI.S(UI.Gruppenbreite - 270); rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp);
+        rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp); optSicherung = rWp;
 
         f.Controls.Add(RiskLegend());
         f.Controls.Add(Hint("Einträge ohne Etikett sind Stufe Ändern. verwaltet: ber\u00FChrt Gruppenrichtlinien, auf Dom\u00E4nen-PCs nicht in den Vorlagen. Benutzereinstellungen gelten f\u00FCr den angemeldeten Benutzer.", 4));
@@ -344,7 +343,6 @@ public partial class DiagGui
             SettingRow row = new SettingRow(it.Titel, shortDesc, it.Toggle);
             it.Row = row;
             if (it.Gesperrt) row.Cursor = Cursors.Default;
-            row.Width = UI.S(UI.Gruppenbreite - 270);
             if (it.Risiko.Length > 0 && it.Risiko != "Lesen" && it.Risiko != "Aendern") row.AddBadge(RiskBadge(it.Risiko));
             if (it.Neustart == "immer") row.AddBadge(RestartBadge("immer"));
             if (it.VerwaltetBadge != null) row.AddBadge(it.VerwaltetBadge);
@@ -355,7 +353,7 @@ public partial class DiagGui
             Tip(it.Toggle, fullTip);
             host.Controls.Add(row);
         }
-        host.ResumeLayout(true);
+        host.ResumeLayout(true); OrdneKategorien(5);
     }
 
     void SelectOptCategory(string key)
@@ -642,7 +640,7 @@ public partial class DiagGui
             Label l = new Label(); l.AutoSize = true; l.MaximumSize = new Size(UI.S(560), 0); l.Margin = new Padding(0, 0, 0, UI.S(12)); l.Text = text; l.UseMnemonic = false;
             p.Controls.Add(l);
             FlowLayoutPanel b = new FlowLayoutPanel(); b.AutoSize = true; b.Margin = new Padding(0, UI.S(4), 0, 0);
-            Button ok = UI.Primary("Starten"); ok.DialogResult = DialogResult.OK; Button ab = UI.Secondary("Abbrechen"); ab.DialogResult = DialogResult.Cancel;
+            Button ok = UI.Primary("Starten"); ok.DialogResult = DialogResult.OK; Button ab = UI.Secondary("Abbrechen"); ab.DialogResult = DialogResult.Cancel; UI.KnopfGroessen(ok, ab);
             b.Controls.Add(ok); b.Controls.Add(ab); p.Controls.Add(b);
             f.Controls.Add(p); f.AcceptButton = ab; f.CancelButton = ab; f.ActiveControl = ab;
             UI.ThemeDialog(f);

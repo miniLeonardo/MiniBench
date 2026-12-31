@@ -35,6 +35,8 @@ tests               Pester-Tests nach Fachgebieten (keine Dateien je Version): A
                     Linux-Sandbox (Claude): pwsh -NoProfile -File tests/Sandbox_Testen.ps1 [-Files A.Tests.ps1,...] mit
                     dem Pester-Nachbau tests\Sandbox\PesterNachbau.ps1 (verhält sich bei Mock wie Pester 6), mcs/mono.
 Doku                Änderungen_vX.Y.txt, Versionshistorie.txt, Projektstand.md, Beispiele, Screenshots.
+_aufnahmen          Aufnahmen der Oberfläche aus Umbauten, je Umbau ein Ordner; aufheben (Wunsch von Leonardo) und vor
+                    Änderungen an der Oberfläche vergleichen. Zeigen Gerätenamen, deshalb über .gitignore ausgenommen.
 Archiv\vX.Y         Sicherung jeder abgelösten Version (legt Bauen.cmd an).
 Minibench-Daten     Datenordner neben der exe: Berichte, Datenbank (JSON, PC-Diagnose-DB/2), Tools mit Manifest
                     Tools.json (SHA-256), Cache, Laufzeit, Änderungen (Änderungsprotokoll), Abgleich, Archiv. Liegt immer

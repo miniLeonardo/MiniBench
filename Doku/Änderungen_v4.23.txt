@@ -1,0 +1,64 @@
+﻿LEOS MINIBENCH 4.23 (VORABVERSION): ÄNDERUNGEN
+==============================================
+
+Aufträge vom 31.12.2026: 4.22 nach dem Bau vollständig bedienen und ansehen, auch die Menüs. Dazu die Rückmeldung, dass die
+Zeichnung der Komponenten fehlte, vielleicht besser auf die Startseite passt, und dass Startseite und Ergebnisse ohne
+Doppelung zugeschnitten sein sollen. Messverfahren, Berichte und Ereignisarten sind unverändert; Benchmark- und
+Lasttestwerte bleiben vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. WELCHE SEITE WOFÜR
+  Start                       Was steckt in diesem PC, was fällt auf, was ist als Nächstes zu tun: Zeichnung mit den verbauten
+                              Teilen, Aufgaben, Schnell behebbar.
+  Ergebnisse                  Was wurde gemessen und wie steht das im Vergleich: Messwerte, Befunde, Verlauf, Vergleich, Bericht,
+                              für diesen PC und alle anderen.
+  Entfallen auf Start         Vier Messwertkästen, die Knöpfe Verlauf, Vergleich und Bericht, die Reihe der Hardware-Etiketten und
+                              die Karte Werkzeuge. Alles steht auf der Seite Ergebnisse oder in der Seitenleiste.
+
+2. ZEICHNUNG DIESES PCS (DiagGui_Startseite.cs, StartPcKarte, MaleStartPc)
+  Bauteile                    Name und Ausstattung aus der Hardwareabfrage beim Start, sonst aus dem letzten Lauf. Kein Messwert.
+  Warnzeichen                 Am Bauteil, aus der letzten Diagnose. Ein Klick öffnet den Befund.
+  Klick auf ein Bauteil       Messwerte dieses Bauteils im letzten Lauf; ohne Benchmark das Hardware-Inventar.
+  Speichermodule              Zahl laut Windows, in der Zeichnung höchstens vier. Mehr Einträge meldet Windows bei verlötetem
+                              Speicher je Chip; dann steht keine Modulzahl da.
+  Neuer PC                    Dieselbe Karte statt des bisherigen Steckbriefs.
+  Seite Ergebnisse            Unverändert: Dort erscheint die Zeichnung ab 960 Punkten Breite der Übersicht, darunter stehen die
+                              Kacheln ohne Zeichnung. Beide Seiten nutzen dieselben Bausteine (MaleBrett, MaleWarnzeichen).
+
+3. GERÄTELISTE
+  Klick auf ein Gerät         Zeigt den Lauf, dessen Punkte in der Zeile stehen, statt eines jüngeren Laufs ohne Benchmark.
+  Befunde                     Aus der letzten Diagnose. Ein späterer reiner Lasttest meldet 0 / 0 / 0 und hob sie bisher auf.
+
+4. WARTUNG UND OPTIMIERUNG (OrdneKategorien)
+  Breite                      Wachsen mit dem Fenster bis 1240 Punkte wie die Startseite. Bisher feste Breite: im kleinsten Fenster
+                              rechts abgeschnitten, im großen blieb die halbe Seite leer.
+
+
+GEFUNDEN UND BEHOBEN
+  Dialoge: Rückfragen, Hinweise, Umbenennen, Importieren, Netzlaufwerk und Vorlage speichern rechneten die Lage der Knöpfe mit
+  der Größe vor der Anpassung an die Schrift. Bei 150 % ragten sie aus dem Fenster oder berührten sich. Alle nutzen jetzt
+  UI.DialogKnoepfe oder UI.KnopfGroessen.
+  Start: Nach dem Wechsel des Farbschemas behielten Befunde und Symbole die alten Farben.
+  Start: Im kleinsten Fenster war die Seite breiter als der Platz.
+  Alle Seiten: Nach dem Verkleinern des Fensters blieb eine waagerechte Bildlaufleiste stehen, obwohl alles passte.
+  Geräteliste: "rtx 30" fand auch Läufe um 17:30 Uhr. Gesucht wird nur noch im Datum, nicht in der Uhrzeit.
+  Kontextmenü: Vergleichen, Als Basis vergleichen und Als Referenz festlegen sind bei Läufen ohne Benchmark gesperrt.
+  Benchmark: Der Hinweis unter der letzten Punktzahl war rechts abgeschnitten.
+  Fußleiste: Im schmalen Fenster verdeckte der Startknopf "Als Vorlage speichern".
+  Wartung und Optimierung: Bei schmalen Zeilen fehlte die letzte Textzeile der Beschreibung oder war angeschnitten.
+  Energie: "Wirkungsgrad des Netzteils  %" ohne Zahl, wenn der Lauf keinen Wert gespeichert hat.
+  Prozessornamen: "Ryzen 7 2700 Eight-Core" heißt "Ryzen 7 2700", in Oberfläche und Bericht. Rohdaten bleiben unverändert.
+
+
+GRENZEN
+  Die Zeichnung ist für alle Geräte gleich, auch für Notebooks. Die Zahl der Lüfter und die Lage der Steckplätze sind Symbolik.
+  Bedient wurde ein Testfenster aus demselben Quelltext mit einer Kopie des Datenordners, bei 150 %, hell und dunkel. Ein
+  Messlauf wurde dabei nicht gestartet.
+
+
+UMSTIEG
+  Nichts zu tun. Ein Wechsel zurück auf 4.18 ist möglich.
+
+
+QUELLEN
+  Rückmeldung Leonardo zu 4.22, Bedientest aller Seiten, Menüs und Dialoge, Deck-Karte 313.

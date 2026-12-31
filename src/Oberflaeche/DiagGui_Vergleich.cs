@@ -146,25 +146,22 @@ public partial class DiagGui
         Label lbl = new Label();
         lbl.Text = prompt;
         lbl.Location = new Point(UI.S(16), UI.S(14));
-        lbl.Size = new Size(UI.S(408), UI.S(30));
+        lbl.Size = new Size(UI.S(408), TextRenderer.MeasureText(prompt, dlg.Font, new Size(UI.S(408), int.MaxValue), TextFormatFlags.WordBreak).Height + UI.S(4));
 
         TextBox tb = new TextBox();
         tb.Text = defaultValue ?? "";
-        tb.Location = new Point(UI.S(16), UI.S(48));
+        tb.Location = new Point(UI.S(16), lbl.Bottom + UI.S(6));
         tb.Size = new Size(UI.S(408), UI.S(24));
         tb.BackColor = UI.Panel;
         tb.ForeColor = UI.Text;
         tb.BorderStyle = BorderStyle.FixedSingle;
 
         Button btnOk = UI.Primary("Speichern");
-        btnOk.Location = new Point(UI.S(226), UI.S(92));
-        btnOk.Size = new Size(UI.S(95), UI.S(32));
         btnOk.DialogResult = DialogResult.OK;
 
         Button btnCancel = UI.Secondary("Abbrechen");
-        btnCancel.Location = new Point(UI.S(328), UI.S(92));
-        btnCancel.Size = new Size(UI.S(96), UI.S(32));
         btnCancel.DialogResult = DialogResult.Cancel;
+        dlg.ClientSize = new Size(UI.S(440), UI.DialogKnoepfe(UI.S(440), UI.S(16), tb.Bottom + UI.S(18), btnCancel, btnOk));
 
         dlg.Controls.Add(lbl); dlg.Controls.Add(tb); dlg.Controls.Add(btnOk); dlg.Controls.Add(btnCancel);
         dlg.AcceptButton = btnOk; dlg.CancelButton = btnCancel;
@@ -324,7 +321,7 @@ public partial class DiagGui
     internal ContextMenu DbMenue(bool liste)
     {
         ContextMenu cm = new ContextMenu();
-        MenuItem miErgebnis = new MenuItem("Ergebnis ansehen", delegate { DbZeile gz = DbMarkiertesGeraet(); DbEntry s = gz != null ? gz.Neu : SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); });
+        MenuItem miErgebnis = new MenuItem("Ergebnis ansehen", delegate { DbZeile gz = DbMarkiertesGeraet(); DbEntry s = gz != null ? gz.E : SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); });
         MenuItem miDashboard = new MenuItem("Vergleichen", delegate { VergleicheAuswahl(); });
         MenuItem miHistory = new MenuItem("Verlauf des Geräts", delegate { OpenDeviceHistory(); });
         MenuItem miHtmlDash = new MenuItem("HTML-Dashboard im Browser", delegate { OpenDashboard(); });
@@ -352,10 +349,12 @@ public partial class DiagGui
             miCollapseAll.Enabled = expandable.Count > 0 && expandedGroups.Count > 0;
             List<DbEntry> selL = DbMarkierte(), chkL = CheckedEntries();
             int selN = selL.Count, chkN = chkL.Count;
-            miDashboard.Enabled = chkN >= 1 || selN >= 1;
+            // Ohne Benchmark-Werte gibt es nichts zu vergleichen und keine Referenz
+            DbEntry eins = selN == 1 ? selL[0] : selN == 0 && chkN == 1 ? chkL[0] : null; bool werte = eins != null && eins.HasBench;
+            miDashboard.Enabled = chkN >= 1 || selL.Exists(delegate(DbEntry e) { return e.HasBench; });
             miHistory.Enabled = (GetSelectedDeviceTarget() != null);
-            miSetRef.Enabled = selN == 1 || (selN == 0 && chkN == 1);
-            miDashboardBase.Enabled = selN == 1 || (selN == 0 && chkN == 1);
+            miSetRef.Enabled = werte;
+            miDashboardBase.Enabled = werte;
             DbEntry selTarget = null;
             if (selN == 1) selTarget = selL[0];
             else if (chkN == 1) selTarget = chkL[0];
@@ -465,6 +464,8 @@ public partial class DiagGui
     {
         if (laeufe == null || laeufe.Count == 0) return null;
         if (spalte == 0 || spalte == 1) return laeufe[0];
+        // Befunde des Geräts stammen aus der letzten Diagnose: Ein späterer reiner Lasttest ohne Befund hebt sie nicht auf
+        if (spalte == 9) foreach (DbEntry e in laeufe) if ((e.Befunde ?? "").Length > 0 && (e.Module ?? "").Contains("Diagnose")) return e;
         foreach (DbEntry e in laeufe)
         {
             if (spalte == 9 ? (e.Befunde ?? "").Length > 0 : DbHatBench(e)) return e;
@@ -1155,21 +1156,16 @@ public partial class DiagGui
         Label lbl = new Label();
         lbl.Text = "Möchten Sie einzelne Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
         lbl.Location = new Point(UI.S(16), UI.S(14));
-        lbl.Size = new Size(UI.S(448), UI.S(42));
+        lbl.Size = new Size(UI.S(448), TextRenderer.MeasureText(lbl.Text, dlg.Font, new Size(UI.S(448), int.MaxValue), TextFormatFlags.WordBreak).Height + UI.S(4));
         lbl.ForeColor = UI.Text;
 
         Button btnFiles = UI.Primary("Dateien wählen ...");
-        btnFiles.Location = new Point(UI.S(16), UI.S(75));
-        btnFiles.Size = new Size(UI.S(160), UI.S(34));
 
         Button btnFolder = UI.Secondary("Ordner wählen ...");
-        btnFolder.Location = new Point(UI.S(184), UI.S(75));
-        btnFolder.Size = new Size(UI.S(150), UI.S(34));
 
         Button btnCancel = UI.Secondary("Abbrechen");
-        btnCancel.Location = new Point(UI.S(342), UI.S(75));
-        btnCancel.Size = new Size(UI.S(120), UI.S(34));
         btnCancel.DialogResult = DialogResult.Cancel;
+        dlg.ClientSize = new Size(UI.S(480), UI.DialogKnoepfe(UI.S(480), UI.S(16), lbl.Bottom + UI.S(18), btnCancel, btnFolder, btnFiles));
 
         int choice = 0;
         btnFiles.Click += delegate { choice = 1; dlg.DialogResult = DialogResult.OK; dlg.Close(); };

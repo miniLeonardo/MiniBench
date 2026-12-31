@@ -11,6 +11,16 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.23", "31.12.2026", "Vorabversion: Startseite mit den verbauten Teilen, Befunde des Bedientests",
+            "• Neu, Start: Die Zeichnung des Mainboards mit Prozessor, Arbeitsspeicher, Laufwerken und Grafik steht jetzt auf der Startseite, auch auf einem PC ohne Lauf und bei kleinem Fenster. Warnzeichen am Bauteil und die Bauteile selbst führen zu Befunden und Messwerten.\r\n" +
+            "• Start und Ergebnisse sind klar getrennt: Start zeigt, was in diesem PC steckt, was auffällt und was als Nächstes zu tun ist. Messwerte, Verlauf, Vergleich und Bericht stehen nur noch auf der Seite Ergebnisse.\r\n" +
+            "• Ergebnisse: Ein Klick auf ein Gerät zeigt den Lauf, dessen Punkte in der Zeile stehen. Die Befunde eines Geräts stammen aus seiner letzten Diagnose, auch wenn danach nur ein Lasttest lief.\r\n" +
+            "• Wartung und Optimierung: Die Seiten wachsen mit dem Fenster und sind im kleinen Fenster nicht mehr abgeschnitten.\r\n" +
+            "• Behoben, Dialoge: Bei hoher Skalierung waren Knöpfe rechts und unten abgeschnitten.\r\n" +
+            "• Behoben, Start: Nach dem Wechsel zwischen Hell und Dunkel blieben alte Farben stehen, im kleinsten Fenster rollte die Seite waagerecht.\r\n" +
+            "• Behoben, Ergebnisse: Die Suche nach Bauteilen traf auch Uhrzeiten. Läufe ohne Benchmark ließen sich als Vergleich oder Referenz wählen.\r\n" +
+            "• Behoben, Kleinigkeiten: abgeschnittener Hinweis auf der Seite Benchmark, verdeckter Knopf „Als Vorlage speichern“, leere Prozentangabe bei Energie, „Eight-Core“ in Prozessornamen.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.22", "31.12.2026", "Vorabversion: Ergebnis, Datenbank und Vergleich auf einer Seite",
             "• Neu, Ergebnisse: Ergebnis, Datenbank und Vergleich sind eine Seite mit einem Eintrag in der Seitenleiste. Links steht die Liste aller Geräte mit ihren Läufen, rechts unverändert die Ergebnisseite des gewählten Laufs.\r\n" +
             "• Vergleich: Ab zwei Haken in der Liste zeigt die rechte Seite den Vergleich. Was dort hinzukommt oder entfernt wird, stimmt immer mit den Haken überein.\r\n" +
