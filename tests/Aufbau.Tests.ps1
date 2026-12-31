@@ -352,6 +352,20 @@ Describe 'Startparameter' {
 }
 
 Describe 'Regeln für die Testsuite selbst' {
+    It 'ruft nur Befehle auf, die es gibt (ab v4.25, Fund des echten Laufs: Write-Log)' {
+        # Ein unbekannter Befehl bricht erst zur Laufzeit ab, und nur auf dem Weg, der ihn erreicht
+        if (-not (Test-IstWindows)) { Set-ItResult -Skipped -Because 'die Windows-Befehle fehlen hier'; return }
+        $ast = Get-MinibenchAst
+        $eigene = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        foreach ($f in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) { [void]$eigene.Add($f.Name) }
+        $fremd = @{}
+        foreach ($c in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true)) {
+            $n = $c.GetCommandName(); if ($n -and $n -match '^[A-Za-z]+-[A-Za-z]\w*$' -and -not $eigene.Contains($n)) { $fremd[$n] = $c.Extent.StartLineNumber }
+        }
+        $fremd.Count | Should -BeGreaterThan 50
+        $fehlt = @($fremd.Keys | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) } | ForEach-Object { '{0} (Zeile {1})' -f $_, $fremd[$_] })
+        $fehlt -join ', ' | Should -BeNullOrEmpty
+    }
     It 'jede Attrappe mit -ParameterFilter hat in derselben Datei eine Vorgabe-Attrappe ohne Filter (Pester 6)' {
         # Pester 6 ruft ohne passende Attrappe nicht mehr den echten Befehl, sondern bricht ab
         foreach ($f in @(Get-ChildItem $PSScriptRoot -Filter '*.Tests.ps1')) {

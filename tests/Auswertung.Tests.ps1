@@ -567,3 +567,35 @@ function Set-Probe($Zeilen) {
         foreach ($g in 'CPU', 'RAM', 'GPU', 'Laufwerke') { $x = (MinibenchTest\Get-BenchGroup $g).RefPct; $x | Should -BeGreaterThan 0; $aus | Should -Contain ('GRUPPE;{0};{1}' -f $g, $x) }
     }
 }
+
+Describe 'Vergleich mit früheren Läufen (ab v4.25)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Add-BenchResult', 'Get-Median' -Setup @'
+function Add-Finding($Stufe, $Bereich, $Text) { $script:Funde += ,('{0}|{1}' -f $Stufe, $Text) }
+function Send-GuiEvent { }
+function Get-RefPct { }
+$script:AblaufHintergrundlast = $false; $script:BenchStartLoad = 0; $BenchmarkKurz = $false
+function Get-Fund([double]$Frueher, [double]$Jetzt, [hashtable]$Mehr) {
+    $script:Funde = @(); $script:BenchNew = New-Object Collections.ArrayList; $script:BenchResults = New-Object Collections.Generic.List[object]
+    $script:BenchHistory = @([pscustomobject]@{ Kurz = $false; Werte = @([pscustomobject]@{ Key = 'K'; Wert = $Frueher }) })
+    Add-BenchResult -Komponente 'GPU' -Messung 'M' -Wert $Jetzt -Einheit 'x' -Anzeige "$Jetzt" -Key 'K' @Mehr
+    return $script:Funde
+}
+'@
+    }
+    It 'weniger Mikroruckler sind kein Rückschritt (Lauf vom 31.12.2026: 13,0 statt 37,1 %)' {
+        $m = @{ LowerBetter = $true; MindestAbstand = 5 }
+        @(MinibenchTest\Get-Fund 37.1 13 $m).Count | Should -Be 0
+        @(MinibenchTest\Get-Fund 0.02 0 $m).Count | Should -Be 0
+        @(MinibenchTest\Get-Fund 0.1 0.4 $m).Count | Should -Be 0
+        @(MinibenchTest\Get-Fund 3 20 $m)[0] | Should -Match '^WARNUNG\|GPU M: 567 % schlechter'
+    }
+    It 'eine niedrigere Bildrate bleibt ein Befund' {
+        @(MinibenchTest\Get-Fund 100 80 @{})[0] | Should -Match '^WARNUNG\|GPU M: 20 % schlechter'
+        @(MinibenchTest\Get-Fund 100 90 @{}).Count | Should -Be 0
+    }
+    It 'der Benchmark meldet beide Mikroruckler-Werte mit "weniger ist besser"' {
+        $t = Get-SrcText 'Module/Benchmark/Ablauf.ps1'
+        @([regex]::Matches($t, "(?m)^.*-Messung \('Mikroruckler.*-LowerBetter -MindestAbstand 5 .*$")).Count | Should -Be 2
+    }
+}

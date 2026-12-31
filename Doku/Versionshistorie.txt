@@ -5,6 +5,20 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.25  (31.12.2026)  ALLE ERGEBNISSE IM PROGRAMMFENSTER, GEBÜNDELTE BEFUNDE
+==================================================================================
+• Voller Release nach sechs Vorabversionen. Wer von 4.18 kommt, bekommt auch alles aus 4.19 bis 4.24; die Einträge darunter nennen die Einzelheiten.
+• Neu seit 4.18: Bericht, Verlauf und Vergleich stehen im Programmfenster. Links die Liste aller Geräte und Läufe, rechts Übersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf und Details. Die Startseite zeigt die verbauten Teile.
+• Neu seit 4.18: Ein Lauf schreibt eine einzige Datei. Sie lässt sich unverändert in ein KI-Modell hochladen, HTML-Bericht und Text entstehen auf Wunsch unter Weitergeben.
+• Neu in 4.25, Befunde: Bremst Überhitzung den Prozessor, stehen die dazugehörigen Rückstände als ein Befund mit Ursache und nächsten Schritten da. Ein Klick auf die Zahl daneben klappt die Einzelheiten auf.
+• Neu in 4.25, Messwerte: Ein Klick auf eine Zeile zeigt darunter Erläuterung, Vergleichswerte, Rang unter allen Geräten und die letzten Läufe. Die Tabelle nutzt die ganze Breite und nennt den Platz je Messwert.
+• Neu in 4.25, Sensoren: Die Kurven zeigen, welcher Teil des Benchmarks oder Lasttests gerade lief.
+• Neu in 4.25, Details: Die Abschnitte sind in Gruppen geordnet. Ein Punkt markiert Abschnitte mit Warnungen.
+• Behoben, Befunde: Zwei Rückstände desselben Laufwerks hatten abgeschnitten dieselbe Überschrift.
+• Behoben, Benchmark: Weniger Mikroruckler als früher wurden als Verschlechterung gemeldet. Unterschiede unter 5 Prozentpunkten ergeben keinen Befund mehr.
+• Behoben, Sensoren: „Höchste Leistung 0 W“ stand dort, wenn der Leistungssensor des Prozessors nicht lesbar war. Jetzt gilt der Wert als nicht gemessen.
+• Behoben, Startparameter: -BenchmarkKurz brach die Messung des Prozessors ab. Die Oberfläche nutzt ihn nicht.
+
 VERSION 4.24  (31.12.2026)  VORABVERSION: EINE DATEI JE LAUF, SCHNELLERER ERSTER START
 ======================================================================================
 • Neu, Ergebnis eines Laufs: Ein Lauf schreibt nur noch eine Datei, Lauf_<Datum>_<Uhrzeit>.txt. Sie enthält Befunde, Bericht, Messreihen und Rohdaten. Die Seite Ergebnisse liest daraus, und dieselbe Datei lässt sich unverändert in ein KI-Modell hochladen.

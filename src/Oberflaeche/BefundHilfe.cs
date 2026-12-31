@@ -9,6 +9,8 @@ public class BefundInfo
     public string[] Schritte = new string[0];
     public int Seite = -1;                          // Seite des Programms, die weiterhilft (Nummer wie in der Seitenleiste)
     public string SeiteText = "";
+    public BefundInfo Kopf;                         // Befund, zu dem dieser gehört (Überhitzung), null = eigenständig
+    public List<BefundInfo> Folgen = new List<BefundInfo>();
     public bool Wichtig { get { return Stufe == "KRITISCH" || Stufe == "WARNUNG"; } }
     public string StufeWort { get { return Stufe == "KRITISCH" ? "Kritisch" : Stufe == "WARNUNG" ? "Warnung" : "Hinweis"; } }
     public string StufeFarbe { get { return Stufe == "KRITISCH" ? "crit" : Stufe == "WARNUNG" ? "warn" : "info"; } }
@@ -163,6 +165,9 @@ public static class BefundHilfe
     static void Teile(BefundInfo b)
     {
         string t = b.Text;
+        // Rückstand eines Laufwerks: Der Name des Laufwerks füllt sonst die ganze Überschrift, mehrere Befunde sähen gleich aus
+        System.Text.RegularExpressions.Match lw = System.Text.RegularExpressions.Regex.Match(t, @"^Datenträger .+? (seq\. lesen|seq\. schreiben|4K zufällig[^:]*): ([\d.,]+) % schlechter als bei früheren Läufen");
+        if (lw.Success) { b.Titel = lw.Groups[1].Value.Replace("seq. lesen", "Lesen am Stück").Replace("seq. schreiben", "Schreiben am Stück") + ": " + lw.Groups[2].Value + " % langsamer als früher"; b.Rest = t; return; }
         int schnitt = -1;
         // zuerst am Satzende, sonst am Doppelpunkt
         System.Text.RegularExpressions.Match satz = System.Text.RegularExpressions.Regex.Match(t, @"(?<=[a-zäöüß\)%\d])\.\s+(?=[A-ZÄÖÜ])");
@@ -181,6 +186,31 @@ public static class BefundHilfe
     }
     // "Samsung SSD 860 EVO 1TB [/dev/sdb]": Den Pfad kennt nur smartctl
     static string OhneGeraetepfad(string s) { return System.Text.RegularExpressions.Regex.Replace(s, @" \[/dev/[^\]]+\]", ""); }
+
+    // Abstand zu früheren Läufen auf diesem PC (Wortlaut aus Grundgeruest.ps1): Name des Messwerts und Rückstand in Prozent
+    public static bool Rueckstand(string text, out string name, out double prozent)
+    {
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(.+?): ([\d.,]+) % schlechter als bei früheren Läufen");
+        name = m.Success ? m.Groups[1].Value : ""; prozent = m.Success ? LaufBericht.ZahlDe(m.Groups[2].Value) : double.NaN; return m.Success;
+    }
+
+    // Bündelt Befunde mit derselben Ursache (ab v4.25): Belegt der Lasttest eine thermische Drosselung, stehen die Befunde
+    // darunter, die dazu passen. Laufwerke, Arbeitsspeicher und eine eigenständige Grafikkarte mit Rückstand im Benchmark
+    // bleiben für sich: Dafür belegt der Drosselnachweis des Prozessors nichts.
+    public static void Buendle(List<BefundInfo> l)
+    {
+        BefundInfo k = null; foreach (BefundInfo b in l) { b.Kopf = null; b.Folgen.Clear(); if (k == null && b.Bereich == "Lasttest" && b.Text.StartsWith("Thermische Drosselung belegt", StringComparison.OrdinalIgnoreCase)) k = b; }
+        if (k == null) return;
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(k.Text, @"Takt fällt unter Dauerlast um ([\d.,]+) %");
+        k.Titel = "Überhitzung" + (m.Success ? ": Takt fällt unter Last um " + m.Groups[1].Value + " %" : ""); k.Rest = k.Text;
+        foreach (BefundInfo b in l) if (!Object.ReferenceEquals(b, k) && PasstZurHitze(b)) { b.Kopf = k; k.Folgen.Add(b); }
+    }
+    static bool PasstZurHitze(BefundInfo b)
+    {
+        if (b.Bereich == "Leistung") { string n; double p; return Rueckstand(b.Text, out n, out p) && (n.StartsWith("CPU", StringComparison.Ordinal) || (n.StartsWith("GPU", StringComparison.Ordinal) && n.IndexOf("Prozessorgrafik", StringComparison.Ordinal) >= 0)); }
+        if (b.Bereich == "Benchmark") return Passt(b.Text, "^Die (CPU|Grafikkarte) erreichte während des Benchmarks");
+        return b.Bereich == "Lasttest" && Passt(b.Text, "Bilder/s fielen unter Dauerlast.*thermische Drosselung");
+    }
 
     // Vergleichsschlüssel für "schon beim vorigen Lauf": Bereich und Text ohne Zahlen und Daten
     public static string Schluessel(string bereich, string text)

@@ -56,7 +56,6 @@ function Initialize-Bench {
     if ($script:BenchInit) { return }
     $script:BenchInit = $true
     if ($BenchmarkKurz) {
-        Write-Log '-BenchmarkKurz ist veraltet; es wird der Standard-Benchmark ausgeführt'
         Add-Line '  Hinweis: -BenchmarkKurz ist veraltet; es wird der Standard-Benchmark ausgeführt.'
     }
     $script:BenchMs = 5000
@@ -489,8 +488,8 @@ if ($script:BenchSel['GPU']) {
                         Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Rendertest' + $suffix) -Wert $res.Fps -Einheit 'Bilder/s' -Anzeige ('{0:N0} Bilder/s' -f $res.Fps) -Key ('GPU|' + $res.Name + '|REND|' + $res.Aufloesung) -RefKey $(if ($isLead -and $res.Aufloesung -eq '1280x720') { 'GPU|REND' } else { '' }) -Hinweis $hint -Status $bStat
                         Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Rendertest 1-%-Low' + $suffix) -Wert $res.Low1 -Einheit 'Bilder/s' -Anzeige ('{0:N0} Bilder/s' -f $res.Low1) -Key ('GPU|' + $res.Name + '|REND1|' + $res.Aufloesung) -RefKey $(if ($isLead -and $res.Aufloesung -eq '1280x720') { 'GPU|REND1' } else { '' }) -Hinweis 'Bilder/s aus den langsamsten 1 % der Bildzeiten (Ruckler)'
                         Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Rendertest 0,1-%-Low' + $suffix) -Wert $res.Low01 -Einheit 'Bilder/s' -Anzeige ('{0:N0} Bilder/s' -f $res.Low01) -Key ('GPU|' + $res.Name + '|REND01|' + $res.Aufloesung) -RefKey $(if ($isLead -and $res.Aufloesung -eq '1280x720') { 'GPU|REND01' } else { '' }) -Hinweis 'Bilder/s aus dem 99,9. Perzentil der Bildzeiten (0,1 % Low)'
-                        Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Mikroruckler-Anteil' + $suffix) -Wert $res.Mikroruckler -Einheit '%' -Anzeige ('{0:N1} %' -f $res.Mikroruckler) -Key ('GPU|' + $res.Name + '|STUTTER') -RefKey $(if ($isLead) { 'GPU|STUTTER' } else { '' }) -Hinweis 'Anteil der Bilder mit Bildzeit über 50 ms'
-                        Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Mikroruckler (relativ)' + $suffix) -Wert $res.MikrorucklerRel -Einheit '%' -Anzeige ('{0:N1} %' -f $res.MikrorucklerRel) -Key ('GPU|' + $res.Name + '|STUTTERREL') -RefKey $(if ($isLead) { 'GPU|STUTTERREL' } else { '' }) -Hinweis 'Anteil der Bilder mit Bildzeit über das Doppelte des Medians'
+                        Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Mikroruckler-Anteil' + $suffix) -Wert $res.Mikroruckler -Einheit '%' -Anzeige ('{0:N1} %' -f $res.Mikroruckler) -Key ('GPU|' + $res.Name + '|STUTTER') -RefKey $(if ($isLead) { 'GPU|STUTTER' } else { '' }) -LowerBetter -MindestAbstand 5 -Hinweis 'Anteil der Bilder mit Bildzeit über 50 ms'
+                        Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Mikroruckler (relativ)' + $suffix) -Wert $res.MikrorucklerRel -Einheit '%' -Anzeige ('{0:N1} %' -f $res.MikrorucklerRel) -Key ('GPU|' + $res.Name + '|STUTTERREL') -RefKey $(if ($isLead) { 'GPU|STUTTERREL' } else { '' }) -LowerBetter -MindestAbstand 5 -Hinweis 'Anteil der Bilder mit Bildzeit über das Doppelte des Medians'
                         Add-BenchResult -Gruppe 'GPU' -Komponente 'GPU' -Messung ('Rendertest Punktzahl' + $suffix) -Wert $res.Punkte -Einheit 'Punkte' -Anzeige ('{0:N0} Punkte' -f $res.Punkte) -Key ('GPU|' + $res.Name + '|RPKT') -RefKey $(if ($isLead) { 'GPU|RPKT' } else { '' }) -Hinweis 'Ø Bilder/s x Pixel je Bild / 10 000, vergleichbar über die Auflösungen'
                         Add-Line ('  {0} ({1}): Ø {2:N1} Bilder/s, 1-%-Low {3:N1}, 0,1-%-Low {4:N1}, Mikroruckler {5:N1} %, Punktzahl {6:N0}, {7:N0} Bilder in {8:N1} s' -f $res.Name, $res.Bezeichnung, $res.Fps, $res.Low1, $res.Low01, $res.Mikroruckler, $res.Punkte, $res.Bilder, $res.Sekunden)
                         try {

@@ -465,7 +465,7 @@ function Write-BenchError([string]$Part, $Err) {
 function Add-BenchResult {
     param([string]$Komponente, [string]$Messung, [double]$Wert, [string]$Einheit, [string]$Anzeige, $Index = $null,
           [string]$Status = 'OK', [string]$Hinweis = '', [string]$Key = '', [switch]$LowerBetter,
-          [string]$Gruppe = '', [string]$RefKey = '', [switch]$NoGui, [switch]$PassThru)
+          [string]$Gruppe = '', [string]$RefKey = '', [switch]$NoGui, [switch]$PassThru, [double]$MindestAbstand = 0)
     if (-not $Gruppe) { $Gruppe = $(if ($Komponente -eq 'Datenträger') { 'Laufwerke' } else { $Komponente }) }
     $cmp = ''
     if ($Key) {
@@ -477,7 +477,8 @@ function Add-BenchResult {
                 $d = ($Wert - $med) / $med * 100
                 if ($LowerBetter) { $d = -$d }
                 $cmp = $(if ($prev.Count -eq 1) { '{0:+0;-0;0} % zum letzten Lauf' -f $d } else { '{0:+0;-0;0} % zu {1} Läufen' -f $d, $prev.Count })
-                if ($d -le -15) {
+                # Bei kleinen Anteilen (Mikroruckler, ab v4.25) sagt der Prozentwert wenig: 0,2 statt 0,1 % wären 100 %
+                if ($d -le -15 -and [math]::Abs($Wert - $med) -ge $MindestAbstand) {
                     # Lag beim Start schon Grundlast an, ist die Abweichung wahrscheinlich daher: nur Hinweis
                     if ($script:BenchStartLoad -gt 15 -or $script:AblaufHintergrundlast) {
                         Add-Finding INFO 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Läufen auf diesem PC ({3} statt Median {4:N1} {5}), vermutlich wegen {6} % Grundlast beim Start. Messung ohne laufende Programme wiederholen.' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit, [math]::Max(16, $script:BenchStartLoad))

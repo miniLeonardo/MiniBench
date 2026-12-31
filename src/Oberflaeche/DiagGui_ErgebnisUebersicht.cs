@@ -71,7 +71,7 @@ public partial class DiagGui
         BerichtVerlauf v = erg.Bericht.VerlaufLasttest; bool last = v.Anzahl > 1; if (!last) v = erg.Bericht.VerlaufBenchmark;
         List<KurvenReihe> temp = v.Anzahl > 1 ? TempReihen(v) : new List<KurvenReihe>();
         int bl = temp.Count > 0 ? (w - gap) / 2 : w;
-        int zeilen = Math.Max(1, Math.Min(4, erg.Wichtig)), h2 = Math.Max(temp.Count > 0 ? UI.S(212) : 0, UI.S(54) + zeilen * UI.S(70) + UI.S(8));
+        int zeilen = Math.Max(1, Math.Min(4, erg.Aufgaben)), h2 = Math.Max(temp.Count > 0 ? UI.S(212) : 0, UI.S(54) + zeilen * UI.S(70) + UI.S(8));
         MaleZuTun(l, g, new Rectangle(0, y, bl, h2), zeilen);
         if (temp.Count > 0)
         {
@@ -321,12 +321,12 @@ public partial class DiagGui
         int gezeigt = 0;
         for (int n = 0; n < erg.Infos.Count && gezeigt < zeilen; n++)
         {
-            BefundInfo b = erg.Infos[n]; if (!b.Wichtig) continue;
+            BefundInfo b = erg.Infos[n]; if (!b.Wichtig || b.Kopf != null) continue;
             Rectangle z = new Rectangle(i.X, y, i.Width, UI.S(60)); Mal.Flaeche(g, z, Mal.Kachel, 8);
             Rectangle q = new Rectangle(z.X + UI.S(12), z.Y + UI.S(12), UI.S(36), UI.S(36)); Mal.Marke(g, b.Symbol, b.StufeFarbe, q);
             int x = q.Right + UI.S(12), tw = z.Right - UI.S(34) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(9.5f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = z.Y + (z.Height - h1 - h2) / 2;
             Mal.Zeile(g, b.Titel, Mal.F(9.5f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
-            Mal.Zeile(g, b.Schritte.Length > 0 ? b.Schritte[0] : b.Bereich, Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1, tw, h2), -1);
+            Mal.Zeile(g, (b.Folgen.Count > 0 ? FolgenText(b.Folgen.Count) + ". " : "") + (b.Schritte.Length > 0 ? b.Schritte[0] : b.Bereich), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1, tw, h2), -1);
             Mal.Symbol(g, "\uE76C", 8f, UI.Accent, new Rectangle(z.Right - UI.S(28), z.Y, UI.S(16), z.Height));
             int ziel = n; l.Treffer(z, "Befund " + n, b.StufeWort + ", " + b.Bereich + ": " + b.Text, delegate { ergBefund = ziel; ergReiter.Waehle(ANS_BEFUNDE); });
             y += UI.S(70); gezeigt++;

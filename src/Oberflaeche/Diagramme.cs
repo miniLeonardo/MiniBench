@@ -25,20 +25,22 @@ public static class Diagramm
     }
 
     // Kachel mit Beschriftung und Wert
-    public static void Kachel(Graphics g, Rectangle r, string name, string wert)
+    public static void Kachel(Graphics g, Rectangle r, string name, string wert) { Kachel(g, r, name, wert, Mal.Kachel); }
+    public static void Kachel(Graphics g, Rectangle r, string name, string wert, Color grund)
     {
-        Mal.Flaeche(g, r, Mal.Kachel, 7); int p = UI.S(12), h1 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), y = r.Y + (r.Height - h1 - h2 - UI.S(2)) / 2;
+        Mal.Flaeche(g, r, grund, 7); int p = UI.S(12), h1 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), y = r.Y + (r.Height - h1 - h2 - UI.S(2)) / 2;
         Mal.Zeile(g, name, Mal.F(9f, false), UI.Muted, new Rectangle(r.X + p, y, r.Width - 2 * p, h1), -1);
         Mal.Zeile(g, wert, Mal.F(10f, true), UI.Text, new Rectangle(r.X + p, y + h1 + UI.S(2), r.Width - 2 * p, h2), -1);
     }
     // Kacheln in Spalten; liefert die Höhe. mind: gewünschte Mindestbreite einer Kachel
-    public static int Kacheln(Leinwand l, Graphics g, List<string[]> paare, int x, int y, int w, int mind)
+    public static int Kacheln(Leinwand l, Graphics g, List<string[]> paare, int x, int y, int w, int mind) { return Kacheln(l, g, paare, x, y, w, mind, Mal.Kachel); }
+    public static int Kacheln(Leinwand l, Graphics g, List<string[]> paare, int x, int y, int w, int mind, Color grund)
     {
         if (paare.Count == 0) return 0;
         int gap = UI.S(10), sp = Math.Max(1, Math.Min(paare.Count, (w + gap) / (mind + gap))), kw = (w - (sp - 1) * gap) / sp, kh = UI.S(58), z = (paare.Count + sp - 1) / sp;
         for (int i = 0; i < paare.Count; i++)
         {
-            Rectangle r = new Rectangle(x + (i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Kachel(g, r, paare[i][0], paare[i][1]);
+            Rectangle r = new Rectangle(x + (i % sp) * (kw + gap), y + (i / sp) * (kh + gap), kw, kh); Kachel(g, r, paare[i][0], paare[i][1], grund);
             if (Mal.Breite(g, paare[i][1], Mal.F(10f, true)) > kw - UI.S(24)) l.Treffer(r, "", paare[i][1], null);
         }
         return z * kh + (z - 1) * gap;
@@ -105,9 +107,26 @@ public static class Diagramm
     static string Achse(double v, double schritt, string einheit) { return Mal.Zahl(v, schritt >= 1 && Math.Abs(schritt - Math.Round(schritt)) < 1e-9 ? 0 : 1) + (einheit.Length > 0 ? " " + (einheit == "Bilder/s" ? "FPS" : einheit) : ""); }
 
     // Zeitkurven in r (mit Achsen). grenze: gestrichelte Linie mit Text darunter, NaN = ohne
-    public static void Kurve(Leinwand l, Graphics g, Rectangle r, List<double> t, List<KurvenReihe> reihen, double grenze, string grenzText, bool abNull, bool achse, Func<int, string> kopf)
+    public static void Kurve(Leinwand l, Graphics g, Rectangle r, List<double> t, List<KurvenReihe> reihen, double grenze, string grenzText, bool abNull, bool achse, Func<int, string> kopf) { Kurve(l, g, r, t, reihen, grenze, grenzText, abNull, achse, kopf, null, false); }
+
+    // Abschnitte, die gleichzeitig liefen, stehen in eigenen Zeilen untereinander; die Abkühlung zählt nicht mit
+    static int Zeilen(List<KurvenAbschnitt> a, int[] zeile)
+    {
+        List<double> ende = new List<double>();
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Gruppe.Length == 0) continue; int z = 0; while (z < ende.Count && ende[z] > a[i].Von + 1e-6) z++;
+            if (z == ende.Count) ende.Add(0); ende[z] = a[i].Bis; zeile[i] = z;
+        }
+        return Math.Max(1, ende.Count);
+    }
+    public static int AbschnittHoehe(List<KurvenAbschnitt> a) { return a == null || a.Count == 0 ? 0 : Zeilen(a, new int[a.Count]) * UI.S(23) + UI.S(3); }
+
+    // abschnitte: Zeiträume, die hinter der Kurve getönt sind; namen = darüber beschriftete Streifen (Höhe aus AbschnittHoehe)
+    public static void Kurve(Leinwand l, Graphics g, Rectangle r, List<double> t, List<KurvenReihe> reihen, double grenze, string grenzText, bool abNull, bool achse, Func<int, string> kopf, List<KurvenAbschnitt> abschnitte, bool namen)
     {
         if (t.Count == 0 || reihen.Count == 0) return;
+        int oben = r.Y; if (abschnitte != null && abschnitte.Count > 0) { if (namen) { int ah = AbschnittHoehe(abschnitte); r.Y += ah; r.Height -= ah; } } else abschnitte = null;
         Font f = Mal.F(9f, false); int zh = Mal.Zeilenhoehe(g, f); string einheit = reihen[0].Einheit;
         double y0, y1, st; Bereich(reihen, grenze, abNull, r.Height > UI.S(180) ? 4 : 2, out y0, out y1, out st);
         int links = 0;
@@ -116,6 +135,7 @@ public static class Diagramm
         Mal.Flaeche(g, p, Mal.Grund, 6);
         if (achse) p = new Rectangle(p.X, p.Y + zh / 2, p.Width, p.Height - zh);
         Region alt = g.Clip; double t0 = t[0], t1 = t[t.Count - 1]; if (t1 <= t0) t1 = t0 + 1;
+        if (abschnitte != null) MaleAbschnitte(l, g, p, r.Y, r.Height - zh - UI.S(6), oben, t0, t1, abschnitte, namen);
         using (Pen n = new Pen(UI.Mix(Mal.Grund, UI.Text, 0.10), 1f))
             for (double v = y0; v <= y1 + st / 100; v += st)
             {
@@ -130,6 +150,25 @@ public static class Diagramm
         string a = Mal.Dauer((int)Math.Round(t0)), b = Mal.Dauer((int)Math.Round(t1)); Mal.Text(g, a, f, UI.Muted, p.X, ty); Mal.Zeile(g, b, f, UI.Muted, new Rectangle(p.Right - UI.S(80), ty, UI.S(80), zh), 1);
         if (!double.IsNaN(grenze) && !String.IsNullOrEmpty(grenzText)) Mal.Zeile(g, grenzText, f, UI.Warn, new Rectangle(p.X + UI.S(50), ty, p.Width - UI.S(100), zh), 0);
         Leinwand.KurvenFeld k = new Leinwand.KurvenFeld(); k.Plot = p; k.T0 = t0; k.T1 = t1; k.Y0 = y0; k.Y1 = y1; k.T = t; k.Reihen = reihen; k.Kopf = kopf; l.Kurven.Add(k);
+    }
+
+    static void MaleAbschnitte(Leinwand l, Graphics g, Rectangle p, int flaecheOben, int flaecheHoehe, int oben, double t0, double t1, List<KurvenAbschnitt> a, bool namen)
+    {
+        int[] zeile = new int[a.Count]; int zeilen = Zeilen(a, zeile), sh = UI.S(20), ab = UI.S(23); Font f = Mal.F(9f, false);
+        Func<double, int> X = delegate(double v) { return p.X + (int)Math.Round(Math.Max(0, Math.Min(1, (v - t0) / (t1 - t0))) * p.Width); };
+        for (int i = 0; i < a.Count; i++)
+        {
+            bool kalt = a[i].Gruppe.Length == 0; Color c = kalt ? UI.Muted : Mal.Komponente(a[i].Gruppe); int x0 = X(a[i].Von), x1 = X(a[i].Bis); if (x1 - x0 < 2) continue;
+            // Liefen mehrere Teile gleichzeitig, bleibt der Grund neutral: Übereinanderliegende Töne ließen sich nicht zuordnen
+            if (kalt || zeilen == 1) using (SolidBrush b = new SolidBrush(Color.FromArgb(UI.IsDark ? 30 : 22, c))) g.FillRectangle(b, x0, flaecheOben, x1 - x0, flaecheHoehe);
+            if (x0 > p.X + 1) using (Pen n = new Pen(UI.Mix(Mal.Grund, UI.Text, 0.30), 1f)) { n.DashPattern = new float[] { 3f, 3f }; g.DrawLine(n, x0, flaecheOben, x0, flaecheOben + flaecheHoehe); }
+            if (!namen) continue;
+            Rectangle s = new Rectangle(x0 + (x0 > p.X ? 1 : 0), oben + (kalt ? 0 : zeile[i] * ab), x1 - x0 - (x0 > p.X ? 1 : 0), kalt ? (zeilen - 1) * ab + sh : sh); Mal.Flaeche(g, s, UI.Mix(UI.Panel, c, kalt ? 0.16 : 0.30), 4);
+            int sb = kalt ? 0 : UI.S(20), tb = Mal.Breite(g, a[i].Name, f);
+            if (tb + sb + UI.S(14) <= s.Width) { if (!kalt) Mal.Symbol(g, Mal.KomponenteSymbol(a[i].Gruppe), 8.5f, UI.Text, new Rectangle(s.X + UI.S(5), s.Y, UI.S(16), s.Height)); Mal.Zeile(g, a[i].Name, f, UI.Text, new Rectangle(s.X + sb + UI.S(6), s.Y, s.Width - sb - UI.S(8), s.Height), -1); }
+            else if (!kalt && s.Width >= UI.S(18)) Mal.Symbol(g, Mal.KomponenteSymbol(a[i].Gruppe), 8.5f, UI.Text, s);
+            l.Treffer(s, "", a[i].Tipp.Length > 0 ? a[i].Tipp : a[i].Name, null).Radius = 4;
+        }
     }
 
     // Kleiner Verlauf ohne Achsen; bezug = gestrichelte Linie (z. B. 100 %), NaN = ohne

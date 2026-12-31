@@ -48,8 +48,15 @@ public partial class DiagGui
             Rectangle fr = Diagramm.Wahl(l, g, stufen[s][1] + "  " + zahl, ergFilter == st, fx, y, "Filter " + stufen[s][1], s == 0 ? "Zeigt alle Befunde." : "Zeigt nur diese Stufe.", delegate { ergFilter = st; if (st.Length > 0 && erg.Infos[ergBefund].Stufe != st) ergBefund = ErsterBefund(st); OrdneErgebnis(true); }); fx = fr.Right + UI.S(8); fh = fr.Height;
         }
         if (fh > 0) y += fh + UI.S(10);
-        List<int> liste = new List<int>(); for (int n = 0; n < erg.Infos.Count; n++) if (ergFilter.Length == 0 || erg.Infos[n].Stufe == ergFilter) liste.Add(n);
-        int lw = Math.Max(UI.S(300), (w - gap) * 42 / 100), zh = UI.S(58), rand = UI.S(9), hoeheL = 2 * rand + liste.Count * (zh + UI.S(4)) - UI.S(4);
+        // Gebündelte Befunde (ab v4.25) stehen unter ihrem Kopf. Führt ein Verweis auf einen davon, klappt das Bündel auf.
+        BefundInfo gewaehlt = erg.Infos[ergBefund]; if (gewaehlt.Kopf != null && ImFilter(gewaehlt.Kopf)) ergBuendelAuf = true;
+        List<int> liste = new List<int>();
+        for (int n = 0; n < erg.Infos.Count; n++)
+        {
+            BefundInfo b = erg.Infos[n]; if (!ImFilter(b) || (b.Kopf != null && ImFilter(b.Kopf))) continue; liste.Add(n);
+            if (ergBuendelAuf) foreach (BefundInfo f in b.Folgen) if (ImFilter(f)) liste.Add(erg.Infos.IndexOf(f));
+        }
+        int lw = Math.Max(UI.S(300), (w - gap) * 42 / 100), zh = UI.S(58), zf = UI.S(36), rand = UI.S(9), hoeheL = 2 * rand - UI.S(4); foreach (int n in liste) hoeheL += (UnterKopf(erg.Infos[n]) ? zf : zh) + UI.S(4);
         int hoeheR = MaleBefund(l, g, new Rectangle(lw + gap, y, w - lw - gap, 0), erg.Infos[ergBefund], false);
         int h = Math.Max(hoeheL, hoeheR);
         Rectangle links = new Rectangle(0, y, lw, h), rechts = new Rectangle(lw + gap, y, w - lw - gap, h);
@@ -57,18 +64,64 @@ public partial class DiagGui
         int zy = y + rand;
         foreach (int n in liste)
         {
-            BefundInfo b = erg.Infos[n]; Rectangle z = new Rectangle(rand, zy, lw - 2 * rand, zh); bool an = n == ergBefund;
+            BefundInfo b = erg.Infos[n]; bool an = n == ergBefund;
+            if (UnterKopf(b)) { MaleFolge(l, g, new Rectangle(rand + UI.S(26), zy, lw - 2 * rand - UI.S(26), zf), b, n, an); zy += zf + UI.S(4); continue; }
+            Rectangle z = new Rectangle(rand, zy, lw - 2 * rand, zh); int folgen = 0; foreach (BefundInfo f in b.Folgen) if (ImFilter(f)) folgen++;
             if (an) { Mal.Flaeche(g, z, UI.AccentSoft, 8); Mal.Rand(g, z, UI.Accent, 8, UI.SF(1.2f)); }
             Rectangle q = new Rectangle(z.X + UI.S(10), z.Y + (zh - UI.S(34)) / 2, UI.S(34), UI.S(34)); Mal.Marke(g, b.Symbol, b.StufeFarbe, q);
             Color v, hg; UI.BadgeColors(b.StufeFarbe, out v, out hg);
-            int x = q.Right + UI.S(12), tw = z.Right - UI.S(10) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(9.5f, true)), ty = z.Y + (zh - h1 - h2) / 2;
+            int kb = folgen > 0 ? Mal.Breite(g, "+" + folgen, Mal.F(9f, true)) + UI.S(40) : 0;
+            int x = q.Right + UI.S(12), tw = z.Right - UI.S(10) - kb - x, h1 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), h2 = Mal.Zeilenhoehe(g, Mal.F(9.5f, true)), ty = z.Y + (zh - h1 - h2) / 2;
             Mal.Zeile(g, b.StufeWort + ", " + b.Bereich, Mal.F(9f, false), v, new Rectangle(x, ty, tw, h1), -1);
             Mal.Zeile(g, b.Titel, Mal.F(9.5f, true), UI.Text, new Rectangle(x, ty + h1, tw, h2), -1);
             int ziel = n; l.Treffer(z, "Befund " + n, b.Text, delegate { ergBefund = ziel; OrdneErgebnis(true); });
+            if (folgen > 0)
+            {
+                Rectangle kz = new Rectangle(z.Right - kb, z.Y + UI.S(12), kb - UI.S(8), zh - UI.S(24)); Mal.Flaeche(g, kz, an ? UI.Mix(UI.AccentSoft, UI.Accent, 0.16) : Mal.Kachel, 20);
+                Mal.Zeile(g, "+" + folgen, Mal.F(9f, true), an ? UI.Accent : UI.Text, new Rectangle(kz.X, kz.Y, kz.Width - UI.S(18), kz.Height), 0); Mal.Symbol(g, ergBuendelAuf ? "\uE70E" : "\uE70D", 7.5f, an ? UI.Accent : UI.Muted, new Rectangle(kz.Right - UI.S(24), kz.Y, UI.S(16), kz.Height));
+                l.Treffer(kz, "Bündel", ergBuendelAuf ? "Klappt die zugehörigen Befunde zu." : FolgenText(folgen) + ". Klappt sie darunter auf.", delegate { ergBuendelAuf = !ergBuendelAuf; if (!ergBuendelAuf && erg.Infos[ergBefund].Kopf != null) ergBefund = ziel; OrdneErgebnis(true); }).Radius = 20;
+            }
             zy += zh + UI.S(4);
         }
         MaleBefund(l, g, rechts, erg.Infos[ergBefund], true);
         return y + h;
+    }
+
+    bool ImFilter(BefundInfo b) { return ergFilter.Length == 0 || b.Stufe == ergFilter; }
+    bool UnterKopf(BefundInfo b) { return b.Kopf != null && ImFilter(b.Kopf); }
+    static string FolgenText(int n) { return n == 1 ? "1 weiterer Befund passt dazu" : n + " weitere Befunde passen dazu"; }
+    // Kurzer Name eines gebündelten Befunds: bei einem Rückstand der Messwert, sonst die Überschrift
+    static string FolgeName(BefundInfo b) { string n; double p; return BefundHilfe.Rueckstand(b.Text, out n, out p) ? n.Replace(" (Prozessorgrafik)", ", Prozessorgrafik") : b.Titel; }
+
+    // Zeile eines gebündelten Befunds in der Liste: Name und Rückstand, links verbunden mit dem Kopf
+    void MaleFolge(Leinwand l, Graphics g, Rectangle z, BefundInfo b, int n, bool an)
+    {
+        Color v, hg; UI.BadgeColors(b.StufeFarbe, out v, out hg); using (Pen p = new Pen(UI.Line, UI.SF(1.5f))) g.DrawLine(p, z.X - UI.S(4), z.Y - UI.S(4), z.X - UI.S(4), z.Bottom);
+        if (an) { Mal.Flaeche(g, z, UI.AccentSoft, 7); Mal.Rand(g, z, UI.Accent, 7, UI.SF(1.2f)); }
+        Mal.Symbol(g, b.Symbol, 9.5f, v, new Rectangle(z.X + UI.S(8), z.Y, UI.S(20), z.Height)); string name; double pct; int wb = 0;
+        if (BefundHilfe.Rueckstand(b.Text, out name, out pct)) { string t = "\u2212" + Mal.Zahl(pct, 0) + " %"; wb = Mal.Breite(g, t, Mal.F(9.5f, true)) + UI.S(10); Mal.Zeile(g, t, Mal.F(9.5f, true), v, new Rectangle(z.Right - wb - UI.S(8), z.Y, wb, z.Height), 1); }
+        int x = z.X + UI.S(36); Mal.Zeile(g, FolgeName(b), Mal.F(9.5f, false), UI.Text, new Rectangle(x, z.Y, z.Right - UI.S(12) - wb - x, z.Height), -1);
+        l.Treffer(z, "Befund " + n, b.StufeWort + ", " + b.Bereich + ": " + b.Text, delegate { ergBefund = n; OrdneErgebnis(true); }).Radius = 7;
+    }
+
+    // Alle Befunde eines Bündels mit Balken: was gemessen wurde gegenüber dem Median früherer Läufe
+    int MaleFolgen(Leinwand l, Graphics g, BefundInfo b, int x, int y, int w)
+    {
+        int y0 = y, zh = UI.S(34), wn = w * 46 / 100, wp = UI.S(56); y += Mal.Absatz(g, FolgenText(b.Folgen.Count), Mal.F(10f, true), UI.Text, x, y, w, 1) + UI.S(2);
+        y += Mal.Absatz(g, "Nach der Reinigung den Benchmark wiederholen. Was dann noch zurückliegt, hat eine andere Ursache.", Mal.F(9f, false), UI.Muted, x, y, w, 0) + UI.S(6);
+        foreach (BefundInfo f in b.Folgen)
+        {
+            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, x, y, x + w, y); string name; double pct; int ziel = erg.Infos.IndexOf(f);
+            if (BefundHilfe.Rueckstand(f.Text, out name, out pct))
+            {
+                Mal.Zeile(g, FolgeName(f), Mal.F(9.5f, false), UI.Text, new Rectangle(x, y, wn - UI.S(10), zh), -1);
+                Mal.Balken(g, new Rectangle(x + wn, y + (zh - UI.S(8)) / 2, w - wn - wp, UI.S(8)), 1 - pct / 100, Mal.Komponente(name.StartsWith("GPU", StringComparison.Ordinal) ? "GPU" : "CPU"), double.NaN);
+                Mal.Zeile(g, "\u2212" + Mal.Zahl(pct, 0) + " %", Mal.F(9.5f, true), UI.Text, new Rectangle(x + w - wp, y, wp, zh), 1);
+            }
+            else Mal.Zeile(g, FolgeName(f), Mal.F(9.5f, false), UI.Text, new Rectangle(x, y, w, zh), -1);
+            l.Treffer(new Rectangle(x - UI.S(6), y, w + UI.S(12), zh), "Folge " + ziel, f.Text + " Zeigt diesen Befund.", delegate { ergBefund = ziel; OrdneErgebnis(true); }); y += zh;
+        }
+        return y - y0;
     }
 
     int ZahlStufe(string stufe) { int n = 0; foreach (BefundInfo b in erg.Infos) if (b.Stufe == stufe) n++; return n; }
@@ -161,6 +214,12 @@ public partial class DiagGui
                 Rectangle k = Diagramm.Knopf(z, gg, t, kx, y, false, "Verweis", "Öffnet " + url + " im Browser.", delegate { try { Process.Start(url); } catch (Exception ex) { UI.Hinweis("Die Seite lässt sich nicht öffnen: " + ex.Message, "Herstellerseite", this); } }); kh = k.Height;
             }
             y += kh;
+            if (b.Folgen.Count > 0) y += UI.S(20) + MaleFolgen(z, gg, b, x, y + UI.S(20), w);
+            else if (b.Kopf != null)
+            {
+                BefundInfo k = b.Kopf; y += UI.S(16); string t = "Passt zu: " + k.Titel; int th = Mal.Zeilenhoehe(gg, Mal.F(9.5f, false)), tb = Math.Min(w, Mal.Breite(gg, t, Mal.F(9.5f, false)) + UI.S(2));
+                Mal.Zeile(gg, t, Mal.F(9.5f, false), UI.Accent, new Rectangle(x, y, tb, th), -1); z.Treffer(new Rectangle(x, y, tb, th), "Kopf", "Zeigt den Befund, zu dem dieser gehört.", delegate { ergBefund = erg.Infos.IndexOf(k); OrdneErgebnis(true); }); y += th;
+            }
             return y + UI.S(20) - r.Y;
         }
         finally { if (!malen) { gg.Dispose(); bm.Dispose(); z.Dispose(); } }

@@ -539,7 +539,7 @@ public class LaufBericht
     public BerichtVerlauf VerlaufBenchmark { get { if (vBench == null) vBench = LiesVerlauf(AnhangText("Benchmark-Sensoren.csv")); return vBench; } }
     public BerichtVerlauf VerlaufLasttest { get { if (vLast == null) vLast = LiesVerlauf(AnhangText("Lasttest-Verlauf.csv")); return vLast; } }
 
-    static BerichtVerlauf LiesVerlauf(string text)
+    internal static BerichtVerlauf LiesVerlauf(string text)
     {
         BerichtVerlauf v = new BerichtVerlauf();
         List<string[]> c = Csv(text); if (c.Count < 2) return v;
@@ -556,6 +556,8 @@ public class LaufBericht
             v.T.Add(t); v.Teil.Add(iTeil >= 0 ? z[iTeil] : "");
             for (int s = 0; s < k.Length; s++) if (s != iT && s != iTeil) v.Spalten[k[s]].Add(ZahlDe(z[s]));
         }
+        // Ohne Treiberzugriff meldet der Leistungssensor des Prozessors 0 W: nicht gemessen (Bericht und Dashboard werten es ebenso)
+        List<double> cw; if (v.Spalten.TryGetValue("CpuW", out cw)) for (int i = 0; i < cw.Count; i++) if (cw[i] <= 0) cw[i] = double.NaN;
         return v;
     }
 

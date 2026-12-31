@@ -41,6 +41,7 @@ public partial class DiagGui
         LaufBericht bericht;
         public LaufBericht Bericht { get { if (bericht == null) bericht = LaufBericht.Lade(Ordner, Eintrag != null ? Eintrag.Platzhalter : null); return bericht; } }
         public string Name { get { return Eintrag != null ? Eintrag.DisplayName : Environment.MachineName; } }
+        public int Aufgaben { get { int n = 0; foreach (BefundInfo b in Infos) if (b.Wichtig && b.Kopf == null) n++; return n; } }   // ohne die gebündelten
         public int Wichtig { get { int n = 0; foreach (BefundInfo b in Infos) if (b.Wichtig) n++; return n; } }
         // Prozent der Referenz insgesamt: gewichtet wie die Punktzahl (Prozessor und Grafik doppelt, Arbeitsspeicher einfach)
         public double Ganz
@@ -61,8 +62,9 @@ public partial class DiagGui
     internal NavItem navErgebnis;
     bool ergVeraltet, ergBewegung;
     // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
+    internal bool ergBuendelAuf;                                            // zusammengehörige Befunde aufgeklappt
     internal int ergBefund, ergAbschnitt = -1;                               // Abschnitt der Details, -1 = der erste
-    internal string ergKomponente = "CPU", ergLaufwerk = "", ergFilter = "", ergMess = "";   // ergMess: Messwert für Rang und Verlauf, leer = Hauptwert
+    internal string ergKomponente = "CPU", ergLaufwerk = "", ergFilter = "", ergMess = "";   // ergMess: aufgeklappter Messwert, leer = Hauptwert, "-" = keiner
     internal bool ergSensorLast = true, ergRohtext;
 
     Control BuildResultDashboard()
@@ -135,6 +137,12 @@ public partial class DiagGui
     // Lage und Größe aller Teile der Ergebnisseite. neu = true: Inhalt hat sich geändert, sonst nur bei anderer Breite neu malen
     bool ordnetErgebnis;
     void OrdneErgebnis() { OrdneErgebnis(false); }
+    // Baut neu auf und hält das genannte Feld an seinem Platz im Fenster: Klappt weiter oben etwas zu, springt der Inhalt sonst weg
+    void OrdneUndHalte(string feld)
+    {
+        int vor = ergFlaeche.LageVon(feld); OrdneErgebnis(true); int nach = ergFlaeche.LageVon(feld);
+        if (vor >= 0 && nach >= 0 && vor != nach) content.AutoScrollPosition = new Point(0, Math.Max(0, -content.AutoScrollPosition.Y + nach - vor));
+    }
     internal void OrdneErgebnis(bool neu)
     {
         if (resultDashboard == null || ordnetErgebnis) return;
@@ -376,6 +384,7 @@ public partial class DiagGui
         if (b.Befunde.Count > alle.Count || (b.Befunde.Count == alle.Count && !b.Anonym && !d.VomLauf)) alle = NachDringlichkeit(b.Befunde);
         d.Befunde = alle; d.Infos.Clear();
         foreach (string[] z in alle) d.Infos.Add(BefundHilfe.Erklaere(z[0], z[1], z[2]));
+        BefundHilfe.Buendle(d.Infos);
         if (d.Dauer.Length == 0 && b.Dauer.Length > 0) { TimeSpan t; if (TimeSpan.TryParse(b.Dauer, CultureInfo.InvariantCulture, out t)) d.Dauer = LaufDauerText(t); }
         d.Laeufe = LaeufeVon(d.Eintrag);
         int i = d.Eintrag != null ? d.Laeufe.IndexOf(d.Eintrag) : -1;
@@ -446,7 +455,7 @@ public partial class DiagGui
 
     void WechsleLauf(ErgebnisDaten d)
     {
-        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = -1; ergKomponente = "CPU"; ergLaufwerk = ""; ergMess = ""; ergFilter = ""; ergSensorLast = true; ergRohtext = false;
+        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergBuendelAuf = false; ergAbschnitt = -1; ergKomponente = "CPU"; ergLaufwerk = ""; ergMess = ""; ergFilter = ""; ergSensorLast = true; ergRohtext = false;
     }
 
     // Öffnet einen beliebigen Lauf der Datenbank in der Ergebnisseite; ansicht < 0 behält den gewählten Reiter

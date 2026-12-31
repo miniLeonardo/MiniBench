@@ -74,6 +74,8 @@ Describe 'Bauen.cmd und Git' {
         Get-SrcText 'Kern/Version.ps1' | Should -Match '(?m)^\$Vorabversion\s*=\s*\$(true|false)\s*$'
         $script:Bauen | Should -Match '\$vorab = \[bool\]\(\$r\.Text -match'
         $script:Bauen | Should -Match 'if \(\$vorab\) \{ '' Vorabversion'' \}'
+        # v4.24 überschrieb das Kennzeichen mit einem Ordnernamen: Auch ein voller Release hieß dann Vorabversion
+        @([regex]::Matches($script:Bauen, '(?m)^\s*\$vorab\s*=')).Count | Should -Be 1
         $script:Bauen | Should -Match "-replace '\^Release ', 'Vorabversion '"
         # Einträge der Versionslisten nennen die Vorabversion, solange sie eine ist
         if ((Get-SrcText 'Kern/Version.ps1') -match '(?m)^\$Vorabversion\s*=\s*\$true') {

@@ -6,12 +6,12 @@
 
 **Portable Diagnose-, Benchmark-, Stresstest-, Reparatur- und Optimierungs-Suite für Windows 10 & 11.**
 
-[![Version](https://img.shields.io/badge/Version-4.24%20Vorabversion-0284c7.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-4.25-0284c7.svg)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/Changelog-MD-6366f1.svg)](CHANGELOG.md)
 [![Lizenz](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Plattform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078d4.svg)]()
 [![Laufzeit](https://img.shields.io/badge/PowerShell-5.1%20%7C%20C%23%205-1e293b.svg)]()
-[![Tests](https://img.shields.io/badge/Tests-1330%2B%20bestanden-22c55e.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-1340%2B%20bestanden-22c55e.svg)](tests/)
 [![Portabel](https://img.shields.io/badge/USB-Zero--Footprint-f59e0b.svg)]()
 
 <br/>
@@ -22,19 +22,27 @@
 <br/>
 
 <a href="https://github.com/miniLeonardo/MiniBench/releases">
-  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download-LMB.exe%20(v4.18)-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download LMB.exe" />
+  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download-LMB.exe%20(v4.25)-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download LMB.exe" />
 </a>
 
 <br/><br/>
 
-<img src="Doku/Screenshots/Startseite_Neu.png" alt="Leos Minibench 4.24 Oberfläche" width="850" />
+<img src="Doku/Screenshots/Start.png" alt="Leos Minibench 4.25 Oberfläche" width="850" />
 
 <br/><br/>
 
 <p align="center">
-  <img src="Doku/Screenshots/Dashboard_Neu.png" alt="Interaktives Multi-System Dashboard" width="415" />
+  <img src="Doku/Screenshots/Uebersicht_hell.png" alt="Übersicht eines Laufs im hellen Farbschema" width="415" />
   &nbsp;
-  <img src="Doku/Screenshots/Diagnosebericht.png" alt="Interaktiver Diagnosebericht mit Sensor-Charts" width="415" />
+  <img src="Doku/Screenshots/Befunde.png" alt="Befunde mit gemeinsamer Ursache und nächsten Schritten" width="415" />
+</p>
+<p align="center">
+  <img src="Doku/Screenshots/Messwerte.png" alt="Messwerte mit Rang und Verlauf" width="415" />
+  &nbsp;
+  <img src="Doku/Screenshots/Sensoren.png" alt="Sensorkurven mit den Abschnitten des Benchmarks" width="415" />
+</p>
+<p align="center">
+  <img src="Doku/Screenshots/Vergleich.png" alt="Vergleich von vier Geräten" width="850" />
 </p>
 
 </div>
@@ -53,18 +61,15 @@ Alternativ kann die Suite ohne Binärdatei direkt per PowerShell über `LMB.cmd`
 
 ---
 
-## 🆕 Neu in 4.0x
+## 🆕 Neu seit 4.18
 
-* **4.10:** Seiten Sensoren live, Datenbank und Änderungen im Stil der übrigen Seiten; die Seite Änderungen öffnet auch mit über tausend Einträgen sofort und kann erledigte Protokolle ins Archiv verschieben.
-* **4.09:** Seiten Lasttest und System-Umzug mit Karten, Schaltern und ganzer Breite wie die übrigen Seiten, Schalter nicht mehr abgeschnitten, Datenpflege läuft beim Start nur noch bei geänderten Daten, System-Umzug nennt freien Platz und Größe nur, wenn sie bekannt sind.
-* **4.08:** Ergebnis als eigene Seite in der Seitenleiste (bleibt erreichbar, zeigt nach dem Start den letzten Lauf aus der Datenbank), Seiten Benchmark und Diagnose mit Karten, Schaltern und ganzer Breite, Startfenster zeigt die Version des geladenen Skripts.
-* **4.07:** Akzentfarbe in den Einstellungen, Ergebnisseite mit Ringanzeige und dezenter Bewegung, kurze Überblendung beim Seitenwechsel, kürzerer Start (schnellere Hardwareabfrage, Datenpflege nur bei Bedarf), ein Fehler der Ergebnisseite behoben.
-* **4.06:** Update-Prüfung findet neue Versionen zuverlässig (kein 24-Stunden-Cache für „Jetzt suchen“, Ausweg bei gesperrter GitHub-API), „Median aktualisieren“ meldet das echte Ergebnis und überschreibt die eigene Referenz nicht mehr.
-* **4.05:** Bereits aktive Optimierungen sind gesperrt und laufen nicht erneut, kompakte Tools-Seite mit CPU-Z, GPU-Z und MSI Afterburner, 28 Softwarepakete in sechs Gruppen mit Erkennung bereits installierter Programme.
-* **4.04:** Referenz wird in der Datenbank festgelegt (Haken auf der Seite Benchmark entfällt), Veröffentlichen in einem Schritt.
-* **4.03:** Update-Funktion repariert (tauschte bis dahin nicht die Programmdatei), SMART-Langtest wird vor Messungen beendet, PCIe-Anbindung der Grafik unter Last gemessen, aufgeräumte Datenbank-Leiste mit Menü *Aktionen*.
-* **4.02:** PawnIO-Treiber wird nach dem Lauf wieder entfernt, Laufwerke mit unbekanntem Medientyp werden eingeordnet, Ergebnisseite ordnet gegenüber dem Referenz-PC ein statt gegenüber einem Durchschnitt, Einstellungen auf einer Seite, Zustand der Optimierung im Hintergrund.
-* **4.01:** Ergebnisseite mit Urteil, To-dos und Vergleich, kürzere Startzeit (3 bis 5 s vom Stick), korrekte Schriftgrößen bei 125 und 150 % Skalierung.
+* **Alles im Programmfenster:** Bericht, Verlauf und Vergleich brauchen keinen Browser mehr. Links steht die Liste aller Geräte und Läufe, rechts der gewählte Lauf; ab zwei Haken erscheint der Vergleich.
+* **Startseite mit den verbauten Teilen:** Zeichnung von Prozessor, Arbeitsspeicher, Laufwerken und Grafik, Warnzeichen führen direkt zum Befund.
+* **Befunde mit gemeinsamer Ursache (4.25):** Bremst Überhitzung den Prozessor, steht das als ein Befund mit nächsten Schritten da, die einzelnen Rückstände klappen auf.
+* **Messwerte (4.25):** Ein Klick auf eine Zeile zeigt Erläuterung, Vergleichswerte, Rang und die letzten Läufe.
+* **Sensorkurven (4.25):** Farbige Abschnitte zeigen, welcher Test gerade lief.
+* **Referenz nach Wahl (4.21):** Prozentwerte gegen Median, eigene Referenz, ein anderes Gerät oder einen früheren Lauf.
+* **Eine Datei je Lauf (4.24):** ein Ergebnis zum Ansehen, Weitergeben und für die KI-Auswertung. Der HTML-Bericht entsteht nur auf Wunsch.
 
 Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\Änderungen_vX.Y.txt`.
 
@@ -80,8 +85,8 @@ Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\�
 * **Optimierung:** Über 160 praxisnahe Windows-Tuning-Optionen in 14 Kategorien (Datenschutz, Telemetrie, Gaming-Latenzen, Dienste und visuelle Effekte). Jede Maßnahme besitzt eine definierte Risikostufe, wird im Änderungsprotokoll erfasst und kann jederzeit einzeln oder als Gruppe wieder rückgängig gemacht werden.
 * **System-Umzug:** Transparente Sicherung persönlicher Daten, Bibliotheken, Desktop-Layout und Programme vor einer Windows-Neuinstallation auf Wechsellaufwerke oder Netzlaufwerke inklusive 1-Klick-Wiederherstellung. Sicherheitskritische Daten (wie Browser-Passwörter oder Zugangsdaten) werden aus Datenschutzgründen prinzipbedingt ausgeschlossen.
 * **Tools:** Portable Werkzeuge (CPU-Z, GPU-Z, MSI Afterburner, Revo Uninstaller, MiniTool Partition Wizard, WizTree), Windows-Schnellstarter (UEFI-Neustart, Datenträgerverwaltung, Geräte-Manager, Zuverlässigkeitsverlauf) und 28 Softwarepakete über winget, jede Installation mit Rückweg über die Seite *Änderungen*.
-* **Ergebnisse im Programmfenster (ab 4.19):** Übersicht, Befunde mit nächsten Schritten, Messwerte, Sensorkurven, Energie mit Stromkosten, Verlauf und alle Berichtsdetails jedes gespeicherten Laufs, dazu der Vergleich von bis zu sechs Läufen. Der HTML-Bericht entsteht weiterhin und lässt sich weitergeben.
-* **Interaktives HTML5-Dashboard:** 100 % offline-fähiges Fluent 2-Dashboard für flexible Multi-System-Vergleiche. Ermöglicht die synoptische Gegenüberstellung beliebiger Systeme aus der Datenbank gegen hinterlegte Referenzprofile (Desktop High-End, Mittelklasse, Notebook, Mini-PC), inklusive Bestwert-Hervorhebung, Canvas-Sensorverlaufskurven (mit Benchmark-Fallback) und physikalischem 230V-Netzteil-Effizienzkalkulator mit EU-Wirkungsgradkurven (80 PLUS).
+* **Ergebnisse im Programmfenster (ab 4.19):** Übersicht, Befunde mit nächsten Schritten, Messwerte, Sensorkurven, Energie mit Stromkosten, Verlauf und alle Berichtsdetails jedes gespeicherten Laufs, dazu der Vergleich von bis zu sechs Läufen. Ein HTML-Bericht zum Weitergeben entsteht auf Wunsch.
+* **Interaktives HTML5-Dashboard (auf Knopfdruck):** 100 % offline-fähiges Fluent 2-Dashboard für flexible Multi-System-Vergleiche. Ermöglicht die synoptische Gegenüberstellung beliebiger Systeme aus der Datenbank gegen hinterlegte Referenzprofile (Desktop High-End, Mittelklasse, Notebook, Mini-PC), inklusive Bestwert-Hervorhebung, Canvas-Sensorverlaufskurven (mit Benchmark-Fallback) und physikalischem 230V-Netzteil-Effizienzkalkulator mit EU-Wirkungsgradkurven (80 PLUS).
 
 ---
 

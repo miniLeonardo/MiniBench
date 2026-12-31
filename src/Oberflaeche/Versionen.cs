@@ -11,6 +11,18 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.25", "31.12.2026", "Alle Ergebnisse im Programmfenster, gebündelte Befunde",
+            "• Voller Release nach sechs Vorabversionen. Wer von 4.18 kommt, bekommt auch alles aus 4.19 bis 4.24; die Einträge darunter nennen die Einzelheiten.\r\n" +
+            "• Neu seit 4.18: Bericht, Verlauf und Vergleich stehen im Programmfenster. Links die Liste aller Geräte und Läufe, rechts Übersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf und Details. Die Startseite zeigt die verbauten Teile.\r\n" +
+            "• Neu seit 4.18: Ein Lauf schreibt eine einzige Datei. Sie lässt sich unverändert in ein KI-Modell hochladen, HTML-Bericht und Text entstehen auf Wunsch unter Weitergeben.\r\n" +
+            "• Neu in 4.25, Befunde: Bremst Überhitzung den Prozessor, stehen die dazugehörigen Rückstände als ein Befund mit Ursache und nächsten Schritten da. Ein Klick auf die Zahl daneben klappt die Einzelheiten auf.\r\n" +
+            "• Neu in 4.25, Messwerte: Ein Klick auf eine Zeile zeigt darunter Erläuterung, Vergleichswerte, Rang unter allen Geräten und die letzten Läufe. Die Tabelle nutzt die ganze Breite und nennt den Platz je Messwert.\r\n" +
+            "• Neu in 4.25, Sensoren: Die Kurven zeigen, welcher Teil des Benchmarks oder Lasttests gerade lief.\r\n" +
+            "• Neu in 4.25, Details: Die Abschnitte sind in Gruppen geordnet. Ein Punkt markiert Abschnitte mit Warnungen.\r\n" +
+            "• Behoben, Befunde: Zwei Rückstände desselben Laufwerks hatten abgeschnitten dieselbe Überschrift.\r\n" +
+            "• Behoben, Benchmark: Weniger Mikroruckler als früher wurden als Verschlechterung gemeldet. Unterschiede unter 5 Prozentpunkten ergeben keinen Befund mehr.\r\n" +
+            "• Behoben, Sensoren: „Höchste Leistung 0 W“ stand dort, wenn der Leistungssensor des Prozessors nicht lesbar war. Jetzt gilt der Wert als nicht gemessen.\r\n" +
+            "• Behoben, Startparameter: -BenchmarkKurz brach die Messung des Prozessors ab. Die Oberfläche nutzt ihn nicht."),
         new Eintrag("4.24", "31.12.2026", "Vorabversion: Eine Datei je Lauf, schnellerer erster Start",
             "• Neu, Ergebnis eines Laufs: Ein Lauf schreibt nur noch eine Datei, Lauf_<Datum>_<Uhrzeit>.txt. Sie enthält Befunde, Bericht, Messreihen und Rohdaten. Die Seite Ergebnisse liest daraus, und dieselbe Datei lässt sich unverändert in ein KI-Modell hochladen.\r\n" +
             "• Datenschutz: In der Datei stehen Platzhalter statt Namen und Seriennummern. Die Ergebnisseite zeigt trotzdem die echten Namen, weil die Zuordnung in der Datenbank steht.\r\n" +

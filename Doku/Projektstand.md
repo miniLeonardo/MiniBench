@@ -5,10 +5,16 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.24 (31.12.2026), Vorabversion
-Commit "Vorabversion v4.24: Eine Datei je Lauf, schnellerer erster Start", unter Windows (ULB-PC10039) mit Bauen.cmd
-gebaut. Letzter voller Release ist 4.18. Der nächste volle Release braucht eine höhere Nummer als 4.24 und
-$Vorabversion = $false in src\Kern\Version.ps1; dort steht auch, was das Kennzeichen bewirkt.
+## Stand: Version 4.25 (31.12.2026), voller Release
+Commit "Release v4.25: Alle Ergebnisse im Programmfenster, gebündelte Befunde", unter Windows (ULB-PC10039) mit Bauen.cmd
+gebaut. Leonardo setzt diese Version länger ein und testet sie; Rückmeldungen daraus sind die Grundlage der nächsten.
+Vorabversionen (4.19 bis 4.24) über $Vorabversion in src\Kern\Version.ps1 nur auf seinen Wunsch.
+
+Inhalt von 4.25 (Doku\Änderungen_v4.25.txt): Befunde mit gemeinsamer Ursache (BefundHilfe.Buendle, BefundInfo.Kopf und
+Folgen, ergBuendelAuf; bisher nur Überhitzung), Messwertzeile klappt auf (MaleMessDetail, MessWahlFuer, OffeneZeile;
+ergMess leer = Hauptwert, "-" = keiner), Abschnitte in den Sensorkurven (KurvenAbschnitt, AbschnitteVon), Details in
+Gruppen (detailGruppen, DetailBefunde). OrdneUndHalte hält die angeklickte Zeile an ihrem Platz. Entscheidungen Leonardo:
+Kacheltexte der Übersicht bleiben; der HTML-Erzeuger (New-HtmlReport, -HtmlBericht) bleibt optional im Programm.
 
 Inhalt von 4.24 (Doku\Änderungen_v4.24.txt): Ein Lauf schreibt nur Lauf_<Datum>_<Uhrzeit>.txt (Aufbau und Leser in
 Kern\Laufdatei.ps1, Erzeuger New-Laufdatei in Bericht\KI-Datei.ps1, Leser der Oberfläche LaufBericht.LiesLaufdatei). Wer
@@ -147,6 +153,8 @@ Neue Seite: eigene Datei DiagGui_<Name>.cs ohne using-Zeilen, in Oberflaeche.ps1
 (Get-GuiText in tests\Hilfen.ps1), nicht in einer bestimmten Datei.
 
 ## Versionen bisher (je eine Zeile, neueste zuerst)
+4.19 bis 4.24 Vorabversionen: Ergebnisse, Verlauf und Vergleich im Hauptfenster, Energie, Referenzwahl, Geräteliste, Startseite
+mit Bauteilen, eine Datei je Lauf (3d8e8ce).
 4.18 Befunde vom 07.12.2026, Schnell-Scan im Hintergrund, schnellere Tests.
 4.17 Datenbank je Gerät, Startseite in voller Breite, einheitliche Seiten, schnellere Tests.
 4.16 Praxistest 6600K: schnellerer Start, Sensoren live während des Laufs.
@@ -197,7 +205,8 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
    GPU-Z über den Uninstall-Eintrag, Menü "…" im dunklen Farbschema (4.05), "Jetzt suchen" hinter dem Proxy, "Median
    aktualisieren" mit Meldung (4.06), Akzentfarbe "wie Windows", Dialog Einstellungen bei 125 und 150 % (4.07).
 11. Archivierte Änderungsprotokolle (Archiv\Änderungen) lassen sich nur von Hand zurücklegen.
-12. README zeigt noch Aufnahmen älterer Versionen (Doku\Screenshots); echte Windows-Aufnahmen von 4.0x fehlen.
+12. **Erledigt in 4.25.** README-Aufnahmen aus dem laufenden Programm mit neutralen Gerätenamen. Neu aufnehmen:
+    _aufnahmen\Werkzeug (demo.py legt die Demodaten an). Nie Aufnahmen mit echten Geräte- oder Personennamen ablegen.
 13. Akzentfarbe gilt nicht im HTML-Bericht und im Dashboard (Schnellstart in der Wartung seit 4.18 gesperrt).
 14. Am 15.11.2026 vorgeschlagen und von Leonardo nicht gewählt (nicht abgelehnt, nicht ungefragt bauen): "Ergebnis
     ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste, Datenbank
@@ -251,8 +260,17 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
 31. 4.24 (Vorabversion) von Hand bestätigen: ein echter Lauf mit Benchmark und Lasttest (genau eine Datei im
     Berichtsordner, echte Namen auf der Ergebnisseite), erster Start ohne "übersetzt" in Start.log, Import einer
     Laufdatei auf einem zweiten Stick, Prozessorgrafik auf ULB-PC10039 nur einmal gemessen.
-32. Lauf vom 31.12.2026 auf ULB-PC10039: eine thermische Drosselung ergibt zehn einzelne Leistungswarnungen. Vorschlag an
-    Leonardo: Befunde mit gemeinsamer Ursache bündeln. Offen ist auch, ob New-HtmlReport entfallen kann.
+32. 4.25 von Hand bestätigen: gebündelte Befunde auf anderen PCs mit Drosselung, Aufklappen der Messwerte bei 125 und
+    150 %, Abschnitte der Sensorkurven bei Läufen mit einzelnen Tests, Update von 4.18 auf 4.25 über die Update-Funktion.
+33. Voller Lauf mit LMB.exe 4.25 und Administratorrechten steht aus. Zwei echte Läufe vom 31.12.2026 (ULB-PC10039, ohne
+    Administratorrechte) endeten mit genau einer Laufdatei ohne Klarnamen; Laufwerke im Benchmark, CPU-Temperatur und SMART
+    fehlten dabei. Diese Läufe zeigten drei Fehler, die in 4.25 behoben sind (Write-Log, Mikroruckler, 0 W).
+34. Veränderung der Gesamtpunkte auf der Übersicht: Fehlte im vorigen Lauf ein Teil (zum Beispiel der Prozessor), steht dort
+    ein irreführender Wert (gesehen: +122,7 %). Vergleich nur bei gleichen gemessenen Teilen, noch nicht umgesetzt.
+35. -BenchmarkKurz meldet "es wird der Standard-Benchmark ausgeführt", kürzt Rendertest und Datenträgertest aber weiterhin
+    und kennzeichnet den Lauf als kurz. Parameter entfernen oder Text berichtigen; die Oberfläche nutzt ihn nicht.
+36. Doku\Beispiele\Beispiel_Dashboard.html enthält echte Gerätenamen und liegt seit 3.83 öffentlich auf GitHub. Entscheidung
+    Leonardo: durch Demodaten ersetzen (demo.py in _aufnahmen\Werkzeug)?
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;

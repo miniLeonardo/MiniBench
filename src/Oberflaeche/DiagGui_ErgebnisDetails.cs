@@ -13,7 +13,29 @@ public partial class DiagGui
     internal int DetailAnzahl { get { return erg.Bericht.Abschnitte.Count + DetailZusatz().Count; } }
     string DetailTitel(int i) { int n = erg.Bericht.Abschnitte.Count; return i < n ? erg.Bericht.Abschnitte[i].Titel : DetailZusatz()[i - n]; }
     internal int DetailIndex(string zusatz) { int i = DetailZusatz().IndexOf(zusatz); return i < 0 ? -1 : erg.Bericht.Abschnitte.Count + i; }
+    // Gruppen der Liste (ab v4.25). Zugeordnet wird nach dem Anfang der Überschrift; was keiner Gruppe zugeordnet ist, steht am Ende unter Weiteres.
+    internal static readonly string[] detailGruppen = new string[] { "Überblick", "Hardware", "Windows", "Messungen und Tests", "Protokolle", "Wartung und Abschluss", "Weiteres" };
+    internal static int DetailGruppe(string titel)
+    {
+        string[][] m = new string[][] {
+            new string[] { "Steckbrief", "Systemstart", "Zeitbedarf", "Einzeltests", "Systemübersicht" },
+            new string[] { "Prozessor", "Arbeitsspeicher", "Grafik", "Datenträger", "SMART", "Akku", "Sensoren" },
+            new string[] { "System und", "Sicherheit", "Netzwerk", "Geräte", "Updates", "Autostart", "Installierte", "Energie" },
+            new string[] { "Benchmark", "Lasttest", "Test:", "Windows-Speicher" },
+            new string[] { "Ereignis", "Absturz" },
+            new string[] { "Reparatur", "Wartung", "Optimierung", "Rückstand" } };
+        for (int i = 0; i < m.Length; i++) foreach (string s in m[i]) if (titel.StartsWith(s, StringComparison.OrdinalIgnoreCase)) return i;
+        return m.Length;
+    }
+    // Befunde, die aus diesem Abschnitt stammen
+    List<BefundInfo> DetailBefunde(int i) { List<BefundInfo> r = new List<BefundInfo>(); if (i < erg.Bericht.Abschnitte.Count) foreach (BefundInfo b in erg.Infos) if (b.Wichtig && AbschnittIndex(b.Abschnitt) == i) r.Add(b); return r; }
+
+    // Reihenfolge der Liste: Gruppe für Gruppe, darin wie im Bericht
     List<int> DetailFolge()
+    {
+        List<int> alle = DetailReihe(), r = new List<int>(); for (int g = 0; g < detailGruppen.Length; g++) foreach (int i in alle) if (DetailGruppe(DetailTitel(i)) == g) r.Add(i); return r;
+    }
+    List<int> DetailReihe()
     {
         List<int> vorn = new List<int>(), hinten = new List<int>(); int n = erg.Bericht.Abschnitte.Count; List<string> z = DetailZusatz(); for (int i = 0; i < z.Count; i++) (z[i] == "Steckbrief" || z[i] == "Systemstart" ? vorn : hinten).Add(n + i);
         for (int i = 0; i < n; i++) vorn.Add(i); vorn.AddRange(hinten); return vorn;
@@ -53,18 +75,27 @@ public partial class DiagGui
         List<KeyValuePair<string, int>> mz = ModulZeiten(b); if (b.Zeiten.Count > 0 && mz.Count > 0) y += MaleAblauf(l, g, w, mz) + gap;
 
         List<int> folge = DetailFolge(); int n = folge.Count; if (ergAbschnitt < 0) ergAbschnitt = folge[0]; ergAbschnitt = Math.Min(n - 1, ergAbschnitt); int a = ergAbschnitt; string titel = DetailTitel(a);
-        int lw = Math.Max(UI.S(230), Math.Min(UI.S(310), w * 26 / 100)), rand = UI.S(8), zh = UI.S(36), hl = 2 * rand + n * zh, x0 = lw + gap, rw = w - x0, p = UI.S(20);
+        int lw = Math.Max(UI.S(230), Math.Min(UI.S(310), w * 26 / 100)), rand = UI.S(8), zh = UI.S(32), hk = UI.S(30), hl = 2 * rand + n * zh, x0 = lw + gap, rw = w - x0, p = UI.S(20);
+        for (int pos = 0; pos < n; pos++) if (pos == 0 || DetailGruppe(DetailTitel(folge[pos])) != DetailGruppe(DetailTitel(folge[pos - 1]))) hl += hk + (pos > 0 ? UI.S(6) : 0);
         // rechte Seite zuerst messen: beide Karten bekommen dieselbe Höhe
         int kopf = UI.S(58) + (b.Anonym ? UI.S(24) : 0), inhalt; string roh = a < b.Abschnitte.Count ? b.Abschnitte[a].Rohtext : "";
         if (ergRohtext && roh.Length == 0) ergRohtext = false;
         if (ergRohtext) inhalt = Math.Max(UI.S(360), Math.Min(UI.S(640), hl - kopf - p));
         else using (Leinwand z = new Leinwand()) using (Bitmap bm = new Bitmap(1, 1, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (Graphics gm = Graphics.FromImage(bm)) inhalt = MaleAbschnitt(z, gm, a, x0 + p, 0, rw - 2 * p);
         int h = Math.Max(hl, kopf + inhalt + p); Rectangle links = new Rectangle(0, y, lw, h), rechts = new Rectangle(x0, y, rw, h); Mal.Karte(g, links); Mal.Karte(g, rechts);
-        for (int pos = 0; pos < n; pos++)
+        for (int pos = 0, zy = y + rand, vorige = -1; pos < n; pos++, zy += zh)
         {
-            int i = folge[pos]; Rectangle z = new Rectangle(rand, y + rand + pos * zh, lw - 2 * rand, zh - UI.S(2)); bool an = i == a; string t = DetailTitel(i); if (an) Mal.Flaeche(g, z, UI.AccentSoft, 7);
-            Mal.Symbol(g, DetailSymbol(t), 10f, an ? UI.Accent : UI.Muted, new Rectangle(z.X + UI.S(10), z.Y, UI.S(18), z.Height)); Mal.Zeile(g, t, Mal.F(9.5f, an), an ? UI.Accent : UI.Text, new Rectangle(z.X + UI.S(38), z.Y, z.Width - UI.S(44), z.Height), -1);
-            int ziel = i; l.Treffer(z, "Abschnitt " + i, t, delegate { ergAbschnitt = ziel; OrdneErgebnis(true); });
+            int i = folge[pos], gr = DetailGruppe(DetailTitel(i));
+            if (gr != vorige)
+            {
+                if (vorige >= 0) { zy += UI.S(6); using (Pen st = new Pen(UI.Line)) g.DrawLine(st, rand + UI.S(10), zy, lw - rand - UI.S(10), zy); }
+                Mal.Zeile(g, detailGruppen[gr], Mal.F(9f, true), UI.Muted, new Rectangle(rand + UI.S(10), zy, lw - 2 * rand - UI.S(20), hk), -1); zy += hk; vorige = gr;
+            }
+            List<BefundInfo> bf = DetailBefunde(i); string stufe = ""; foreach (BefundInfo q in bf) if (stufe != "crit") stufe = q.StufeFarbe;
+            Rectangle z = new Rectangle(rand, zy, lw - 2 * rand, zh - UI.S(2)); bool an = i == a; string t = DetailTitel(i); if (an) Mal.Flaeche(g, z, UI.AccentSoft, 7);
+            Mal.Symbol(g, DetailSymbol(t), 10f, an ? UI.Accent : UI.Muted, new Rectangle(z.X + UI.S(10), z.Y, UI.S(18), z.Height)); Mal.Zeile(g, t, Mal.F(9.5f, an), an ? UI.Accent : UI.Text, new Rectangle(z.X + UI.S(38), z.Y, z.Width - UI.S(bf.Count > 0 ? 62 : 44), z.Height), -1);
+            if (bf.Count > 0) { Color v, hg; UI.BadgeColors(stufe, out v, out hg); Mal.Punkt(g, z.Right - UI.S(14), z.Y + z.Height / 2f, UI.SF(3.5f), v, Color.Empty); }
+            int ziel = i; l.Treffer(z, "Abschnitt " + i, t + (bf.Count == 0 ? "" : bf.Count == 1 ? ". Dazu gibt es einen Befund: " + bf[0].Titel : ". Dazu gibt es " + bf.Count + " Befunde"), delegate { ergAbschnitt = ziel; OrdneErgebnis(true); });
         }
         int ty = y + UI.S(16), kb = 0;
         if (roh.Length > 0) { string t = ergRohtext ? "Aufbereitet anzeigen" : "Rohtext anzeigen"; kb = Mal.Breite(g, t, Mal.F(9.75f, false)) + UI.S(30); Diagramm.Knopf(l, g, t, rechts.Right - p - kb, y + UI.S(12), false, "Rohtext", ergRohtext ? "Zeigt den Abschnitt wieder als Tabellen und Kacheln." : "Zeigt den Abschnitt als Text, wie er im Bericht steht, zum Markieren und Kopieren.", delegate { ergRohtext = !ergRohtext; OrdneErgebnis(true); }); }

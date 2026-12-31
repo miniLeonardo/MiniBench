@@ -129,6 +129,9 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Lauf.Anhang' }
         @{ Fall = 'Lauf.Laufdatei' }
         @{ Fall = 'Ergebnis.Ansichten' }
+        @{ Fall = 'Befund.Buendel' }
+        @{ Fall = 'Sensoren.Abschnitte' }
+        @{ Fall = 'Details.Gruppen' }
         @{ Fall = 'Ergebnis.Laufwahl' }
         @{ Fall = 'Vergleich.Seite' }
         @{ Fall = 'Vergleich.Ansichten' }

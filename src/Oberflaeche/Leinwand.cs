@@ -206,6 +206,13 @@ public class KurvenReihe
     public double Max { get { double m = double.NaN; foreach (double v in Y) if (!double.IsNaN(v) && (double.IsNaN(m) || v > m)) m = v; return m; } }
 }
 
+// Abschnitt einer Messung in der Zeitachse: was in dieser Zeit lief. Gruppe leer = Abkühlung nach der Last
+public class KurvenAbschnitt
+{
+    public string Name = "", Gruppe = "", Tipp = ""; public double Von, Bis;
+    public KurvenAbschnitt(string name, string gruppe, double von, double bis) { Name = name; Gruppe = gruppe; Von = von; Bis = bis; }
+}
+
 public class Leinwand : Control
 {
     public class Feld
@@ -395,6 +402,8 @@ public class Leinwand : Control
         foreach (Feld f in Felder) if (f.Name == name && f.Klick != null) { f.Klick(); return true; }
         return false;
     }
+    // Obere Kante eines benannten Felds, -1 = nicht vorhanden
+    public int LageVon(string name) { Stelle(); foreach (Feld f in Felder) if (f.Name == name) return f.R.Y; return -1; }
     public bool HatFeld(string name) { Stelle(); foreach (Feld f in Felder) if (f.Name == name) return true; return false; }
 
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); fokus = -1; if (CanFocus) Focus(); }

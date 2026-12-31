@@ -1,0 +1,67 @@
+﻿LEOS MINIBENCH 4.25: ÄNDERUNGEN
+===============================
+
+Aufträge vom 31.12.2026: vier von fünf Vorschlägen zur Ergebnisseite umsetzen (Kacheltexte der Übersicht bleiben, wie sie sind),
+README und Aufnahmen auf den aktuellen Stand bringen, voller Release. Messverfahren, Datenbank, Laufdatei und Ereignisarten
+sind unverändert.
+
+
+1. BEFUNDE BÜNDELN (BefundHilfe.cs, DiagGui_ErgebnisBefunde.cs, DiagGui_ErgebnisUebersicht.cs)
+  Anlass                      Der Lauf vom 31.12.2026 15:07 Uhr zeigte eine Überhitzung und dazu 13 einzelne Befunde mit derselben
+                              Ursache.
+  Jetzt                       Ein Befund "Überhitzung: Takt fällt unter Last um 44 %" mit Ursache und nächsten Schritten. Der Knopf
+                              "+13" klappt die übrigen auf, rechts steht jeder Rückstand als Balken.
+  Was dazugehört              Rückstände des Prozessors und der Prozessorgrafik, die Meldung über Temperaturen an der Grenze im
+                              Benchmark und gefallene Bilder/s mit thermischer Drosselung. Laufwerke, Arbeitsspeicher und eine
+                              eigenständige Grafikkarte bleiben eigene Befunde.
+  Voraussetzung               Der Lasttest hat die thermische Drosselung belegt. Ohne diesen Beleg wird nichts gebündelt.
+  Zahlen                      Die Zahl der Warnungen und Hinweise zählt weiter jeden Befund einzeln.
+
+2. MESSWERTE (DiagGui_ErgebnisMesswerte.cs)
+  Aufklappen                  Ein Klick auf eine Zeile zeigt darunter Erläuterung, Werte von Referenz, vorigem und bestem Lauf, den
+                              Rang unter allen Geräten und die letzten Läufe. Die Zeile bleibt dabei an ihrem Platz.
+  Tabelle                     ganze Breite, neue Spalte "Platz" ab 760 Punkten Breite.
+  Laufwerke                   Rang und Verlauf gelten für das angeklickte Laufwerk. Ist seine Klasse nicht bekannt, steht das da.
+
+3. SENSOREN (Diagramme.cs, Leinwand.cs, DiagGui_ErgebnisSensoren.cs)
+  Abschnitte                  Farbige Felder in den Kurven nennen den laufenden Test: im Benchmark nacheinander, im Lasttest als
+                              Streifen je belastetem Bauteil, danach die Abkühlung. Die Zeiten stammen aus den Messreihen des Laufs.
+
+4. DETAILS (DiagGui_ErgebnisDetails.cs)
+  Gruppen                     Überblick, Hardware, Windows, Messungen und Tests, Protokolle, Wartung und Abschluss, Weiteres.
+  Warnungen                   Ein Punkt neben dem Abschnitt zeigt, dass dort ein Befund steht.
+
+5. README UND AUFNAHMEN
+  Aufnahmen                   Start, Übersicht, Befunde, Messwerte, Sensoren und Vergleich aus 4.25 mit neutralen Gerätenamen.
+  Texte                       "Neu" nennt 4.19 bis 4.25, der HTML-Bericht ist als Ausgabe auf Wunsch beschrieben.
+
+
+GEFUNDEN UND BEHOBEN
+  Befunde: Zwei Rückstände desselben Laufwerks (Lesen und Schreiben) hatten abgeschnitten dieselbe Überschrift. Die Messgröße
+  steht jetzt vorn.
+  Messwerte: Bei einem Laufwerk ohne bekannte Klasse ließ sich keine Zeile aufklappen.
+  Benchmark: Beim Vergleich mit früheren Läufen galten weniger Mikroruckler als Verschlechterung (13,0 statt 37,1 % als "65 %
+  schlechter"). Die Richtung stimmt jetzt, und erst ab 5 Prozentpunkten Unterschied entsteht ein Befund.
+  Bau: Bauen.cmd kennzeichnete seit 4.24 jede Version als Vorabversion, auch einen vollen Release (doppelt benutzte Variable).
+  Sensoren: Ohne Treiberzugriff meldet der Leistungssensor des Prozessors 0 W. Die Ergebnisseite zeigte das als Messwert.
+  Benchmark: Der veraltete Startparameter -BenchmarkKurz brach die Messung des Prozessors ab (Aufruf einer Funktion, die es
+  nicht gibt, seit mindestens 3.83). Die Oberfläche nutzt ihn nicht. Ein neuer Test prüft alle aufgerufenen Befehle.
+
+
+GRENZEN
+  Gebündelt wird nur Überhitzung. Andere gemeinsame Ursachen (zum Beispiel ein fehlendes Speicherprofil) bleiben einzelne
+  Befunde.
+  Läufe ohne gespeicherte Messreihen zeigen keine Abschnitte in den Kurven.
+  Geprüft mit zwei echten Läufen auf ULB-PC10039 (Diagnose, Benchmark, Lasttest), aber ohne Administratorrechte. Laufwerke im
+  Benchmark, CPU-Temperatur und SMART-Werte waren deshalb nicht dabei. Ein Lauf mit LMB.exe und vollen Rechten steht aus.
+
+
+UMSTIEG
+  Von 4.18: Die Seite Datenbank heißt "Alle Geräte" und öffnet über Ergebnisse, Tabelle. Im Berichtsordner liegt nur noch die
+  Laufdatei; den HTML-Bericht gibt es unter Weitergeben oder mit dem Startparameter -HtmlBericht. Ältere Läufe bleiben erhalten
+  und lassen sich ansehen.
+  Von einer Vorabversion: nichts zu tun.
+
+
+QUELLEN
+  Aufträge Leonardo zu 4.24, Lauf ULB-PC10039 vom 31.12.2026 15:07 Uhr.

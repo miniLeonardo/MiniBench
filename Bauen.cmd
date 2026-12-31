@@ -471,9 +471,9 @@ try {
     if (-not (Test-Path -LiteralPath $icoSrc)) { throw ('Das Programmsymbol {0} fehlt.' -f $icoSrc) }
     Copy-Item -LiteralPath $icoSrc -Destination $fIco -Force
     # Oberfläche mit demselben Skript und demselben Schlüssel übersetzen wie beim Start; die exe bringt das Ergebnis mit (ab v4.24)
-    $vorab = Join-Path $work 'Vorab'; New-Item -ItemType Directory -Path $vorab -Force | Out-Null
-    $vOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $fPs1 -OberflaecheUebersetzen $vorab -DatenDir (Join-Path $work 'Daten') 2>&1
-    $vDll = @(Get-ChildItem -LiteralPath $vorab -Filter 'LeosMinibench-Oberflaeche-*.dll' -File)
+    $vorabDir = Join-Path $work 'Vorab'; New-Item -ItemType Directory -Path $vorabDir -Force | Out-Null
+    $vOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $fPs1 -OberflaecheUebersetzen $vorabDir -DatenDir (Join-Path $work 'Daten') 2>&1
+    $vDll = @(Get-ChildItem -LiteralPath $vorabDir -Filter 'LeosMinibench-Oberflaeche-*.dll' -File)
     if ($LASTEXITCODE -ne 0 -or $vDll.Count -ne 1) { $vOut | ForEach-Object { Write-Host $_ }; throw 'Die Oberfläche ließ sich nicht vorab übersetzen.' }
     Write-Host ('  Oberfläche: vorab übersetzt ({0}, {1:N1} MB)' -f $vDll[0].Name, ($vDll[0].Length / 1MB))
     $cscArgs = '/nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ' +

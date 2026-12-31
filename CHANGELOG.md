@@ -2,6 +2,31 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.25 (31.12.2026)
+
+**Voller Release nach sechs Vorabversionen.** Bericht, Verlauf und Vergleich stehen im Programmfenster. Die Liste nennt auch, was sich seit 4.18, dem letzten vollen Release, geändert hat.
+
+### Neu in 4.25
+* **Befunde gebündelt:** Bremst Überhitzung den Prozessor, stehen die dazugehörigen Rückstände als ein Befund mit Ursache und nächsten Schritten da, aufklappbar.
+* **Messwerte:** Ein Klick auf eine Zeile zeigt Erläuterung, Vergleichswerte, Rang und die letzten Läufe direkt darunter. Neue Spalte „Platz“.
+* **Sensoren:** Die Kurven zeigen, welcher Teil des Benchmarks oder Lasttests gerade lief.
+* **Details:** Abschnitte in Gruppen, ein Punkt markiert Abschnitte mit Warnungen.
+
+### Neu seit 4.18
+* **Ergebnisse:** alle Geräte und Läufe in einer Liste, daneben Übersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf und Details; ab zwei Haken der Vergleich (bis zu sechs Läufe).
+* **Startseite:** Zeichnung der verbauten Teile mit Warnzeichen.
+* **Referenz:** auf der Ergebnisseite wählen und festlegen, alle Prozentwerte rechnen sofort um.
+* **Eine Datei je Lauf:** `Lauf_<Datum>_<Uhrzeit>.txt` mit Platzhaltern statt Namen und Seriennummern. HTML- und Textbericht entstehen auf Wunsch unter Weitergeben.
+* **Arbeitsspeicher und Startzeit:** Modell und Timings je Modul, Startzeit nach BIOS, Windows und Autostart.
+* **Start:** Die Oberfläche liegt der exe übersetzt bei, der erste Start einer Version ist rund 4 Sekunden kürzer.
+
+### Behoben
+* **Befunde:** Zwei Rückstände desselben Laufwerks hatten abgeschnitten dieselbe Überschrift.
+* **Mikroruckler:** Weniger als früher wurden als Verschlechterung gemeldet.
+* **Sensoren:** „0 W“ bei nicht lesbarem Leistungssensor.
+* **Startparameter -BenchmarkKurz:** brach die Messung des Prozessors ab.
+* **Seit 4.18:** Prozessorgrafik auf PCs mit virtueller Anzeige doppelt gemessen, Mikroruckler im Grafikvergleich verkehrt gewertet, abgeschnittenes Startfenster und abgeschnittene Dialoge bei hoher Skalierung.
+
 ## v4.24 (31.12.2026), Vorabversion
 
 **Sechste Vorabversion.** Ein Lauf schreibt nur noch eine Datei, die Ergebnisseite und KI gleichermaßen lesen. Der HTML-Bericht entsteht nur auf Wunsch. Die Update-Funktion bietet sie nicht an.

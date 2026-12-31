@@ -118,6 +118,9 @@ public static class GuiSelbsttest
         Fall("Lauf.Anhang", LaufAnhang);
         Fall("Lauf.Laufdatei", LaufLaufdatei);
         Fall("Ergebnis.Ansichten", ErgebnisAnsichten);
+        Fall("Befund.Buendel", BefundBuendel);
+        Fall("Sensoren.Abschnitte", SensorAbschnitte);
+        Fall("Details.Gruppen", DetailGruppen);
         Fall("Ergebnis.Laufwahl", ErgebnisLaufwahl);
         Fall("Vergleich.Seite", VergleichSeite);
         Fall("Vergleich.Ansichten", VergleichAnsichten);
@@ -1828,8 +1831,95 @@ public static class GuiSelbsttest
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 Ansicht(g, Lauf(g, "2026-11-10 14:20"), 2); Ist(g.ergFlaeche.Klicke("Messwert CPU|ST") && g.ergMess == "CPU|ST" && Gemalt(g.ergFlaeche).Contains("3.086"), "Messwert gewählt: " + g.ergMess);
-                Ist(!g.ergFlaeche.Klicke("Messwert CPU|ST") && g.ergFlaeche.Klicke("Messwert CPU|MT"), "gewählter Wert ist nicht noch einmal anklickbar");
-                foreach (int b in new int[] { 520, 900, 1500 }) { g.ergFlaeche.Width = b; Ist(Gemalt(g.ergFlaeche).Contains("32.433"), "Breite " + b); }
+                string t = Gemalt(g.ergFlaeche); Ist(t.Contains("Rechenleistung eines einzelnen Kerns") && t.Contains("Unter allen Geräten") && t.Contains("Dieser Lauf"), "Zeile klappt Erläuterung, Rang und Verlauf auf: " + t);
+                // ab v4.25: ein zweiter Klick klappt zu, ein Klick auf eine andere Zeile öffnet diese
+                Ist(g.ergFlaeche.Klicke("Messwert CPU|ST") && !Gemalt(g.ergFlaeche).Contains("Unter allen Geräten"), "zweiter Klick klappt zu");
+                Ist(g.ergFlaeche.Klicke("Messwert CPU|MT") && Gemalt(g.ergFlaeche).Contains("Rechenleistung aller Kerne"), "andere Zeile öffnen");
+                Ist(g.ergFlaeche.Klicke("Komponente Laufwerke") && Gemalt(g.ergFlaeche).Contains("Lesen großer, zusammenhängender Dateien"), "Laufwerk: die erste Zeile ist offen");
+                g.ergFlaeche.Klicke("Komponente CPU"); foreach (int b in new int[] { 520, 900, 1500 }) { g.ergFlaeche.Width = b; Ist(Gemalt(g.ergFlaeche).Contains("32.433"), "Breite " + b); }
+                foreach (string k in new string[] { "CPU", "RAM", "GPU", "Laufwerke" }) foreach (BerichtMesswert m in g.WerteFuer(k)) { string n = m.Messung; foreach (string[] a in DiagGui.diskArten) if (a[0] == m.Art) n = a[3]; Ist(DiagGui.MessText(n).Length > 0, "Erläuterung fehlt: " + m.Messung); }
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.25: Belegt der Lasttest eine Überhitzung, stehen die passenden Befunde darunter; Laufwerke bleiben für sich
+    static void BefundBuendel()
+    {
+        System.Collections.Generic.List<BefundInfo> l = new System.Collections.Generic.List<BefundInfo>();
+        string[][] z = new string[][] {
+            new string[] { "WARNUNG", "Leistung", "CPU Mehrkern: 23 % schlechter als bei früheren Läufen auf diesem PC (32.775 Punkte statt Median 42.579,5 Punkte)." },
+            new string[] { "WARNUNG", "Lasttest", "Thermische Drosselung belegt: Der CPU-Takt fällt unter Dauerlast um 44 % (Ø 1.657 auf 921 MHz), während die CPU-Temperatur 36 % der Zeit an der Grenze liegt (max 100 °C, Grenze 100 °C)." },
+            new string[] { "WARNUNG", "Leistung", "Datenträger Muster SSD (C:) 4K zufällig QD1: 22 % schlechter als bei früheren Läufen auf diesem PC (14.124 IOPS statt Median 18.037,0 IOPS)." },
+            new string[] { "WARNUNG", "Leistung", "GPU Rendertest (Prozessorgrafik): 26 % schlechter als bei früheren Läufen auf diesem PC (17 Bilder/s statt Median 23,1 Bilder/s)." },
+            new string[] { "WARNUNG", "Leistung", "GPU Rendertest (Grafikkarte): 12 % schlechter als bei früheren Läufen auf diesem PC (80 Bilder/s statt Median 91,0 Bilder/s)." },
+            new string[] { "INFO", "Lasttest", "Muster (Grafikkarte): Die Bilder/s fielen unter Dauerlast um 50 % (erste gegen letzte Minute). Hinweis auf thermische Drosselung oder eine Leistungsgrenze der Grafik." } };
+        foreach (string[] s in z) l.Add(BefundHilfe.Erklaere(s[0], s[1], s[2])); BefundHilfe.Buendle(l);
+        Ist(l[1].Folgen.Count == 3 && l[0].Kopf == l[1] && l[3].Kopf == l[1] && l[5].Kopf == l[1], "CPU, Prozessorgrafik und Bildrate unter Last gehören dazu: " + l[1].Folgen.Count);
+        Ist(l[2].Titel == "4K zufällig QD1: 22 % langsamer als früher" && l[2].Rest == z[2][2], "Laufwerk: Überschrift nennt die Messung: " + l[2].Titel);
+        Ist(l[2].Kopf == null && l[4].Kopf == null, "Laufwerk und eigenständige Grafikkarte bleiben für sich"); Ist(l[1].Titel == "Überhitzung: Takt fällt unter Last um 44 %" && l[1].Rest == z[1][2], "Überschrift: " + l[1].Titel);
+        string name; double p; Ist(BefundHilfe.Rueckstand(z[0][2], out name, out p) && name == "CPU Mehrkern" && p == 23, "Rückstand gelesen: " + name + " " + p);
+        BefundInfo ohne = BefundHilfe.Erklaere(z[0][0], z[0][1], z[0][2]); System.Collections.Generic.List<BefundInfo> nur = new System.Collections.Generic.List<BefundInfo>(); nur.Add(ohne); BefundHilfe.Buendle(nur); Ist(ohne.Kopf == null, "ohne belegte Drosselung kein Bündel");
+
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); string o = SchreibeBericht(d, "2026-11-10 14:20", "txt"), f = System.IO.Path.Combine(o, "Diagnosebericht.txt"), t = System.IO.File.ReadAllText(f, System.Text.Encoding.UTF8), marke = "  [WARNUNG ] RAM", neu = "";
+            foreach (string[] s in z) neu += "  [" + s[0].PadRight(8) + "] " + s[1].PadRight(14) + s[2] + "\r\n"; Ist(t.Contains(marke), "Testbericht"); System.IO.File.WriteAllText(f, t.Insert(t.IndexOf(marke, System.StringComparison.Ordinal), neu), new System.Text.UTF8Encoding(true));
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                DbEntry e = Lauf(g, "2026-11-10 14:20"); t = Ansicht(g, e, 0); Ist(t.Contains("3 weitere Befunde passen dazu") && !t.Contains("CPU Mehrkern: 23"), "Übersicht nennt das Bündel einmal: " + t);
+                t = Ansicht(g, e, DiagGui.ANS_BEFUNDE); int k = g.erg.Infos.FindIndex(delegate(BefundInfo b) { return b.Folgen.Count > 0; }), folge = g.erg.Infos.IndexOf(g.erg.Infos[k].Folgen[0]);
+                Ist(k >= 0 && !g.ergBuendelAuf && !g.ergFlaeche.HatFeld("Befund " + folge) && g.ergFlaeche.HatFeld("Bündel"), "zunächst zugeklappt");
+                Ist(g.ergFlaeche.Klicke("Bündel") && g.ergFlaeche.Klicke("Befund " + folge) && g.ergBefund == folge, "aufgeklappt und gewählt"); t = Gemalt(g.ergFlaeche); Ist(t.Contains("Passt zu: Überhitzung"), "Befund nennt seinen Kopf: " + t);
+                Ist(g.ergFlaeche.Klicke("Bündel") && g.ergBefund == k && !g.ergBuendelAuf, "Zuklappen wählt den Kopf"); t = Gemalt(g.ergFlaeche); Ist(t.Contains("Nach der Reinigung den Benchmark wiederholen"), "Kopf zeigt alle zugehörigen Werte");
+                Ist(g.ergFlaeche.Klicke("Folge " + folge) && g.ergBefund == folge && g.ergBuendelAuf, "Sprung aus der Karte klappt auf");
+                int hinweise = 0, gesehen = 0; foreach (BefundInfo b in g.erg.Infos) if (b.Stufe == "INFO") hinweise++; Ist(g.ergFlaeche.Klicke("Filter Hinweise"), "Filter"); Gemalt(g.ergFlaeche); foreach (Leinwand.Feld x in g.ergFlaeche.Felder) if (x.Name.StartsWith("Befund ")) gesehen++;
+                Ist(gesehen == hinweise, "gefiltert fehlt kein Hinweis: " + gesehen + " von " + hinweise); foreach (int b in new int[] { 620, 1000, 1600 }) { g.ergFlaeche.Width = b; Gemalt(g.ergFlaeche); }
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.25: Die Kurven zeigen, was gerade lief; gleichzeitige Teile des Lasttests stehen untereinander
+    static void SensorAbschnitte()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); string o = SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                string t = Ansicht(g, Lauf(g, "2026-11-10 14:20"), 3); System.Collections.Generic.List<KurvenAbschnitt> a = g.AbschnitteVon(g.erg.Bericht.VerlaufBenchmark, false);
+                Ist(a.Count == 2 && a[0].Name == "Prozessor" && a[1].Gruppe == "RAM" && a[0].Bis == a[1].Von && a[0].Tipp.Contains("höchstens 68 °C"), "Benchmark: zwei Teile nacheinander, " + a.Count + " " + (a.Count > 0 ? a[0].Tipp : ""));
+                g.ergFlaeche.Klicke("Benchmark"); Ist(Gemalt(g.ergFlaeche).Contains("Arbeitsspeicher"), "Namen über der Kurve");
+                BerichtVerlauf v = new BerichtVerlauf(); for (int i = 0; i <= 40; i++) { v.T.Add(i * 5); v.Teil.Add(""); }
+                BerichtAbschnitt b = g.erg.Bericht.Abschnitt("Lasttest"); if (b == null) { b = new BerichtAbschnitt(); b.Titel = "Lasttest"; g.erg.Bericht.Abschnitte.Add(b); }
+                b.Rohtext = "  Prozessor      : 00:02:03, 20 Threads\r\n  Grafik         : 00:01:00, Karte\r\n  Grafik         : 00:01:30, Prozessorgrafik\r\n"; a = g.AbschnitteVon(v, true);
+                Ist(a.Count == 3 && a[0].Bis == 123 && a[1].Bis == 90 && a[2].Name == "Abkühlung" && a[2].Von == 123 && a[2].Bis == 200, "Lasttest: gemessene Dauer je Teil, danach Abkühlung: " + a.Count);
+                Ist(Diagramm.AbschnittHoehe(a) > Diagramm.AbschnittHoehe(g.AbschnitteVon(g.erg.Bericht.VerlaufBenchmark, false)), "gleichzeitige Teile in eigenen Zeilen");
+                b.Rohtext = ""; Ist(g.AbschnitteVon(v, true).Count == 0, "ohne Angaben im Bericht keine Abschnitte");
+                v = LaufBericht.LiesVerlauf("\"T\";\"CpuW\";\"GpuW\"\r\n\"0\";\"0\";\"0\"\r\n\"2\";\"0\";\"35\"\r\n"); Ist(double.IsNaN(v.Max("CpuW")) && v.Max("GpuW") == 35, "Prozessorleistung 0 W gilt als nicht gemessen: " + v.Max("CpuW"));
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.25: Liste der Details in Gruppen; jeder Abschnitt, den das Skript schreibt, hat eine
+    static void DetailGruppen()
+    {
+        string[][] soll = new string[][] { new string[] { "Steckbrief", "0" }, new string[] { "Prozessor", "1" }, new string[] { "Grafik und Monitore", "1" }, new string[] { "System und Betriebssystem", "2" }, new string[] { "Sicherheit, TPM, Secure Boot, BitLocker", "2" }, new string[] { "Benchmark: Grafik", "3" }, new string[] { "Test: Netzwerk", "3" }, new string[] { "Windows-Speicherdiagnose (frühere Ergebnisse)", "3" }, new string[] { "Ereignisprotokolle (letzte 14 Tage)", "4" }, new string[] { "Rückstandskontrolle", "5" }, new string[] { "Etwas Neues", "6" } };
+        foreach (string[] s in soll) Ist(DiagGui.DetailGruppe(s[0]) == int.Parse(s[1]), s[0] + ": " + DiagGui.detailGruppen[DiagGui.DetailGruppe(s[0])]);
+        foreach (string f in System.IO.Directory.GetFiles(System.IO.Path.Combine(root, "src"), "*.ps1", System.IO.SearchOption.AllDirectories))
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(System.IO.File.ReadAllText(f), @"(?m)^\s*(?:[^#\r\n]*[;{]\s*)?Section '([^']+)'")) Ist(DiagGui.DetailGruppe(m.Groups[1].Value) < 6, "Abschnitt ohne Gruppe: " + m.Groups[1].Value);
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                string t = Ansicht(g, Lauf(g, "2026-11-10 14:20"), DiagGui.ANS_DETAILS); int a = t.IndexOf("Überblick"), b = t.IndexOf("Hardware"); Ist(a >= 0 && b > a, "Überschriften der Gruppen: " + t);
+                int zahl = 0; foreach (Leinwand.Feld f in g.ergFlaeche.Felder) if (f.Name.StartsWith("Abschnitt ")) zahl++; Ist(zahl == g.DetailAnzahl, "jeder Abschnitt steht genau einmal in der Liste: " + zahl + " von " + g.DetailAnzahl);
             }
         }
         finally { Raeume(d); }

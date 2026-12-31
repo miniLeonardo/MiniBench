@@ -43,14 +43,18 @@ public partial class DiagGui
         Mal.Zeile(g, "Maus über eine Kurve zeigt den Zeitpunkt in allen Diagrammen", Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), y, w - kn.Right - UI.S(12), kn.Height), 1);
         y += kn.Height + gap;
 
-        Func<int, string> kopf = delegate(int i) { string t = Mal.Dauer((int)Math.Round(v.T[i])); return i < v.Teil.Count && v.Teil[i].Length > 0 ? t + ", " + v.Teil[i] : t; };
+        List<KurvenAbschnitt> teile = AbschnitteVon(v, last);
+        Func<int, string> kopf = delegate(int i)
+        {
+            string t = Mal.Dauer((int)Math.Round(v.T[i])); if (i < v.Teil.Count && v.Teil[i].Length > 0) return t + ", " + v.Teil[i];
+            string s = ""; foreach (KurvenAbschnitt a in teile) if (v.T[i] >= a.Von && (v.T[i] < a.Bis || a.Gruppe.Length == 0)) s += (s.Length > 0 ? " + " : ", ") + a.Name; return t + s;
+        };
         List<KurvenReihe> temp = TempReihen(v); if (v.Hat("DiskTemp")) Reihe(temp, v, "DiskTemp", "Laufwerk", "°C", "Laufwerke");
         if (temp.Count > 0)
         {
-            Rectangle k = new Rectangle(0, y, w, UI.S(320)); Rectangle i = Mal.KarteMitTitel(g, k, "Temperatur", ""); Diagramm.Legende(g, temp, i.X + UI.S(110), i.Right, k.Y + UI.S(16));
+            Rectangle k = new Rectangle(0, y, w, UI.S(320) + Diagramm.AbschnittHoehe(teile)); Rectangle i = Mal.KarteMitTitel(g, k, "Temperatur", ""); Diagramm.Legende(g, temp, i.X + UI.S(110), i.Right, k.Y + UI.S(16));
             double gr = last ? CpuGrenze() : double.NaN; string gt = double.IsNaN(gr) ? "" : (CpuGrenzeAngenommen() ? "gestrichelt: angenommene Grenze des Prozessors, " : "gestrichelt: Grenze des Prozessors, ") + Mal.Zahl(gr, 0) + " °C";
-            Diagramm.Kurve(l, g, i, v.T, temp, gr, gt, false, true, kopf);
-            if (!last) MalePhasen(g, l.Kurven[l.Kurven.Count - 1], v);
+            Diagramm.Kurve(l, g, i, v.T, temp, gr, gt, false, true, kopf, teile, true);
             y += k.Height + gap;
         }
         // Weitere Kurven paarweise; was nicht gemessen wurde, fehlt
@@ -64,7 +68,7 @@ public partial class DiagGui
         for (int n = 0; n < weitere.Count; n++)
         {
             bool allein = n % 2 == 0 && n == weitere.Count - 1; int kw = allein ? w : (w - gap) / 2; Rectangle k = new Rectangle(n % 2 == 0 ? 0 : w - kw, y, kw, UI.S(208)); List<KurvenReihe> re = (List<KurvenReihe>)weitere[n][1]; string t = (string)weitere[n][0];
-            Rectangle i = Mal.KarteMitTitel(g, k, t, ""); Diagramm.Legende(g, re, i.X + Mal.Breite(g, t, Mal.F(11f, true)) + UI.S(14), i.Right, k.Y + UI.S(16)); Diagramm.Kurve(l, g, i, v.T, re, double.NaN, "", true, true, kopf);
+            Rectangle i = Mal.KarteMitTitel(g, k, t, ""); Diagramm.Legende(g, re, i.X + Mal.Breite(g, t, Mal.F(11f, true)) + UI.S(14), i.Right, k.Y + UI.S(16)); Diagramm.Kurve(l, g, i, v.T, re, double.NaN, "", true, true, kopf, teile, false);
             if (n % 2 == 1 || allein) y += k.Height + gap;
         }
         if (temp.Count == 0 && weitere.Count == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Keine Werte", ""), "Die Sensoren haben in diesem Lauf keine Werte geliefert."); y += k.Height + gap; }
@@ -84,7 +88,7 @@ public partial class DiagGui
         foreach (string t in teile)
         {
             double von = double.NaN, bis = double.NaN; for (int n = 0; n < v.Anzahl; n++) if (v.Teil[n] == t) { if (double.IsNaN(von)) von = v.T[n]; bis = v.T[n]; }
-            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); Mal.Zeile(g, t, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X, zy, wn, zh), -1); Mal.Zeile(g, Mal.Dauer((int)Math.Round(bis - von)), Mal.F(9.5f, false), UI.Text, new Rectangle(i.X + wn, zy, wd, zh), 1);
+            using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); string gr = TeilGruppe(t); Mal.Symbol(g, Mal.KomponenteSymbol(gr), 10f, Mal.Komponente(gr), new Rectangle(i.X, zy, UI.S(16), zh)); Mal.Zeile(g, t, Mal.F(9.5f, false), UI.Text, new Rectangle(i.X + UI.S(24), zy, wn - UI.S(24), zh), -1); Mal.Zeile(g, Mal.Dauer((int)Math.Round(bis - von)), Mal.F(9.5f, false), UI.Text, new Rectangle(i.X + wn, zy, wd, zh), 1);
             for (int s = 0; s < sp.Count; s++)
             {
                 List<double> r = v.Reihe(sp[s][0]); double max = double.NaN, summe = 0; int zahl = 0; for (int n = 0; n < v.Anzahl && n < r.Count; n++) if (v.Teil[n] == t && !double.IsNaN(r[n])) { summe += r[n]; zahl++; if (double.IsNaN(max) || r[n] > max) max = r[n]; }
@@ -99,7 +103,7 @@ public partial class DiagGui
     int MaleLastErgebnis(Leinwand l, Graphics g, int y, int w, int gap)
     {
         BerichtAbschnitt a = erg.Bericht.Abschnitt("Lasttest"); if (a == null) return 0; List<string[]> z = new List<string[]>(); int summe = 0; Font f = Mal.F(9.5f, false); int wn = UI.S(150), ws = UI.S(110), wt = w - UI.S(36) - wn - ws;
-        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a.Rohtext, @"(?m)^  (Prozessor|Arbeitsspeicher|Grafik|Datenträger)\s*(?:\(([^)]*)\)\s*)?:\s*(\d\d:\d\d:\d\d), ([^\r\n]+)"))
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(a.Rohtext, LAST_MUSTER))
         {
             string s = ""; foreach (string[] t in erg.Bericht.Tests) if (t[0].StartsWith("Lasttest " + m.Groups[1].Value, StringComparison.Ordinal)) { s = t[1]; break; }
             z.Add(new string[] { m.Groups[1].Value, s, m.Groups[4].Value, m.Groups[3].Value }); summe += Math.Max(UI.S(40), Mal.AbsatzHoehe(g, m.Groups[4].Value, f, wt, 0) + UI.S(18));
@@ -112,7 +116,7 @@ public partial class DiagGui
         Rectangle i = Mal.KarteMitTitel(g, k, "Ergebnis des Lasttests", !ge.Success ? "" : "Dauer " + Mal.Dauer((int)dauer.TotalSeconds) + (whea == "0" ? ", keine Hardwarefehler (WHEA)" : ", " + whea + " Hardwarefehler (WHEA)")); int zy = i.Y - UI.S(4);
         foreach (string[] t in z)
         {
-            int h = Math.Max(UI.S(40), Mal.AbsatzHoehe(g, t[2], f, wt, 0) + UI.S(18)); using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); string gruppe = t[0] == "Prozessor" ? "CPU" : t[0] == "Grafik" ? "GPU" : t[0] == "Arbeitsspeicher" ? "RAM" : "Laufwerke"; int fh = Mal.Zeilenhoehe(g, f);
+            int h = Math.Max(UI.S(40), Mal.AbsatzHoehe(g, t[2], f, wt, 0) + UI.S(18)); using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); string gruppe = TeilGruppe(t[0]); int fh = Mal.Zeilenhoehe(g, f);
             Mal.Symbol(g, Mal.KomponenteSymbol(gruppe), 10f, Mal.Komponente(gruppe), new Rectangle(i.X, zy + UI.S(9), UI.S(16), fh)); Mal.Zeile(g, t[0], Mal.F(9.5f, true), UI.Text, new Rectangle(i.X + UI.S(24), zy + UI.S(9), wn - UI.S(28), fh), -1);
             if (t[1].Length > 0) { Size m = Mal.PilleMass(g, t[1]); Mal.Pille(g, t[1], t[1] == "OK" ? "ok" : t[1].StartsWith("Warn", StringComparison.OrdinalIgnoreCase) || t[1].StartsWith("Hinw", StringComparison.OrdinalIgnoreCase) ? "warn" : t[1].StartsWith("Fehl", StringComparison.OrdinalIgnoreCase) || t[1].StartsWith("Krit", StringComparison.OrdinalIgnoreCase) ? "crit" : "skip", i.X + wn, zy + UI.S(9) + (fh - m.Height) / 2); } else Mal.Zeile(g, t[3], f, UI.Muted, new Rectangle(i.X + wn, zy + UI.S(9), ws, fh), -1);
             Mal.Absatz(g, t[2], f, UI.Text, i.X + wn + ws, zy + UI.S(9), wt, 0); zy += h;
@@ -121,18 +125,42 @@ public partial class DiagGui
         return k.Height + gap;
     }
 
-    // Namen der Benchmarkteile über der Temperaturkurve
-    void MalePhasen(Graphics g, Leinwand.KurvenFeld k, BerichtVerlauf v)
+    static string TeilGruppe(string teil) { return teil == "Prozessor" ? "CPU" : teil == "Grafik" ? "GPU" : teil == "Arbeitsspeicher" ? "RAM" : teil == "Datenträger" ? "Laufwerke" : ""; }
+    const string LAST_MUSTER = @"(?m)^  (Prozessor|Arbeitsspeicher|Grafik|Datenträger)\s*(?:\(([^)]*)\)\s*)?:\s*(\d\d:\d\d:\d\d), ([^\r\n]+)";
+
+    // Was in welchem Zeitraum lief (ab v4.25). Benchmark: Spalte Teil der Messreihe, ein Teil nach dem anderen. Lasttest: Die
+    // Teile beginnen gemeinsam und enden nach ihrer gemessenen Dauer; danach zeichnet der Lauf die Abkühlung auf.
+    internal List<KurvenAbschnitt> AbschnitteVon(BerichtVerlauf v, bool last)
     {
-        Font f = Mal.F(9f, false); int h = Mal.Zeilenhoehe(g, f), a = 0;
-        for (int i = 1; i <= v.Anzahl; i++)
+        List<KurvenAbschnitt> r = new List<KurvenAbschnitt>(); if (v.Anzahl < 2) return r; double ende = v.T[v.Anzahl - 1];
+        if (!last)
         {
-            if (i < v.Anzahl && v.Teil[i] == v.Teil[a]) continue;
-            int x0 = k.Plot.X + (int)((v.T[a] - k.T0) / (k.T1 - k.T0) * k.Plot.Width), x1 = i < v.Anzahl ? k.Plot.X + (int)((v.T[i] - k.T0) / (k.T1 - k.T0) * k.Plot.Width) : k.Plot.Right;
-            if (a > 0) using (Pen n = new Pen(UI.Mix(Mal.Grund, UI.Text, 0.30), 1f)) { n.DashPattern = new float[] { 3f, 3f }; g.DrawLine(n, x0, k.Plot.Top, x0, k.Plot.Bottom); }
-            if (Mal.Breite(g, v.Teil[a], f) + UI.S(8) < x1 - x0) Mal.Zeile(g, v.Teil[a], f, UI.Muted, new Rectangle(x0 + UI.S(4), k.Plot.Top, x1 - x0 - UI.S(4), h), -1);
-            a = i;
+            int a = 0;
+            for (int i = 1; i <= v.Anzahl; i++) { if (i < v.Anzahl && v.Teil[i] == v.Teil[a]) continue; if (TeilGruppe(v.Teil[a]).Length > 0) r.Add(new KurvenAbschnitt(v.Teil[a], TeilGruppe(v.Teil[a]), v.T[a], i < v.Anzahl ? v.T[i] : ende)); a = i; }
         }
+        else
+        {
+            BerichtAbschnitt b = erg.Bericht.Abschnitt("Lasttest"); double fertig = 0;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(b != null ? b.Rohtext : "", LAST_MUSTER))
+            {
+                TimeSpan d; if (!TimeSpan.TryParse(m.Groups[3].Value, CultureInfo.InvariantCulture, out d) || d.TotalSeconds < 1) continue; string n = m.Groups[1].Value; double bis = Math.Min(ende, d.TotalSeconds); fertig = Math.Max(fertig, bis);
+                // Grafikkarte und Prozessorgrafik haben je eine Zeile, gelten hier aber als ein Teil
+                KurvenAbschnitt da = null; foreach (KurvenAbschnitt q in r) if (q.Name == n) da = q; if (da != null) da.Bis = Math.Max(da.Bis, bis); else r.Add(new KurvenAbschnitt(n, TeilGruppe(n), v.T[0], bis));
+            }
+            if (r.Count > 0 && ende - fertig > 4) r.Add(new KurvenAbschnitt("Abkühlung", "", fertig, ende));
+        }
+        foreach (KurvenAbschnitt q in r)
+        {
+            q.Tipp = q.Name + ": " + Mal.Dauer((int)Math.Round(q.Von)) + " bis " + Mal.Dauer((int)Math.Round(q.Bis)); string g = q.Gruppe;
+            if (g != "GPU" && g != "Laufwerke") q.Tipp += SpitzeIn(v, "CpuTemp", "Prozessor", "°C", q); if (g == "GPU" || g.Length == 0) q.Tipp += SpitzeIn(v, GpuSpalte(v, "Temp"), "Grafik", "°C", q); if (g == "Laufwerke") q.Tipp += SpitzeIn(v, "DiskTemp", "Laufwerk", "°C", q);
+            if (g == "CPU") q.Tipp += SpitzeIn(v, "CpuW", "Leistung", "W", q); if (g == "GPU") q.Tipp += SpitzeIn(v, GpuSpalte(v, "W"), "Leistung", "W", q);
+        }
+        return r;
+    }
+    static string SpitzeIn(BerichtVerlauf v, string spalte, string name, string einheit, KurvenAbschnitt a)
+    {
+        double max = double.NaN; List<double> r = v.Reihe(spalte); for (int i = 0; i < r.Count && i < v.Anzahl; i++) if (v.T[i] >= a.Von && v.T[i] <= a.Bis && !double.IsNaN(r[i]) && !(r[i] <= max)) max = r[i];
+        return double.IsNaN(max) ? "" : ", " + name + " höchstens " + Mal.Zahl(max, 0) + " " + einheit;
     }
 
     int MaleSensorKacheln(Leinwand l, Graphics g, int w, int gap, BerichtVerlauf v, bool last)
