@@ -44,8 +44,8 @@ public partial class DiagGui
     double RefPct(string gruppe, params string[] anfaenge)
     {
         double r = double.NaN;
-        foreach (string a in anfaenge) foreach (BerichtMesswert m in erg.Bericht.Messwerte)
-            if (m.Gruppe == gruppe && !double.IsNaN(m.Referenz) && (m.Messung == a || m.Messung == a + " (Grafikkarte)" || m.Art == a) && (double.IsNaN(r) || m.Referenz > r)) r = m.Referenz;
+        foreach (string a in anfaenge) foreach (BerichtMesswert m in WerteFuer(gruppe))
+            if (!double.IsNaN(m.Referenz) && (m.Messung == a || m.Messung == a + " (Grafikkarte)" || m.Art == a) && (double.IsNaN(r) || m.Referenz > r)) r = m.Referenz;
         return r;
     }
 
@@ -82,7 +82,20 @@ public partial class DiagGui
             Diagramm.Kurve(l, g, i, v.T, temp, grenze, "gestrichelt: Grenze des Prozessors, " + Mal.Zahl(grenze, 0) + " °C", false, false, null);
             l.Treffer(new Rectangle(k.X, k.Y, k.Width, UI.S(44)), "Temperatur", "Öffnet die Ansicht Sensoren mit Temperatur, Takt und Leistung.", delegate { ergReiter.Waehle(ANS_SENSOREN); });
         }
-        return y + h2;
+        return y + h2 + MaleStartKarte(l, g, y + h2 + gap, w, gap);
+    }
+
+    // Aufgeschlüsselte Startzeit unter der Übersicht (ab v4.21): Phasen und die drei langsamsten Programme
+    int MaleStartKarte(Leinwand l, Graphics g, int y, int w, int gap)
+    {
+        BerichtStart s = erg.Bericht.Systemstart; if (!s.Da) return 0; Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f), x = UI.S(18), b = w - 2 * x, hb;
+        using (Leinwand z = new Leinwand()) using (Bitmap bm = new Bitmap(1, 1, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (Graphics gm = Graphics.FromImage(bm)) hb = MaleStartBalken(z, gm, s, 0, 0, b); if (hb == 0) return 0;
+        string prog = ""; for (int i = 0; i < s.Bremsen.Count && i < 3; i++) prog += (i > 0 ? ", " : "") + s.Bremsen[i].Key + " " + Mal.Zahl(s.Bremsen[i].Value, 1) + " s"; string hin = StartHinweis(s); if (hin.Length > 0) prog = hin; else if (prog.Length > 0) prog = "Am längsten im Autostart: " + prog;
+        int hp = prog.Length > 0 ? Mal.AbsatzHoehe(g, prog, f, b, 2) + UI.S(8) : 0; Rectangle k = new Rectangle(0, y, w, UI.S(48) + hb + hp + UI.S(16)), r = Mal.KarteMitTitel(g, k, "Systemstart in " + Mal.Zahl(s.Gesamt, 1) + " s", "");
+        Diagramm.Verweis(l, g, "Einzelheiten", r.Right, k.Y + UI.S(16), "Systemstart", "Öffnet die Seite Systemstart in den Details: Bedeutung der Phasen und alle Programme mit langem Start.", delegate { ZeigeDetail(DetailIndex("Systemstart")); });
+        if (s.BisDesktop > 0) { string d = "Desktop sichtbar nach " + Mal.Zahl(s.BisDesktop, 1) + " s"; int dx = r.X + Mal.Breite(g, "Systemstart in " + Mal.Zahl(s.Gesamt, 1) + " s", Mal.F(11f, true)) + UI.S(14); Mal.Zeile(g, d, f, UI.Muted, new Rectangle(dx, k.Y + UI.S(16), r.Right - UI.S(90) - dx, fh), -1); }
+        MaleStartBalken(l, g, s, r.X, r.Y, b); if (prog.Length > 0) Mal.Absatz(g, prog, f, hin.Length > 0 ? UI.Warn : UI.Muted, r.X, r.Y + hb + UI.S(8), b, 2);
+        return k.Height + gap;
     }
 
     void MaleGesamt(Leinwand l, Graphics g, Rectangle r)
@@ -113,8 +126,8 @@ public partial class DiagGui
         if (!double.IsNaN(ganz)) { Mal.Zeile(g, Mal.Zahl(ganz * l.Anteil, 0) + " %", Mal.F(11f, true), UI.Accent, new Rectangle((int)b.X, ty, d0, UI.S(22)), 0); Mal.Zeile(g, "der Referenz", Mal.F(9f, false), UI.Muted, new Rectangle((int)b.X, ty + UI.S(21), d0, hk), 0); }
         else Mal.Zeile(g, punkte ? "ohne Vergleich" : "kein Benchmark", Mal.F(9f, false), UI.Muted, new Rectangle((int)b.X, ty + UI.S(6), d0, hk), 0);
         string erkl = punkte ? "Punktzahl aus Prozessor (alle Kerne), Grafik (Rendertest) und Arbeitsspeicher (Lesen); Prozessor und Grafik zählen doppelt." : "Dieser Lauf enthält keinen Benchmark, deshalb gibt es keine Punktzahl.";
-        if (!double.IsNaN(ganz)) erkl += " Der Bogen zeigt den Abstand zur Referenz, der Strich steht bei 100 %" + (erg.RefName.Length > 0 ? " = " + erg.RefName : "") + ". Unter 100 % heißt langsamer als dieser PC, nicht defekt.";
-        l.Treffer(Rectangle.Round(b), "", erkl, null);
+        if (!double.IsNaN(ganz)) erkl += " Der Bogen zeigt den Abstand zur Referenz, der Strich steht bei 100 %" + (erg.RefName.Length > 0 ? " = " + erg.RefName : "") + ". Unter 100 % heißt langsamer als die Referenz, nicht defekt. Ein Klick wählt eine andere Referenz.";
+        l.Treffer(Rectangle.Round(b), double.IsNaN(ganz) ? "" : "Referenz wählen", erkl, double.IsNaN(ganz) ? null : (Action)delegate { ZeigeReferenzMenue(); });
         if (mini)
         {
             int zy = i.Bottom - unten + UI.S(6); Rectangle f = new Rectangle(i.X - UI.S(6), zy - UI.S(2), i.Width + UI.S(12), unten);
@@ -248,20 +261,20 @@ public partial class DiagGui
         if (m.Success)
         {
             double z = LaufBericht.ZahlDe(m.Groups[1].Value); int a = AbschnittIndex("Absturzabbilder");
-            k.Add(new object[] { UI.IcoShield, "Zuverlässigkeit", Mal.Zahl(z, 1) + " von 10", m.Groups[2].Success ? m.Groups[2].Value : "Index von Windows", z >= 8 ? "ok" : z >= 5 ? "warn" : "crit", "Stabilitätsindex von Windows: Er sinkt bei Abstürzen, Fehlern und fehlgeschlagenen Updates und steigt mit jedem Tag ohne Fehler. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } });
+            k.Add(new object[] { UI.IcoShield, "Zuverlässigkeit", Mal.Zahl(z, 1) + " von 10", m.Groups[2].Success ? m.Groups[2].Value : "Index von Windows", z >= 8 ? "ok" : z >= 5 ? "warn" : "crit", "Stabilitätsindex von Windows: Er sinkt bei Abstürzen, Fehlern und fehlgeschlagenen Updates und steigt mit jedem Tag ohne Fehler. " + (b.ZuverlaessigkeitGruende.Length > 0 ? "Zuletzt: " + b.ZuverlaessigkeitGruende + ". " : "") + "Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ZeigeDetail(a); } });
         }
         BerichtStart s = b.Systemstart;
         if (s.Da)
         {
-            int a = AbschnittIndex("System"); string t = s.Bremsen.Count > 0 ? "am längsten: " + s.Bremsen[0].Key : double.IsNaN(s.Bios) ? "bis zur Bereitschaft" : "davon BIOS " + Mal.Zahl(s.Bios, 1) + " s";
-            k.Add(new object[] { UI.IcoSpeed, "Systemstart", Mal.Zahl(s.Gesamt, 1) + " s", t, "", "Dauer des letzten vollständigen Starts bis zur Bereitschaft, laut Windows. Öffnet die Aufteilung in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } });
+            int a = DetailIndex("Systemstart"); string t = s.Bremsen.Count > 0 ? "am längsten: " + s.Bremsen[0].Key : double.IsNaN(s.Bios) ? "bis zur Bereitschaft" : "davon BIOS " + Mal.Zahl(s.Bios, 1) + " s";
+            k.Add(new object[] { UI.IcoSpeed, "Systemstart", Mal.Zahl(s.Gesamt, 1) + " s", t, "", "Dauer des letzten vollständigen Starts bis zur Bereitschaft, laut Windows. Die Aufteilung steht unten auf dieser Seite und in den Details.", a < 0 ? null : (Action)delegate { ZeigeDetail(a); } });
         }
         VerbrauchStufe voll = EnergieStufe(false), leer = EnergieStufe(true);
         if (voll.Da || leer.Da) k.Add(new object[] { UI.IcoBlitz, voll.Da ? "Verbrauch unter Last" : "Verbrauch im Leerlauf", "~" + Mal.Zahl((voll.Da ? voll : leer).AC, 0) + " W", voll.Da && leer.Da ? "geschätzt, leer ~" + Mal.Zahl(leer.AC, 0) + " W" : "geschätzt", "", "Geschätzt aus der gemessenen Leistung von Prozessor und Grafik. Öffnet die Ansicht Energie mit Aufschlüsselung und Stromkosten.", (Action)delegate { ergReiter.Waehle(ANS_ENERGIE); } });
         List<BerichtAkku> akku = b.Akkus; string av = ""; if (akku.Count > 0) foreach (string[] z in akku[0].Angaben) if (z[0] == "Verschleiß") av = z[1];
         if (av.Length > 0) { double v = LaufBericht.ErsteZahl(av); bool wid = akku[0].Widerspruch; k.Add(new object[] { UI.IcoBlitz, "Akku, Verschleiß", av, wid ? "Angaben widersprüchlich" : "gegenüber Neuzustand", wid ? "warn" : v >= 50 ? "crit" : v >= 30 ? "warn" : "ok", "Verlust an Kapazität gegenüber dem Neuzustand. Öffnet den Verlauf in der Ansicht Energie.", (Action)delegate { ergReiter.Waehle(ANS_ENERGIE); } }); }
         KeyValuePair<string, double>? d = b.HoechsterVerschleiss();
-        if (d != null && k.Count < 5) { int a = AbschnittIndex("Datenträger und Volumes"); double v = d.Value.Value; k.Add(new object[] { UI.IcoDisk, "Laufwerke, Verschleiß", Mal.Zahl(v, 0) + " %", b.SmartGiltFuer.Length > 0 ? "laut SMART" : v < 0.5 ? "alle auslesbaren Laufwerke" : d.Value.Key, v >= 90 ? "crit" : v >= 70 ? "warn" : "ok", (b.SmartGiltFuer.Length > 0 ? b.SmartGiltFuer + ": Windows meldet einen deutlich höheren Verschleiß als SMART, es gilt SMART. " : "") + "Höchster Verschleiß aller Laufwerke, 100 % heißt: Die vom Hersteller zugesagte Schreibmenge ist erreicht. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); } }); }
+        if (d != null && k.Count < 5) { int a = AbschnittIndex("Datenträger und Volumes"); double v = d.Value.Value; k.Add(new object[] { UI.IcoDisk, "Laufwerke, Verschleiß", Mal.Zahl(v, 0) + " %", b.SmartGiltFuer.Length > 0 ? "laut SMART" : v < 0.5 ? "alle auslesbaren Laufwerke" : d.Value.Key, v >= 90 ? "crit" : v >= 70 ? "warn" : "ok", (b.SmartGiltFuer.Length > 0 ? b.SmartGiltFuer + ": Windows meldet einen deutlich höheren Verschleiß als SMART, es gilt SMART. " : "") + "Höchster Verschleiß aller Laufwerke, 100 % heißt: Die vom Hersteller zugesagte Schreibmenge ist erreicht. Öffnet den Abschnitt in den Details.", a < 0 ? null : (Action)delegate { ZeigeDetail(a); } }); }
         if (k.Count == 0) return 0;
         int sp = w < UI.S(900) && k.Count > 3 ? (k.Count + 1) / 2 : k.Count, kh = UI.S(92);
         for (int i = 0; i < k.Count; i++)

@@ -28,7 +28,7 @@ public static class Aufnahmen
             g.ZeigeLauf(e, 2); foreach (string k in new string[] { "CPU", "GPU", "RAM", "Laufwerke" }) { g.ergKomponente = k; g.OrdneErgebnis(true); melde("Messwerte " + k); }
             g.ZeigeLauf(e, 3); foreach (bool l in new bool[] { true, false }) { g.ergSensorLast = l; g.OrdneErgebnis(true); melde("Sensoren"); }
             g.ZeigeLauf(e, 4); melde("Energie"); g.ZeigeLauf(e, 5); melde("Verlauf");
-            g.ZeigeLauf(e, 6); for (int a = 0; a <= g.erg.Bericht.Abschnitte.Count + 1; a++) { g.ergAbschnitt = a; g.OrdneErgebnis(true); melde("Abschnitt " + a); }
+            g.ZeigeLauf(e, 6); for (int a = 0; a < g.DetailAnzahl; a++) { g.ergAbschnitt = a; g.OrdneErgebnis(true); melde("Abschnitt " + a); }
             // Vergleich mit den nächsten Läufen der Datenbank, jede Ansicht
             if (!e.HasBench) continue; List<DbEntry> v = new List<DbEntry>(); for (int q = 0; q < g.db.Count && v.Count < 2 + i % 5; q++) { DbEntry x = g.db[(i + q) % g.db.Count]; if (x.HasBench) v.Add(x); } g.ZeigeVergleich(v);
             for (int a = 0; a < 5; a++) { g.vglReiter.Setze(a); foreach (bool b in new bool[] { true, false }) { g.vglSensorLast = b; g.vglNurAbweichung = b; g.vglMitHinweisen = b; g.vglFlaeche.Neu(); g.ergFlaeche.FehlerText = g.vglFlaeche.FehlerText; g.vglFlaeche.FehlerText = ""; melde("Vergleich " + a); } }
@@ -61,7 +61,7 @@ public static class Aufnahmen
                     else
                     {
                         g.ZeigeLauf(Suche(g, t[0]), int.Parse(t[1])); string z = t.Length > 2 ? t[2] : "";
-                        if (z == "bench") g.ergSensorLast = false; else if (z.Length > 1 && z[0] == 'b' && Char.IsDigit(z[1])) g.ergBefund = int.Parse(z.Substring(1)); else if (z.Length > 1 && z[0] == 'a' && Char.IsDigit(z[1])) g.ergAbschnitt = int.Parse(z.Substring(1)); else if (z == "roh") g.ergRohtext = true; else if (z.Length > 0) g.ergKomponente = z;
+                        if (z == "bench") g.ergSensorLast = false; else if (z == "median") g.SetzeReferenz(DiagGui.REF_MEDIAN); else if (z.StartsWith("mess", StringComparison.Ordinal)) g.ergMess = z.Substring(4).Replace('/', '|'); else if (z.Length > 1 && z[0] == 'b' && Char.IsDigit(z[1])) g.ergBefund = int.Parse(z.Substring(1)); else if (z.Length > 1 && z[0] == 'a' && Char.IsDigit(z[1])) g.ergAbschnitt = int.Parse(z.Substring(1)); else if (z == "roh") g.ergRohtext = true; else if (z.Length > 0) g.ergKomponente = z;
                         if (z.Length > 0) g.OrdneErgebnis(true);
                         Bild(g, datei); Ganz(g.ergFlaeche, datei.Replace(".png", "_ganz.png")); if (g.ergFlaeche.FehlerText.Length > 0) { fehler++; Console.WriteLine("FEHLER in der Ansicht: " + g.ergFlaeche.FehlerText); }
                     }

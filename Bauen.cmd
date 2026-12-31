@@ -32,6 +32,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -45,46 +46,82 @@ using System.Windows.Forms;
 
 // Startfenster (ab v2.6, Roadmap v2.5): erscheint sofort nach dem Doppelklick, zeigt Symbol, Version und die Startphase,
 // bis die Oberfläche gezeichnet ist (benanntes Ereignis LEOSMINIBENCH_BEREIT) oder PowerShell endet.
+// ab v4.21 zeichnet es sich selbst, alle Maße wachsen mit der Skalierung des Bildschirms. Bis v4.20 waren Fenster und Felder
+// fest in Bildpunkten, nur die Schrift wuchs mit: Ab 150 % waren die Texte abgeschnitten und lagen übereinander.
 class Splash : Form
 {
-    Label status, lblVersion, lblHinweis;
-    ProgressBar bar;
-    public Splash(string version)
+    public class TextFeld { public string Text = ""; public Font Schrift; public Color Farbe; public Rectangle Platz; public bool Umbruch; }
+    public List<TextFeld> Felder = new List<TextFeld>();
+    TextFeld titel, version, hinweis, status;
+    Rectangle bild, balken; Image symbol; float mass; int prozent; Rectangle schirm;
+
+    [StructLayout(LayoutKind.Sequential)] struct Punkt { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Punkt p);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Punkt p, uint flags);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int art, out uint x, out uint y);
+
+    // Skalierung des Bildschirms, auf dem der Mauszeiger steht (dort wurde doppelt geklickt); sonst die des Systems
+    static float Skalierung()
     {
-        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen; ShowInTaskbar = true;
-        Text = "Leos Minibench"; BackColor = Color.FromArgb(17, 24, 39); ForeColor = Color.White;
-        ClientSize = new Size(440, 168); Font = new Font("Segoe UI", 9.75f);
-        PictureBox pb = new PictureBox(); pb.Size = new Size(72, 72); pb.Location = new Point(24, 26); pb.SizeMode = PictureBoxSizeMode.Zoom;
-        // Symbol aus der eingebetteten ico-Datei (alle Größen), sonst aus der exe
+        try { Punkt p; uint x, y; if (GetCursorPos(out p) && GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out x, out y) == 0 && x > 0) return x / 96f; } catch { }
+        try { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f; } catch { return 1f; }
+    }
+
+    public Splash(string v) : this(v, Skalierung()) { }
+    public Splash(string v, float massstab)
+    {
+        mass = Math.Max(1f, massstab); schirm = Screen.FromPoint(Cursor.Position).WorkingArea;
+        AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; ShowInTaskbar = true; DoubleBuffered = true;
+        Text = "Leos Minibench"; BackColor = Color.FromArgb(17, 24, 39);
+        // Symbol aus der eingebetteten Bilddatei, sonst aus der exe
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-        try { using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Symbol.png")) pb.Image = new Bitmap(Image.FromStream(s)); }
-        catch { try { pb.Image = Icon.ToBitmap(); } catch { } }
-        Label t = new Label(); t.Text = "Leos Minibench"; t.Font = new Font("Segoe UI Semibold", 17f); t.AutoSize = true; t.Location = new Point(108, 26); t.ForeColor = Color.White;
-        Label v = new Label(); v.Text = "Version " + version; v.AutoSize = true; v.Location = new Point(111, 64); v.ForeColor = Color.FromArgb(160, 174, 192);
-        lblVersion = v;
+        try { using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Symbol.png")) symbol = new Bitmap(Image.FromStream(s)); }
+        catch { try { symbol = Icon.ToBitmap(); } catch { } }
+        titel = Feld("Leos Minibench", "Segoe UI Semibold", 24, Color.White, false);
+        version = Feld("Version " + v, "Segoe UI", 14, Color.FromArgb(160, 174, 192), false);
         // ab v4.08: Hinweis, wenn neben der exe ein Skript einer anderen Version liegt (dann läuft dieses, nicht das eingebettete)
-        lblHinweis = new Label(); lblHinweis.Text = ""; lblHinweis.AutoSize = false; lblHinweis.Size = new Size(306, 18); lblHinweis.Location = new Point(111, 84); lblHinweis.ForeColor = Color.FromArgb(252, 211, 77); lblHinweis.Visible = false;
-        status = new Label(); status.Text = "wird gestartet ..."; status.AutoSize = false; status.Size = new Size(392, 20); status.Location = new Point(24, 112); status.ForeColor = Color.FromArgb(203, 213, 225);
-        bar = new ProgressBar(); bar.Location = new Point(24, 136); bar.Size = new Size(392, 10); bar.Style = ProgressBarStyle.Continuous; bar.Maximum = 100;
-        Controls.Add(pb); Controls.Add(t); Controls.Add(v); Controls.Add(lblHinweis); Controls.Add(status); Controls.Add(bar);
+        hinweis = Feld("", "Segoe UI", 13, Color.FromArgb(252, 211, 77), true);
+        status = Feld("wird gestartet ...", "Segoe UI", 14, Color.FromArgb(203, 213, 225), true);
+        Ordne();
+    }
+    int M(int punkte) { return (int)Math.Round(punkte * mass); }
+    TextFeld Feld(string text, string schrift, int groesse, Color farbe, bool umbruch)
+    {
+        TextFeld f = new TextFeld(); f.Text = text; f.Schrift = new Font(schrift, groesse * mass, FontStyle.Regular, GraphicsUnit.Pixel); f.Farbe = farbe; f.Umbruch = umbruch; Felder.Add(f); return f;
+    }
+    public static TextFormatFlags Art(TextFeld f) { return TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | (f.Umbruch ? TextFormatFlags.WordBreak : TextFormatFlags.SingleLine); }
+    // Setzt ein Textfeld auf seinen Platz; die Höhe richtet sich nach dem Text. Liefert die Unterkante.
+    int Setze(TextFeld f, int x, int y, int breite) { int h = f.Text.Length == 0 ? 0 : TextRenderer.MeasureText(f.Text, f.Schrift, new Size(breite, int.MaxValue), Art(f)).Height; f.Platz = new Rectangle(x, y, breite, h); return y + h; }
+
+    // Anordnung nach den gemessenen Texten. Das Fenster wächst bei Bedarf, schrumpft aber nicht: Es springt nicht hin und her.
+    void Ordne()
+    {
+        int rand = M(28), b = Math.Min(M(500), Math.Max(M(320), schirm.Width - M(20))), bg = M(80), x = rand + bg + M(22), bt = b - rand - x;
+        int y = Setze(titel, x, rand, bt); y = Setze(version, x, y + M(4), bt); if (hinweis.Text.Length > 0) y = Setze(hinweis, x, y + M(8), bt);
+        int kopf = Math.Max(bg, y - rand), ab = (kopf - (y - rand)) / 2; foreach (TextFeld f in new TextFeld[] { titel, version, hinweis }) f.Platz.Offset(0, ab);
+        bild = new Rectangle(rand, rand + (kopf - bg) / 2, bg, bg);
+        y = Setze(status, rand, rand + kopf + M(22), b - 2 * rand); balken = new Rectangle(rand, y + M(12), b - 2 * rand, M(8));
+        int h = Math.Max(ClientSize.Width == b ? ClientSize.Height : 0, balken.Bottom + rand); balken.Y = h - rand - balken.Height;
+        if (ClientSize.Width != b || ClientSize.Height != h) { ClientSize = new Size(b, h); Location = new Point(schirm.X + (schirm.Width - b) / 2, schirm.Y + (schirm.Height - h) / 2); }
     }
     // Zeigt die Version des Skripts, das tatsächlich läuft, und nennt die Abweichung von der exe
-    public void SetVersion(string laeuft, string hinweis)
+    public void SetVersion(string laeuft, string hin)
     {
-        lblVersion.Text = "Version " + laeuft;
-        lblHinweis.Text = hinweis ?? ""; lblHinweis.Visible = lblHinweis.Text.Length > 0;
-        Refresh();
+        version.Text = "Version " + laeuft; hinweis.Text = hin ?? ""; Ordne(); Refresh();
     }
     public void SetStatus(string text, int percent)
     {
-        if (text != null && status.Text != text) status.Text = text;
-        int p = Math.Max(0, Math.Min(100, percent));
-        if (bar.Value != p) bar.Value = p;
+        int p = Math.Max(0, Math.Min(100, percent)); if ((text == null || status.Text == text) && p == prozent) return;
+        if (text != null) status.Text = text; prozent = p; Ordne(); Invalidate();
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);
-        using (Pen p = new Pen(Color.FromArgb(37, 99, 235), 2)) e.Graphics.DrawRectangle(p, 1, 1, ClientSize.Width - 2, ClientSize.Height - 2);
+        base.OnPaint(e); Graphics g = e.Graphics; g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        if (symbol != null) g.DrawImage(symbol, bild);
+        foreach (TextFeld f in Felder) if (f.Text.Length > 0) TextRenderer.DrawText(g, f.Text, f.Schrift, f.Platz, f.Farbe, BackColor, Art(f));
+        using (SolidBrush s = new SolidBrush(Color.FromArgb(45, 55, 72))) g.FillRectangle(s, balken);
+        using (SolidBrush s = new SolidBrush(Color.FromArgb(59, 130, 246))) g.FillRectangle(s, balken.X, balken.Y, balken.Width * prozent / 100, balken.Height);
+        int d = Math.Max(1, M(1)); using (SolidBrush s = new SolidBrush(Color.FromArgb(37, 99, 235))) { int w = ClientSize.Width, h = ClientSize.Height; g.FillRectangle(s, 0, 0, w, d); g.FillRectangle(s, 0, h - d, w, d); g.FillRectangle(s, 0, 0, d, h); g.FillRectangle(s, w - d, 0, d, h); }
     }
 }
 

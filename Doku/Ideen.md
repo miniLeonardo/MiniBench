@@ -114,6 +114,10 @@ Titel). Datei und Deck parallel pflegen, Ablauf in AGENTS.md (Planung im Nextclo
     je Modul. Teilenummer, Nenn- und Betriebstakt stehen schon im Textbericht, die Timings fehlen. Wunsch von Leonardo
     vom 31.12.2026, nachrangig. Mittel. **Umgesetzt in der Vorabversion 4.20** (Timings nur für das JEDEC-Grundprofil).
 
+57. Ergebnis, Datenbank und Vergleich zu einer Seite zusammenführen: links alle Geräte mit ihren Läufen, rechts die
+    heutigen Ergebnisansichten; mehrere Geräte markiert ergibt den Vergleich in denselben Reitern (Wunsch Leonardo,
+    31.12.2026). Entwurf liegt vor, Umfang vor dem Bau klären. Groß.
+
 ## Früher vorgeschlagen, nicht gewählt (15.11.2026, nicht abgelehnt)
 "Ergebnis ansehen" für jeden Lauf der Datenbank, Veränderung zum vorigen Lauf, Suchfelder und Filter in Sensorliste,
 Datenbank und Änderungen, wählbares Zeitfenster der Kurven.

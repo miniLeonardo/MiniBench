@@ -104,7 +104,12 @@ public partial class DiagGui
             string s = ""; foreach (string[] t in erg.Bericht.Tests) if (t[0].StartsWith("Lasttest " + m.Groups[1].Value, StringComparison.Ordinal)) { s = t[1]; break; }
             z.Add(new string[] { m.Groups[1].Value, s, m.Groups[4].Value, m.Groups[3].Value }); summe += Math.Max(UI.S(40), Mal.AbsatzHoehe(g, m.Groups[4].Value, f, wt, 0) + UI.S(18));
         }
-        if (z.Count == 0) return 0; Rectangle k = new Rectangle(0, y, w, UI.S(48) + summe + UI.S(8)); Rectangle i = Mal.KarteMitTitel(g, k, "Ergebnis je Komponente", ""); int zy = i.Y - UI.S(4);
+        // Dauer, Hardwarefehler, Drosselnachweis und Abkühlung gelten für den ganzen Test (ab v4.21, vorher nur im HTML-Bericht)
+        System.Text.RegularExpressions.Match ge = Finde(a.Rohtext, @"Gesamtdauer: (\d+:\d\d:\d\d), WHEA-Ereignisse: (\d+)"), dn = Finde(a.Rohtext, @"Drosselnachweis:\s*\r?\n\s*Ergebnis: ([^\r\n]+)"), ak = Finde(a.Rohtext, @"(?m)^\s*Abk.hlung: ([^\r\n]+)"); List<string[]> ganz = new List<string[]>();
+        if (dn.Success) ganz.Add(new string[] { "Drosselung", dn.Groups[1].Value.Trim() }); if (ak.Success) ganz.Add(new string[] { "Abkühlung", ak.Groups[1].Value.Trim() });
+        if (z.Count == 0) return 0; int hg = 0; foreach (string[] t in ganz) hg += Mal.AbsatzHoehe(g, t[1], f, w - UI.S(36) - wn, 0) + UI.S(18); string whea = ge.Success ? ge.Groups[2].Value : "";
+        Rectangle k = new Rectangle(0, y, w, UI.S(48) + summe + hg + UI.S(8)); TimeSpan dauer; if (!ge.Success || !TimeSpan.TryParse(ge.Groups[1].Value, CultureInfo.InvariantCulture, out dauer)) dauer = TimeSpan.Zero;
+        Rectangle i = Mal.KarteMitTitel(g, k, "Ergebnis des Lasttests", !ge.Success ? "" : "Dauer " + Mal.Dauer((int)dauer.TotalSeconds) + (whea == "0" ? ", keine Hardwarefehler (WHEA)" : ", " + whea + " Hardwarefehler (WHEA)")); int zy = i.Y - UI.S(4);
         foreach (string[] t in z)
         {
             int h = Math.Max(UI.S(40), Mal.AbsatzHoehe(g, t[2], f, wt, 0) + UI.S(18)); using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); string gruppe = t[0] == "Prozessor" ? "CPU" : t[0] == "Grafik" ? "GPU" : t[0] == "Arbeitsspeicher" ? "RAM" : "Laufwerke"; int fh = Mal.Zeilenhoehe(g, f);
@@ -112,6 +117,7 @@ public partial class DiagGui
             if (t[1].Length > 0) { Size m = Mal.PilleMass(g, t[1]); Mal.Pille(g, t[1], t[1] == "OK" ? "ok" : t[1].StartsWith("Warn", StringComparison.OrdinalIgnoreCase) || t[1].StartsWith("Hinw", StringComparison.OrdinalIgnoreCase) ? "warn" : t[1].StartsWith("Fehl", StringComparison.OrdinalIgnoreCase) || t[1].StartsWith("Krit", StringComparison.OrdinalIgnoreCase) ? "crit" : "skip", i.X + wn, zy + UI.S(9) + (fh - m.Height) / 2); } else Mal.Zeile(g, t[3], f, UI.Muted, new Rectangle(i.X + wn, zy + UI.S(9), ws, fh), -1);
             Mal.Absatz(g, t[2], f, UI.Text, i.X + wn + ws, zy + UI.S(9), wt, 0); zy += h;
         }
+        foreach (string[] t in ganz) { using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy); Mal.Absatz(g, t[0], Mal.F(9.5f, true), UI.Text, i.X, zy + UI.S(9), wn - UI.S(8), 1); zy += Mal.Absatz(g, Char.ToUpper(t[1][0], Mal.De) + t[1].Substring(1), f, UI.Text, i.X + wn, zy + UI.S(9), i.Width - wn, 0) + UI.S(18); }
         return k.Height + gap;
     }
 

@@ -5,6 +5,17 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.21  (31.12.2026)  VORABVERSION: REFERENZ AUF DER ERGEBNISSEITE, STARTZEIT UND STECKBRIEF
+==================================================================================================
+• Neu, Ergebnis: Die Referenz lässt sich direkt auf der Seite wählen (Knopf „Referenz“ oben rechts): Referenz der Messung, eigene Referenz, Mediane, ein anderes Gerät oder ein früherer Lauf. Alle Prozentwerte rechnen sofort um. Der gezeigte Lauf lässt sich dort auch als eigene Referenz festlegen; die bisherige kommt ins Archiv.
+• Neu, Ergebnis: aufgeschlüsselte Startzeit unten auf der Übersicht und als eigene Seite der Details, mit Bedeutung der Phasen und den Programmen, die den Start verzögern.
+• Neu, Ergebnis: Steckbrief mit den wichtigsten Angaben zu Gerät, Windows und Messung als erste Seite der Details.
+• Messwerte: Spalte „Typisch“ (gegen den üblichen Wert der Hardwareklasse) und Tabelle aller Laufwerke. Ein Klick auf einen Messwert zeigt Rang und letzte Läufe dieses Werts.
+• Sensoren und Befunde: Dauer, Hardwarefehler, Drosselung und Abkühlung des Lasttests; Herstellerseiten aus Befunden öffnen per Knopf.
+• Behoben, Startfenster: Bei Skalierung ab 150 % waren Texte abgeschnitten und gestaucht. Alle Maße wachsen jetzt mit.
+• Behoben, Benchmark: Der Anteil der Mikroruckler zählte im Vergleich der Grafik mit, und zwar verkehrt herum (Beispiel: 80 statt 94 %). Er zählt nicht mehr. Gemessene Werte und Punkte ändern sich nicht.
+• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer.
+
 VERSION 4.20  (31.12.2026)  VORABVERSION: ENERGIE, VOLLSTÄNDIGER VERGLEICH UND RAM-ANGABEN
 ==========================================================================================
 • Neu, Ergebnis: Ansicht Energie mit Stromverbrauchsrechner (Netzteil, Stunden je Tag, Strompreis), Aufschlüsselung je Bauteil, Auslastung des Netzteils, Effizienz und Akku. Die Werte sind aus gemessener Leistung geschätzt und so gekennzeichnet.

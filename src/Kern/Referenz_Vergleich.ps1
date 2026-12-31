@@ -369,6 +369,10 @@ function Get-ReferenceRows {
 
 function Get-RefPct([string]$RefKey, [double]$Wert, [switch]$LowerBetter) {
     if (-not $RefKey -or -not $script:Ref -or -not $script:Ref.Werte.ContainsKey($RefKey)) { return $null }
+    # ab v4.21: Der Anteil der Mikroruckler ist keine Leistung. Bis v4.20 zählte er im Grafikwert mit, und zwar verkehrt
+    # herum: 1,7 % Ruckler gegen 22 % in der Referenz galten als 8 % der Leistung und drückten die Grafik von 94 auf 80 %.
+    # Umgekehrt gerechnet ginge das Verhältnis nahe null gegen unendlich, deshalb entfällt der Vergleich ganz.
+    if ($RefKey -match '\|STUTTER(REL)?$') { return $null }
     $r = [double]$script:Ref.Werte[$RefKey]
     if ($r -le 0 -or $Wert -le 0) { return $null }
     if ($LowerBetter) { return [int][math]::Round($r / $Wert * 100.0) }

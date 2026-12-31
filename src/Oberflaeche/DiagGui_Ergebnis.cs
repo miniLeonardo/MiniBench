@@ -30,6 +30,8 @@ public partial class DiagGui
         public bool HatVergleich;                                            // Prozentwerte je Gruppe liegen vor
         public string RefName = "", Html = "", Ordner = "", Ki = "", Datum = "", Dauer = "";
         public int Score;
+        // ab v4.21: Referenz, auf die Pct umgerechnet ist (null = Referenz des Laufs), und die Werte des Laufs selbst
+        public Referenz Ref; public Dictionary<string, double> PctLauf; public string RefLauf = "";
         // ab v4.19, erst beim Anzeigen gefüllt (Vervollstaendige)
         public bool Voll;
         public List<BefundInfo> Infos = new List<BefundInfo>();              // alle Befunde mit Erklärung, kritische zuerst
@@ -57,12 +59,12 @@ public partial class DiagGui
     internal ErgebnisDaten ergEigen;                                         // letzter Lauf dieses PCs (Eintrag "Ergebnis" der Seitenleiste)
     internal int ergebnisPage = -1, ergebnisAufbauten;
     internal NavItem navErgebnis;
-    // Zustand von Eintrag und Band für Tests: Visible eines Elements ist falsch, solange das Fenster nicht angezeigt wird
-    internal bool ergebnisNavSichtbar, bandErgGezeigt;
+    // Zustand des Eintrags für Tests: Visible eines Elements ist falsch, solange das Fenster nicht angezeigt wird
+    internal bool ergebnisNavSichtbar;
     bool ergVeraltet, ergBewegung;
     // Zustand der Ansichten; gilt bis zum Wechsel auf einen anderen Lauf
-    internal int ergBefund, ergAbschnitt;
-    internal string ergKomponente = "CPU", ergLaufwerk = "", ergFilter = "";
+    internal int ergBefund, ergAbschnitt = -1;                               // Abschnitt der Details, -1 = der erste
+    internal string ergKomponente = "CPU", ergLaufwerk = "", ergFilter = "", ergMess = "";   // ergMess: Messwert für Rang und Verlauf, leer = Hauptwert
     internal bool ergSensorLast = true, ergRohtext;
 
     Control BuildResultDashboard()
@@ -80,7 +82,10 @@ public partial class DiagGui
         btnErgWeiter = UI.Secondary("Weitergeben ...");
         btnErgWeiter.Click += delegate { ZeigeWeitergeben(); };
         Tip(btnErgWeiter, "Speichert diesen Lauf als Bericht (HTML oder Text), KI-Datei oder Minibench-Paket, oder öffnet den HTML-Bericht im Browser.");
-        foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
+        btnErgRef = UI.Secondary("Referenz");
+        btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
+        Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
+        foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
 
         ergReiter = new ReiterLeiste(); ergReiter.BackColor = UI.Bg; ergReiter.Tipp = tip;
         string[][] r = new string[][] {
@@ -146,6 +151,9 @@ public partial class DiagGui
                 btnErgWeiter.SetBounds(rx - sw.Width, (h - sw.Height) / 2, sw.Width, sw.Height); rx -= sw.Width + UI.S(8);
                 if (ErgSoll(btnDashAgain)) { btnDashAgain.SetBounds(rx - sa.Width, (h - sa.Height) / 2, sa.Width, sa.Height); rx -= sa.Width + UI.S(8); }
                 btnErgLauf.SetBounds(st.Width + UI.S(12), (h - sl.Height) / 2, sl.Width, sl.Height);
+                // Im schmalen Fenster nennt der Knopf nur "Referenz"; der Name steht im Hinweis beim Überfahren
+                SetzeReferenzKnopf(false); if (rx - btnErgRef.PreferredSize.Width - btnErgLauf.Right < UI.S(190)) SetzeReferenzKnopf(true);
+                Size sr = btnErgRef.PreferredSize; btnErgRef.SetBounds(rx - sr.Width, (h - sr.Height) / 2, sr.Width, sr.Height); rx -= sr.Width + UI.S(8);
                 int mx = btnErgLauf.Right + UI.S(12); lblDashMeta.SetBounds(mx, 0, Math.Max(10, rx - mx - UI.S(4)), h);
                 int y = h + UI.S(10);
                 ergReiter.SetBounds(0, y, w, UI.S(46)); y += ergReiter.Height + gap;
@@ -175,7 +183,7 @@ public partial class DiagGui
         bool frei = curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage);
         content.BackColor = frei ? UI.Bg : UI.Panel; contentHost.BackColor = frei ? UI.Bg : UI.Line;
         foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglReiter, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
-        foreach (Button b in new Button[] { btnErgLauf, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
+        foreach (Button b in new Button[] { btnErgLauf, btnErgRef, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
         if (txtErgRoh != null) { txtErgRoh.BackColor = Mal.Grund; txtErgRoh.ForeColor = UI.Text; }
         foreach (TextBox t in new TextBox[] { txtWatt, txtStdLeer, txtStdVoll, txtPreis }) if (t != null) { t.BackColor = Mal.Grund; t.ForeColor = UI.Text; }
         if (cmbKlasse != null) { cmbKlasse.BackColor = UI.Panel; cmbKlasse.ForeColor = UI.Text; }
@@ -187,22 +195,6 @@ public partial class DiagGui
     {
         if (pct >= 110) return "schneller"; if (pct >= 90) return "gleichauf"; if (pct >= 70) return "etwas langsamer";
         if (pct >= 45) return "langsamer"; return "deutlich langsamer";
-    }
-
-    // Name der Referenz für "100 % = ...": der mit dem Lauf gespeicherte Name, sonst die geltende Auswahl im Benchmark
-    // (bei "Gespeicherte Referenz" der Name der Referenzdatei; bis v4.07 stand dort nur der Text der Auswahl)
-    string RefLabelText()
-    {
-        if (erg != null && erg.RefName.Length > 0) return erg.RefName;
-        if (cmbRef == null || cmbRef.SelectedIndex <= 0)
-        {
-            string[] r = RefDatei("Referenz.json");
-            if (r != null && r[2] != "Median" && r[0].Length > 0) return r[0];
-            string dev = HwIsLaptop ? "Referenz_Notebook.json" : "Referenz_Desktop.json", alt = HwIsLaptop ? "Referenz_Desktop.json" : "Referenz_Notebook.json";
-            foreach (string f in new string[] { dev, alt, "PC-Diagnose-Referenz.json" }) { string[] m = RefDatei(f); if (m != null && m[0].Length > 0) return m[0]; }
-            return "eingebautes Referenzprofil";
-        }
-        return cmbRef.Text.Length > 0 ? cmbRef.Text : "Referenz";
     }
 
     // "Samsung SSD 980 1TB (931,5 GB, NVMe, Healthy); ..." -> eine kurze Pille je Laufwerk
@@ -454,7 +446,7 @@ public partial class DiagGui
 
     void WechsleLauf(ErgebnisDaten d)
     {
-        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = 0; ergKomponente = "CPU"; ergLaufwerk = ""; ergFilter = ""; ergSensorLast = true; ergRohtext = false;
+        erg = d; ergVeraltet = true; ergBewegung = false; ergBefund = 0; ergAbschnitt = -1; ergKomponente = "CPU"; ergLaufwerk = ""; ergMess = ""; ergFilter = ""; ergSensorLast = true; ergRohtext = false;
     }
 
     // Öffnet einen beliebigen Lauf der Datenbank in der Ergebnisseite; ansicht < 0 behält den gewählten Reiter
@@ -495,29 +487,6 @@ public partial class DiagGui
         return m;
     }
     void ZeigeLaufwahl() { if (erg != null) LaufMenue().Show(btnErgLauf, new Point(0, btnErgLauf.Height + UI.S(2))); }
-
-    // "Referenz ändern": Seite Benchmark bei der Wahl der Referenz, darüber das Band "Zurück zum Ergebnis". Das Band
-    // verschwindet beim nächsten Seitenwechsel und beim Start eines Laufs.
-    internal void ZeigeReferenzwahl()
-    {
-        if (running) return;
-        ShowPage(2);
-        if (bandErg != null && erg != null)
-        {
-            SetText(lblBandErg, String.Format("Lauf vom {0}{1}  ·  eine andere Referenz gilt ab dem nächsten Lauf", DatumKurz(erg.Datum),
-                erg.Score > 0 ? "  ·  " + erg.Score.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " Punkte" : ""));
-            bandErg.Visible = true; bandErgGezeigt = true;
-            OrdneModulSeiten();
-        }
-        if (cmbRef != null) { cmbRef.Focus(); content.ScrollControlIntoView(cmbRef); }
-    }
-
-    void VerbergeErgebnisBand()
-    {
-        bandErgGezeigt = false;
-        if (bandErg != null) bandErg.Visible = false;
-        OrdneModulSeiten();
-    }
 
     // "Erneut messen": derselbe Weg wie der Startknopf. Ist kein Modul angehakt (Ergebnis aus der Datenbank nach dem
     // Programmstart), werden die messenden Module des gezeigten Laufs angehakt; Wartung und Optimierung nie von selbst.
@@ -577,7 +546,7 @@ public partial class DiagGui
     {
         if (erg == null || resultDashboard == null) return;
         ergVeraltet = false; ergebnisAufbauten++;
-        Vervollstaendige(erg);
+        Vervollstaendige(erg); WendeReferenzAn(erg);
         SetText(btnErgLauf, DatumKurz(erg.Datum) + "  \u25BE");
         string m = ModuleKurz(erg.Eintrag != null ? erg.Eintrag.Module : erg.Bericht.Module);
         SetText(lblDashMeta, erg.Name + (m.Length > 0 ? ", " + m : "") + (erg.Dauer.Length > 0 ? " in " + erg.Dauer : ""));

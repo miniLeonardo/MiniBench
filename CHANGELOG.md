@@ -2,6 +2,23 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.21 (31.12.2026), Vorabversion
+
+**Dritte Vorabversion.** Die Referenz wird auf der Ergebnisseite gewählt, fehlende Angaben aus dem HTML-Bericht stehen im Fenster, das Startfenster passt bei hoher Skalierung. Die Update-Funktion bietet sie nicht an.
+
+### Neu
+* **Referenz wählen und festlegen:** direkt auf der Ergebnisseite; alle Prozentwerte rechnen sofort um.
+* **Startzeit:** nach BIOS, Windows und Autostart aufgeschlüsselt, auf der Übersicht und in den Details.
+* **Steckbrief:** Gerät, Windows und Messung auf einer Seite.
+
+### Verbessert
+* **Messwerte:** Spalte „Typisch“, Tabelle aller Laufwerke, Rang und letzte Läufe je Messwert.
+* **Sensoren und Befunde:** Gesamtergebnis des Lasttests, Herstellerseiten per Knopf.
+
+### Behoben
+* **Startfenster:** abgeschnittene Texte bei Skalierung ab 150 %.
+* **Grafikvergleich:** Mikroruckler zählten verkehrt herum mit und drückten den Prozentwert.
+
 ## v4.20 (31.12.2026), Vorabversion
 
 **Zweite Vorabversion.** Was HTML-Bericht und Dashboard zeigen, steht jetzt auch im Hauptfenster (Ideen 55 und 56). Die Update-Funktion bietet sie nicht an.

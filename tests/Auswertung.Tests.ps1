@@ -537,3 +537,33 @@ Describe 'Relative Mikroruckler (GPU|STUTTERREL)' {
         $res.MikrorucklerRel | Should -Be 10.0
     }
 }
+
+Describe 'Prozent gegen die Referenz (ab v4.21 in Lauf und Oberfläche)' {
+    BeforeAll {
+        Import-MinibenchTestModule -Functions 'Get-RefPct', 'Get-GeoMean', 'Get-BenchGroup', 'Get-StatusRank' -Setup @'
+$script:BenchHead = @{}; $script:BenchGroupNames = @{}; $script:BenchResults = @(); $script:BenchDisks = @()
+function Set-Probe($Zeilen) {
+    $inv = [Globalization.CultureInfo]::InvariantCulture; $script:Ref = @{ Name = 'Probe'; Werte = @{} }
+    foreach ($z in $Zeilen) { if ($z.Referenz) { $script:Ref.Werte[$z.Schluessel] = [double]::Parse($z.Referenz, $inv) } }
+    $alle = @(foreach ($z in $Zeilen) { [pscustomobject]@{ Gruppe = $z.Schluessel.Split('|')[0]; Key = $z.Schluessel; RefKey = $z.Schluessel; Status = 'OK'; RefPct = (Get-RefPct $z.Schluessel ([double]::Parse($z.Wert, $inv)) -LowerBetter:($z.Schluessel -like '*|Latenz')) } })
+    $script:BenchResults = @($alle | Where-Object { $_.Gruppe -ne 'DISK' })
+    $script:BenchDisks = @([pscustomobject]@{ Status = 'OK'; RefPct = (Get-GeoMean @($alle | Where-Object { $_.Gruppe -eq 'DISK' } | ForEach-Object { $_.RefPct })) })
+    return $alle
+}
+'@
+    }
+    It 'der Anteil der Mikroruckler zählt nicht als Leistung' {
+        $null = MinibenchTest\Set-Probe @([pscustomobject]@{ Schluessel = 'GPU|REND'; Wert = '94'; Referenz = '100' }, [pscustomobject]@{ Schluessel = 'GPU|STUTTER'; Wert = '1.7'; Referenz = '22' })
+        MinibenchTest\Get-RefPct 'GPU|STUTTER' 1.7 | Should -BeNullOrEmpty
+        MinibenchTest\Get-RefPct 'GPU|STUTTERREL' 1.7 | Should -BeNullOrEmpty
+        (MinibenchTest\Get-BenchGroup 'GPU').RefPct | Should -Be 94
+    }
+    It 'die Oberfläche rechnet wie Lauf und Bericht (Referenz.cs)' {
+        $u = Get-GuiUebersetzung; $u.Ok | Should -BeTrue
+        $aus = @(if (Test-IstWindows) { & $u.Exe '-Referenz' (Split-Path $PSScriptRoot) } else { & mono $u.Exe '-Referenz' (Split-Path $PSScriptRoot) })
+        $zeilen = @(Import-Csv -Path (Join-Path $PSScriptRoot 'Daten/Oberflaeche/Referenz.csv') -Delimiter ';' -Encoding UTF8)
+        $ps = @(MinibenchTest\Set-Probe $zeilen); $ps.Count | Should -Be 14
+        foreach ($p in $ps) { $aus | Should -Contain ('WERT;{0};{1}' -f $p.Key, $p.RefPct) }
+        foreach ($g in 'CPU', 'RAM', 'GPU', 'Laufwerke') { $x = (MinibenchTest\Get-BenchGroup $g).RefPct; $x | Should -BeGreaterThan 0; $aus | Should -Contain ('GRUPPE;{0};{1}' -f $g, $x) }
+    }
+}

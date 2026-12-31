@@ -105,6 +105,13 @@ public class DbEntry
         }
         return r;
     }
+    // Klasse je Laufwerk, wie sie der Benchmark einordnet ("NVMe PCIe 4.0 x4"); gleiche Namen wie LaufwerkWerte
+    public Dictionary<string, string> LaufwerkKlassen()
+    {
+        Dictionary<string, string> r = new Dictionary<string, string>(); System.Collections.IEnumerable l = Feld("Laufwerke") as System.Collections.IEnumerable; if (l == null || l is string) return r;
+        foreach (object o in l) { Dictionary<string, object> d = o as Dictionary<string, object>; string n = S(d, "Laufwerk"); if (n.Length > 0) r[n] = S(d, "Klasse"); }
+        return r;
+    }
 
     static string S(Dictionary<string, object> d, string k)
     {

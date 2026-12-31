@@ -10,6 +10,7 @@ public static class GuiSelbsttest
     public static int Main(string[] args)
     {
         if (args.Length > 1 && args[0] == "-Verbrauch") { root = args[1]; return RechneVerbrauch(); }
+        if (args.Length > 1 && args[0] == "-Referenz") { root = args[1]; return RechneReferenz(); }
         if (args.Length > 1 && args[0] == "-LiesBericht") { System.Console.OutputEncoding = System.Text.Encoding.UTF8; return LiesBericht(args[1]); }
         root = args.Length > 0 ? args[0] : "";
         if (args.Length > 1 && args[1].IndexOf('/') > 0) { fallTeil = int.Parse(args[1].Split('/')[0]); fallTeile = int.Parse(args[1].Split('/')[1]); }
@@ -115,6 +116,11 @@ public static class GuiSelbsttest
         Fall("Verbrauch.Modell", VerbrauchModell);
         Fall("Ergebnis.Energie", ErgebnisEnergie);
         Fall("Lauf.StartUndAkku", LaufStartUndAkku);
+        Fall("Ergebnis.Referenz", ErgebnisReferenz);
+        Fall("Ergebnis.Messwertwahl", ErgebnisMesswertwahl);
+        Fall("Ergebnis.Systemstart", ErgebnisSystemstart);
+        Fall("Ergebnis.Lasttest", ErgebnisLasttest);
+        Fall("Befunde.Verweis", BefundeVerweis);
         Fall("Lauf.Weitergeben", LaufWeitergeben);
         Fall("Vorabversion.Kennzeichen", VorabKennzeichen);
         Fall("Wartung.Schnellstart", WartungSchnellstart);
@@ -1331,14 +1337,6 @@ public static class GuiSelbsttest
                 g.ShowPage(3); Ist(!g.navErgebnis.Selected && g.nav[3].Selected, "Wechsel weg");
                 g.ShowPage(g.ergebnisPage);
                 Ist(g.ergebnisAufbauten == 1, "Rückkehr ohne Neuaufbau");
-                // Referenz ändern: Seite Benchmark mit Band, das Band gilt bis zum nächsten Seitenwechsel
-                g.ZeigeReferenzwahl();
-                Ist(g.curPage == 2 && g.bandErgGezeigt, "Seite Benchmark mit Band");
-                Ist(HatText(g.bandErg, "10.11.2026 14:20") && HatText(g.bandErg, "Punkte") && HatText(g.bandErg, "ab dem nächsten Lauf"), "Band nennt Datum, Punktzahl und den Hinweis zur Referenz");
-                g.ZeigeLetztesErgebnis();
-                Ist(g.curPage == g.ergebnisPage && !g.bandErgGezeigt && g.ergebnisAufbauten == 1, "zurück zum Ergebnis, Band weg, kein Neuaufbau");
-                g.ZeigeReferenzwahl(); g.ShowPage(2);
-                Ist(!g.bandErgGezeigt, "Seite Benchmark über die Seitenleiste: ohne Band");
                 // neuer Lauf in der Datenbank: Seite baut einmal neu
                 SchreibeLauf(d, "2026-11-11 09:00", false, true);
                 g.ReloadDb(); g.ShowPage(g.ergebnisPage);
@@ -1529,7 +1527,7 @@ public static class GuiSelbsttest
                 t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count > 0 && t.Contains("74 °C"), "Sensoren: Kurven und Höchstwert");
                 t = Ansicht(g, e, 4); Ist(t.Contains("Stromverbrauch") && t.Contains("fehlen Messwerte"), "Energie: ohne Leistungswerte steht das da");
                 t = Ansicht(g, e, 5); Ist(t.Contains("Geändert seit dem Lauf davor") && t.Contains("21.10.2026 17:36"), "Verlauf: alle Läufe");
-                t = Ansicht(g, e, 6); Ist(t.Contains("Computername") && t.Contains("PC-MUSTER") && g.ergFlaeche.Klicke("Abschnitt 2"), "Details"); t = Gemalt(g.ergFlaeche);
+                t = Ansicht(g, e, 6); Ist(t.Contains("Steckbrief") && g.ergFlaeche.Klicke("Abschnitt 0"), "Details beginnen mit dem Steckbrief"); t = Gemalt(g.ergFlaeche); Ist(t.Contains("Computername") && t.Contains("PC-MUSTER") && g.ergFlaeche.Klicke("Abschnitt 2"), "Details"); t = Gemalt(g.ergFlaeche);
                 Ist(t.Contains("Seriennummer") && t.Contains("in Ordnung") && !t.Contains("FriendlyName") && !t.Contains("Healthy"), "Tabellen mit deutschen Spalten und Werten");
                 Ist(g.ergebnisAufbauten > 0 && g.erg.Ordner.Length > 0 && g.erg.Html.Length == 0, "kein HTML-Bericht nötig");
                 e = Lauf(g, "2026-11-08 09:00"); for (int a = 0; a < 7; a++) t = Ansicht(g, e, a);
@@ -1648,6 +1646,7 @@ public static class GuiSelbsttest
                 "Zeitraum                  Volle Ladung mWh Design mWh Verschleiß %\r\n--------                  ---------------- ---------- ------------\r\n2024-03-04 bis 2024-03-12 42.158           42.158     0,0         \r\n2026-11-18 bis 2026-11-18 21.460           21.460     0,0         \r\n", new System.Text.UTF8Encoding(true));
             LaufBericht b = LaufBericht.Lade(o); BerichtStart t = b.Systemstart; Ist(t.Da && t.Gesamt == 1034.7 && t.Bios == 11.1 && t.Kernel == 9.1 && t.Desktop == 14.5, "Startzeit: " + t.Gesamt + ", " + t.Bios);
             Ist(t.Bremsen.Count == 2 && t.Bremsen[0].Key == "Steam.exe" && t.Bremsen[1].Value == 55.7, "Programme mit langem Start, gleiche zusammengefasst: " + t.Bremsen.Count);
+            Ist(t.Windows == 23.6 && t.BisDesktop == 20.2 && t.Starts.Count == 1 && t.Starts["MsMpEng.exe"] == 2, "Windows gesamt, Desktop, Zahl der Starts: " + t.Windows + ", " + t.BisDesktop + ", " + t.Starts.Count);
             Ist(b.Akkus.Count == 1 && b.Akkus[0].Design == 42.158 && b.Akkus[0].Verlauf.Count == 2 && b.Akkus[0].Verlauf[1].Value == 21.46 && b.Akkus[0].Widerspruch, "Akku mit Verlauf und widersprüchlicher Angabe: " + b.Akkus.Count);
             string kopf = "Laufwerk     Verschleiß %\r\n--------     ------------\r\n", smart = s + "\r\n  SMART-DATEN (SMARTMONTOOLS)\r\n" + s + "\r\nLaufwerk            Restleben %\r\n--------            -----------\r\n";
             string platte = s + "\r\n  DATENTRÄGER UND VOLUMES\r\n" + s + "\r\n--- Zuverlässigkeitszähler (Windows Storage) -------------------------------------------------------\r\n" + kopf + "SSD Eins              100\r\nSSD Zwei               12\r\n\r\n";
@@ -1726,6 +1725,127 @@ public static class GuiSelbsttest
     {
         string[] z = System.IO.File.ReadAllLines(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(root, "tests"), "Daten"), "Oberflaeche"), "Verbrauch.csv"));
         for (int i = 1; i < z.Length; i++) { VerbrauchStufe v = VerbrauchFall(z[i].Split(';')); System.Console.WriteLine(System.String.Format(System.Globalization.CultureInfo.InvariantCulture, "VERBRAUCH|{0}|{1}|{2}|{3}", i, v.DC, v.AC, v.Eta)); } return 0;
+    }
+
+    // Aufruf mit -Referenz <Projektordner>: Prozent je Messwert und je Gruppe aus Referenz.csv für den Vergleich mit PowerShell
+    static int RechneReferenz()
+    {
+        System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture; DbEntry e = new DbEntry(); Referenz r = new Referenz();
+        string[] z = System.IO.File.ReadAllLines(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(System.IO.Path.Combine(root, "tests"), "Daten"), "Oberflaeche"), "Referenz.csv"));
+        for (int i = 1; i < z.Length; i++) { string[] s = z[i].Split(';'); e.Werte[s[0]] = double.Parse(s[1], inv); if (s[2].Length > 0) r.Werte[s[0]] = double.Parse(s[2], inv); }
+        foreach (System.Collections.Generic.KeyValuePair<string, double> w in e.Werte) { double p = r.Prozent(w.Key, w.Value); System.Console.WriteLine("WERT;" + w.Key + ";" + (double.IsNaN(p) ? "" : p.ToString(inv))); }
+        foreach (System.Collections.Generic.KeyValuePair<string, double> g in r.Gruppen(e)) System.Console.WriteLine("GRUPPE;" + g.Key + ";" + g.Value.ToString(inv)); return 0;
+    }
+
+    // ab v4.21: Referenz auf der Ergebnisseite wählen, festlegen und aufheben
+    static void ErgebnisReferenz()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-08 09:00", true, true); SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            string db = System.IO.Path.Combine(d, "Datenbank"), refDatei = System.IO.Path.Combine(d, "Referenz.json"), archiv = System.IO.Path.Combine(System.IO.Path.Combine(d, "Archiv"), "Referenz");
+            foreach (string f in System.IO.Directory.GetFiles(db, "*20261108*.json")) System.IO.File.WriteAllText(f, System.IO.File.ReadAllText(f).Replace("32433", "16216.5").Replace("3086", "1543"));
+            string alt;
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.ZeigeLetztesErgebnis(); DbEntry frueher = Lauf(g, "2026-11-08 09:00");
+                Ist(g.refWahl == DiagGui.REF_LAUF && g.erg.Pct["CPU"] == 103 && g.btnErgRef.Text.Contains("Referenz: Median Desktop-PCs"), "Vorgabe: Referenz der Messung: " + g.btnErgRef.Text);
+                using (ContextMenu m = g.ReferenzMenue())
+                {
+                    Ist(m.MenuItems.Count == 11 && m.MenuItems[0].Checked && m.MenuItems[0].Text.Contains("Median Desktop-PCs"), "Menü: " + m.MenuItems.Count);
+                    Ist(!m.MenuItems[1].Enabled && !m.MenuItems[2].Enabled && m.MenuItems[6].MenuItems.Count == 1 && m.MenuItems[8].Enabled && !m.MenuItems[9].Enabled, "nur wählbar, was es gibt");
+                    m.MenuItems[6].MenuItems[0].PerformClick();
+                }
+                Ist(g.refWahl == frueher.Path && g.erg.Pct["CPU"] == 200 && g.erg.Pct["RAM"] == 100 && g.erg.Pct["GPU"] == 100, "anderer Lauf als Referenz: CPU " + g.erg.Pct["CPU"]);
+                string t = Ansicht(g, g.erg.Eintrag, 2); Ist(t.Contains("200 %"), "Messwerte rechnen mit: " + t); string name; Ist(g.GruppenGegen(g.erg.Eintrag, out name)["CPU"] == 200, "Datenbank und Seite Benchmark zeigen dasselbe");
+                g.SetzeReferenz(DiagGui.REF_LAUF); Ist(g.erg.Pct["CPU"] == 103 && g.erg.Pct["GPU"] == 237, "zurück zur Referenz der Messung");
+                Ist(g.SpeichereReferenz(frueher) == "" && System.IO.File.Exists(refDatei) && !System.IO.Directory.Exists(archiv) && g.refWahl == DiagGui.REF_GESPEICHERT && g.erg.Pct["CPU"] == 200, "eigene Referenz festgelegt und gewählt");
+                alt = System.IO.File.ReadAllText(refDatei); Ist(g.SpeichereReferenz(Lauf(g, "2026-11-10 14:20")) == "" && g.erg.Pct["CPU"] == 100, "neue Referenz gilt sofort");
+                string[] a = System.IO.Directory.GetFiles(archiv); Ist(a.Length == 1 && System.IO.File.ReadAllText(a[0]) == alt, "die bisherige Referenz liegt unverändert im Archiv");
+            }
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.ZeigeLetztesErgebnis(); Ist(g.refWahl == DiagGui.REF_GESPEICHERT && g.erg.Pct["CPU"] == 100, "Wahl gilt nach dem Neustart");
+                Ist(g.EntferneReferenz() == "" && !System.IO.File.Exists(refDatei) && System.IO.Directory.GetFiles(archiv).Length == 2, "aufgehoben, Datei im Archiv");
+                Ist(g.erg.Pct["CPU"] == 103 && g.erg.RefName.StartsWith("Median Desktop-PCs"), "ohne gespeicherte Referenz gilt die der Messung");
+                g.SetzeReferenz("C:\\gibt\\es\\nicht.json"); Ist(g.erg.Pct["CPU"] == 103, "gelöschter Lauf als Referenz: die der Messung");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.21: Ein Klick auf einen Messwert zeigt Rang und Verlauf dieses Werts
+    static void ErgebnisMesswertwahl()
+    {
+        string d = NeuerDatenordner();
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                Ansicht(g, Lauf(g, "2026-11-10 14:20"), 2); Ist(g.ergFlaeche.Klicke("Messwert CPU|ST") && g.ergMess == "CPU|ST" && Gemalt(g.ergFlaeche).Contains("3.086"), "Messwert gewählt: " + g.ergMess);
+                Ist(!g.ergFlaeche.Klicke("Messwert CPU|ST") && g.ergFlaeche.Klicke("Messwert CPU|MT"), "gewählter Wert ist nicht noch einmal anklickbar");
+                foreach (int b in new int[] { 520, 900, 1500 }) { g.ergFlaeche.Width = b; Ist(Gemalt(g.ergFlaeche).Contains("32.433"), "Breite " + b); }
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    static void ErsetzeBericht(string ordner, string anhang)
+    {
+        string f = System.IO.Path.Combine(ordner, "Diagnosebericht.txt"); string t = System.IO.File.ReadAllText(f, System.Text.Encoding.UTF8).TrimEnd(), kopf = anhang.Substring(0, anhang.IndexOf("---", System.StringComparison.Ordinal) < 0 ? 0 : anhang.IndexOf("---", System.StringComparison.Ordinal));
+        // Gibt es den Abschnitt schon, kommt der neue Block an seinen Anfang
+        int i = kopf.Length > 0 ? t.IndexOf(kopf, System.StringComparison.Ordinal) : -1; System.IO.File.WriteAllText(f, i >= 0 ? t.Substring(0, i) + anhang + "\r\n" + t.Substring(i + kopf.Length) : t + "\r\n\r\n" + anhang, new System.Text.UTF8Encoding(true));
+    }
+
+    // ab v4.21: aufgeschlüsselte Startzeit auf der Übersicht und als Seite der Details, Steckbrief
+    static void ErgebnisSystemstart()
+    {
+        string d = NeuerDatenordner(), s = new string('=', 100);
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); SchreibeLauf(d, "2026-11-08 09:00", true, true); SchreibeLauf(d, "2026-11-07 09:00", true, true); SchreibeBericht(d, "2026-11-07 09:00", "txt");
+            string kopf = s + "\r\n  SYSTEM UND BETRIEBSSYSTEM\r\n" + s + "\r\n--- System-Startzeit ---------------------------------------------------------------------------------\r\n";
+            ErsetzeBericht(SchreibeBericht(d, "2026-11-10 14:20", "txt"), kopf + "Gesamte Startzeit     : 34,7 s bis Bereitschaft (Windows: 23,6 s, Kernel: 9,1 s, Desktop: 14,5 s, BIOS: 11,1 s)\r\nAutostart-Verzögerer  : 2 Anwendung(en) >= 1,0 s\r\n    Steam.exe: 60,2 s\r\n    MsMpEng.exe: 55,7 s (längster von 2 Starts)\r\n");
+            ErsetzeBericht(SchreibeBericht(d, "2026-11-08 09:00", "txt"), kopf + "Gesamte Startzeit     : 1.034,7 s bis Bereitschaft (Windows: 23,6 s, Kernel: 9,1 s, Desktop: 14,5 s, BIOS: 1.011,1 s)\r\n");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                DbEntry e = Lauf(g, "2026-11-10 14:20"); string t = Ansicht(g, e, 0);
+                Ist(t.Contains("Systemstart in 34,7 s") && t.Contains("BIOS 11,1 s (32 %)") && t.Contains("Autostart und Dienste 14,5 s (42 %)") && t.Contains("Desktop sichtbar nach 20,2 s"), "Übersicht mit Phasen: " + t);
+                Ist(g.ergFlaeche.Klicke("Systemstart") && g.ergAbschnitt == g.DetailIndex("Systemstart"), "Verweis zu den Details"); t = Gemalt(g.ergFlaeche);
+                Ist(t.Contains("Alles geladen nach") && t.Contains("Programme mit langem Start") && t.Contains("längster von 2 Starts") && t.Contains("Selbsttest der Hardware"), "Details: " + t);
+                g.ergAbschnitt = -1; t = Ansicht(g, e, DiagGui.ANS_DETAILS); Ist(g.ergAbschnitt == g.DetailIndex("Steckbrief") && t.Contains("Steckbrief") && t.Contains("Diagnose + Benchmark"), "Steckbrief zuerst: " + t);
+                for (int i = 0; i < g.DetailAnzahl; i++) { g.ergAbschnitt = i; Ist(Gemalt(g.ergFlaeche).Length > 0, "Abschnitt " + i); }
+                t = Ansicht(g, Lauf(g, "2026-11-08 09:00"), 0); Ist(t.Contains("ungewöhnlich lang"), "Hinweis auf offenes BIOS-Menü: " + t);
+                t = Ansicht(g, Lauf(g, "2026-11-07 09:00"), 0); Ist(!t.Contains("Systemstart in") && g.DetailIndex("Systemstart") == -1, "ohne Messung keine Karte");
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    // ab v4.21: Dauer, Hardwarefehler, Drosselung und Abkühlung unter den Komponenten
+    static void ErgebnisLasttest()
+    {
+        string d = NeuerDatenordner(), s = new string('=', 100);
+        try
+        {
+            SchreibeLauf(d, "2026-11-10 14:20", true, true); string o = SchreibeBericht(d, "2026-11-10 14:20", "txt");
+            ErsetzeBericht(o, s + "\r\n  LASTTEST (CPU 2 MIN.)\r\n" + s + "\r\nGesamtdauer: 00:02:01, WHEA-Ereignisse: 0\r\n\r\nKomponente Status Ergebnis\r\n---------- ------ --------\r\nCPU        OK     4 Threads, 0 Rechenfehler\r\n\r\n  Prozessor       : 00:02:01, 4 Threads, 0 Rechenfehler\r\n\r\nDrosselnachweis:\r\n  Ergebnis: kein veränderlicher Taktwert verfügbar\r\nAbkühlung: 33 s nach Lastende 31 °C, 26 K unter dem Höchstwert\r\n");
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                string t = Ansicht(g, Lauf(g, "2026-11-10 14:20"), 3); if (!t.Contains("Ergebnis des Lasttests")) { g.ergFlaeche.Klicke("Lasttest"); t = Gemalt(g.ergFlaeche); }
+                Ist(t.Contains("Ergebnis des Lasttests") && t.Contains("2:01") && t.Contains("keine Hardwarefehler") && t.Contains("Kein veränderlicher Taktwert") && t.Contains("26 K unter dem Höchstwert"), "Lasttest: " + t);
+            }
+        }
+        finally { Raeume(d); }
+    }
+
+    static void BefundeVerweis()
+    {
+        Ist(DiagGui.BefundVerweis("BIOS prüfen: https://www.example.com/support/x570.") == "https://www.example.com/support/x570", "Adresse ohne Satzpunkt");
+        Ist(DiagGui.BefundVerweis("siehe (http://example.com/a?b=1)") == "http://example.com/a?b=1", "Adresse in Klammern");
+        foreach (string x in new string[] { "", "ohne Adresse", "file:///C:/Windows/notepad.exe", "ms-settings:about", "https://" }) Ist(DiagGui.BefundVerweis(x) == "", "kein Verweis: " + x);
     }
 
     // Aufruf mit -LiesBericht <Ordner>: Kennzahlen eines echten Berichts für die Gesamtläufe (tests/Lauf.Tests.ps1)

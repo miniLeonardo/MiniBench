@@ -86,6 +86,28 @@ Describe 'Launcher, Startfenster und Anwendungsmanifest' {
         $cmd | Should -Match 'LEOSMINIBENCH_BEREIT'
         $cmd | Should -Match 'csc\.exe'
     }
+    It 'Startfenster zeigt bei <Prozent> % Skalierung alle Texte vollständig und ohne Überschneidung (ab v4.21)' -ForEach @(@{ Prozent = 100 }, @{ Prozent = 150 }, @{ Prozent = 200 }, @{ Prozent = 300 }) {
+        if (-not (Test-IstWindows)) { Set-ItResult -Skipped -Because 'Startfenster braucht Windows'; return }
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        if (-not ('Splash' -as [type])) {
+            $m = [regex]::Match($cmd, '(?s)class Splash : Form\s*\{.+?\r?\n\}\r?\n'); $m.Success | Should -BeTrue
+            Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition ('using System; using System.Collections.Generic; using System.Drawing; using System.IO; using System.Reflection; using System.Runtime.InteropServices; using System.Windows.Forms; public ' + $m.Value)
+        }
+        $f = New-Object Splash '4.21 Vorabversion', ([single]($Prozent / 100))
+        try {
+            $f.SetVersion('4.20', 'LMB.exe ist Version 4.21 Vorabversion, daneben liegt Skript 4.20 Vorabversion.')
+            $f.SetStatus('Skript geladen (neben exe, Version 4.20 Vorabversion, exe 4.21 Vorabversion), Module werden gelesen', 60)
+            $da = @($f.Felder | Where-Object { $_.Text }); $da.Count | Should -Be 4
+            $rand = New-Object Drawing.Rectangle 0, 0, $f.ClientSize.Width, $f.ClientSize.Height
+            for ($i = 0; $i -lt $da.Count; $i++) {
+                $n = [Windows.Forms.TextRenderer]::MeasureText($da[$i].Text, $da[$i].Schrift, (New-Object Drawing.Size $da[$i].Platz.Width, 9999), [Splash]::Art($da[$i]))
+                $n.Width | Should -BeLessOrEqual $da[$i].Platz.Width -Because $da[$i].Text
+                $n.Height | Should -BeLessOrEqual $da[$i].Platz.Height -Because $da[$i].Text
+                $rand.Contains($da[$i].Platz) | Should -BeTrue -Because $da[$i].Text
+                for ($k = 0; $k -lt $i; $k++) { $da[$i].Platz.IntersectsWith($da[$k].Platz) | Should -BeFalse -Because $da[$i].Text }
+            }
+        } finally { $f.Dispose() }
+    }
     It 'Launcher setzt Argumente nach den Regeln von CommandLineToArgvW zusammen' {
         if (-not ('MinibenchLauncherQuote' -as [type])) {
             $m = [regex]::Match($cmd, '(?s)static string Quote\(string s\)\s*\{.+?\r?\n    \}')

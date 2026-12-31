@@ -1,0 +1,59 @@
+﻿LEOS MINIBENCH 4.21 (VORABVERSION): ÄNDERUNGEN
+==============================================
+
+Auftrag vom 31.12.2026 nach der Durchsicht von 4.20: Referenz auf der Ergebnisseite festlegen, ohne in die Datenbank zu
+wechseln; fehlende Angaben aus dem HTML-Bericht, vor allem die aufgeschlüsselte Startzeit; Startfenster bei hoher
+Skalierung abgeschnitten. Das Design der Übersicht bleibt auf Wunsch, wie es ist. Messverfahren und Ereignisarten sind
+unverändert; Benchmark- und Lasttestwerte bleiben vergleichbar ($script:MessreiheAb unverändert).
+
+
+1. REFERENZ (DiagGui_ErgebnisReferenz.cs, Referenz.cs)
+  Wahl                        Knopf "Referenz" im Kopf der Ergebnisseite, auch über den Bogen "Gesamt" und den Spaltenkopf
+                              "Gegen Referenz". Referenz der Messung (Vorgabe), eigene Referenz, Mediane, anderes Gerät,
+                              früherer Lauf.
+  Wirkung                     Sofort für alle gezeigten Läufe in Ergebnis, Datenbank und auf der Seite Benchmark, dazu als
+                              Vorgabe für die nächste Messung. Die Wahl bleibt nach dem Neustart erhalten.
+  Festlegen                   "Diesen Lauf als eigene Referenz festlegen" und "Eigene Referenz aufheben". Die bisherige
+                              Referenz.json kommt nach Archiv\Referenz.
+  Rechnung                    Die Oberfläche rechnet jetzt selbst, wie Get-RefPct und Get-BenchGroup. Ein Test vergleicht
+                              beide Fassungen mit denselben Werten.
+
+2. ANGABEN AUS DEM HTML-BERICHT
+  Startzeit                   BIOS, Windows bis zum Desktop, Autostart und Dienste mit Sekunden und Anteil, Bedeutung der
+                              Phasen, Programme mit langem Start. Hinweis bei einer BIOS-Zeit ab 90 s (BIOS-Menü offen).
+  Steckbrief                  Erste Seite der Details, aus dem Überblick der KI-Datei und dem Kopf des Textberichts.
+  Messwerte                   Spalte "Typisch", Tabelle "Alle Laufwerke", Rang und letzte Läufe für jeden Messwert.
+  Lasttest                    Dauer, Hardwarefehler (WHEA), Drosselnachweis und Abkühlung.
+  Befunde                     Knopf "Herstellerseite öffnen", wenn der Befund eine Adresse nennt (nur http und https).
+  Zuverlässigkeit             Gründe für den Index im Hinweis beim Überfahren.
+
+3. STARTFENSTER (Bauen.cmd, Klasse Splash)
+  Skalierung                  Zeichnet sich selbst; Fenster, Abstände, Schrift und Symbol wachsen mit der Skalierung des
+                              Bildschirms, auf dem der Mauszeiger steht. Lange Texte brechen um, das Fenster wächst mit.
+  Symbol                      Symbol.png mit 256 statt 96 Bildpunkten, damit es bei 250 % scharf bleibt.
+
+
+GEFUNDEN UND BEHOBEN
+  Startfenster: Nur die Schrift wuchs mit der Skalierung, Fenster und Felder blieben bei festen Bildpunkten. Ab 150 % waren
+  Texte abgeschnitten und lagen übereinander.
+  Grafik gegen Referenz: Der Anteil der Mikroruckler (GPU|STUTTER) zählte als Leistung, mehr Ruckler galten als besser.
+  1,7 % gegen 22 % in der Referenz ergab 8 % und drückte die Grafik eines Laufs von 94 auf 80 %. Er zählt nicht mehr.
+  Das Band "Zurück zum Ergebnis" auf der Seite Benchmark ist entfallen; der Wechsel dorthin ist nicht mehr nötig.
+
+
+GRENZEN
+  Mit einem Lauf gespeicherte Prozentwerte bleiben, wie sie sind ("Referenz der Messung"). Wer die berichtigte Grafik eines
+  älteren Laufs sehen will, wählt eine andere Referenz, etwa den Median.
+  Der HTML-Bericht behält die Referenz, mit der gemessen wurde.
+  Eine aufgehobene eigene Referenz holt der nächste Abgleich zurück, wenn sie noch auf dem Netzlaufwerk liegt. Die Rückfrage
+  weist darauf hin.
+  Startfenster geprüft als Bild mit 100, 150, 200, 250 und 300 %, nicht auf einem Bildschirm mit dieser Skalierung.
+
+
+UMSTIEG
+  Nichts zu tun. Ein Wechsel zurück auf 4.18 ist möglich; ältere Versionen übergehen die Einstellung "Referenz".
+
+
+QUELLEN
+  Vergleich des HTML-Berichts mit der Oberfläche, Kopie des Datenordners (alle Läufe in jeder Ansicht geöffnet),
+  Nachrechnung der Prozentwerte an der Datenbank, Aufnahmen hell und dunkel, Deck-Karte 308.

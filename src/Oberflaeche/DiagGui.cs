@@ -354,6 +354,7 @@ public partial class DiagGui : Form
         AutoScaleDimensions = new SizeF(96f, 96f); AutoScaleMode = AutoScaleMode.Dpi;
         bool isDark = LoadThemePreference();
         LoadPsuPreference();
+        LadeReferenzwahl();
         LoadAkzentPreference();
         UI.SetTheme(isDark);
         try { SetPreferredAppMode(isDark ? 2 : 0); } catch { }
@@ -792,7 +793,7 @@ public partial class DiagGui : Form
         Tip(cmbGpuSel, "Welche Grafikeinheiten der Rendertest belastet: alle, nur die Grafikkarte, nur die Prozessorgrafik oder eine bestimmte. Gilt für Benchmark und Lasttest.");
         Tip(cmbGpuRes, "Auflösung des Rendertests. Bilder/s sind nur bei gleicher Auflösung vergleichbar, die Punktzahl auch über Auflösungen.");
         Tip(cmbGpuShow, "Fenster: Vorschau des Rendertests. Vollbild: erste Grafikeinheit im Vollbild. Ohne Anzeige: misst unsichtbar (Esc entfällt).");
-        Tip(cmbRef, "System oder Medianwert, gegen den die Messungen in Prozent angegeben werden (100 % = Referenz). Gespeicherte Referenz: die eigene Referenz (Referenz.json, festgelegt in der Datenbank), sonst der gespeicherte Median der Geräteklasse; Median: aus allen passenden Läufen der Datenbank.");
+        Tip(cmbRef, "System oder Medianwert, gegen den die Messungen in Prozent angegeben werden (100 % = Referenz). Gespeicherte Referenz: die eigene Referenz (Referenz.json, festgelegt auf der Ergebnisseite oder in der Datenbank), sonst der gespeicherte Median der Geräteklasse; Median: aus allen passenden Läufen der Datenbank. Gilt sofort für alle gezeigten Ergebnisse und für die nächste Messung.");
         Tip(btnUpdateMed, "Berechnet die Median-Referenzen für alle Systeme, Notebooks und Desktops aus der Datenbank neu und speichert sie als Referenz_Median.json, Referenz_Notebook.json und Referenz_Desktop.json. Die eigene Referenz (Referenz.json) bleibt unverändert.");
         // Lasttest
         Tip(chkLCpu, lastTips[0]);
@@ -881,8 +882,6 @@ public partial class DiagGui : Form
         Bitmap vorher = (i != curPage && content != null && i != versionPage && curPage != versionPage) ? Ueberblendung.Aufnahme(content) : null;
         curPage = i;
         SetzeNavWahl(); SetzeSeitengrund();
-        // Band "Zurück zum Ergebnis" der Seite Benchmark gilt nur bis zum nächsten Seitenwechsel
-        if (bandErgGezeigt) VerbergeErgebnisBand();
         content.AutoScrollPosition = new Point(0, 0);
         for (int k = 0; k < pages.Count; k++) pages[k].Visible = (k == i);
         if (i == ergebnisPage) ErgebnisSeiteGezeigt();

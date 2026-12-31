@@ -20,10 +20,7 @@ public partial class DiagGui
     internal List<LaufwerkZeile> diskZeilen = new List<LaufwerkZeile>();
     // Sichtbarkeit der Bereiche unter Grafik und Laufwerken als eigener Zustand (für Tests ohne angezeigtes Fenster)
     internal bool subGpuOffen, subDiskOffen;
-    LinkLabel lnkBenchAll, lnkBenchNone, lnkRefDb, lnkLetztes, lnkBandErg;
-    // Band "Zurück zum Ergebnis": erscheint, wenn die Seite über "Referenz ändern" der Ergebnisseite geöffnet wurde
-    internal Panel bandErg;
-    Label lblBandErg;
+    LinkLabel lnkBenchAll, lnkBenchNone, lnkRefDb, lnkLetztes;
     ZeilenKarte karteLetztes;
     Label lblLetztScore, lblLetztDatum;
     FlowLayoutPanel pnlLetztWerte;
@@ -32,16 +29,6 @@ public partial class DiagGui
     {
         FlowLayoutPanel f = Page("Benchmark", "Misst die Leistung der gewählten Komponenten und vergleicht sie mit der Referenz und mit früheren Läufen.", 2);
         benchSeite = NeueModulSeite(f);
-        bandErg = new Panel(); bandErg.BackColor = UI.AccentSoft; bandErg.Height = UI.S(34); bandErg.Margin = new Padding(0, 0, 0, UI.S(UI.Abstand3)); bandErg.Visible = false;
-        lnkBandErg = new LinkLabel(); lnkBandErg.Text = "\u2190  Zurück zum Ergebnis"; lnkBandErg.AutoSize = true; lnkBandErg.Font = new Font("Segoe UI Semibold", UI.SchriftText);
-        lnkBandErg.LinkColor = UI.Accent; lnkBandErg.ActiveLinkColor = UI.AccentHover; lnkBandErg.LinkBehavior = LinkBehavior.HoverUnderline; lnkBandErg.BackColor = Color.Transparent; lnkBandErg.Location = new Point(UI.S(12), UI.S(8));
-        lnkBandErg.LinkClicked += delegate { ZeigeLetztesErgebnis(); };
-        Tip(lnkBandErg, "Kehrt zur Ergebnisseite zurück. Die dort gezeigten Prozentwerte gehören zur Referenz des Laufs; eine andere Referenz gilt ab dem nächsten Lauf.");
-        lblBandErg = Lbl("", UI.SchriftText, false, UI.Text); lblBandErg.Location = new Point(UI.S(190), UI.S(8));
-        bandErg.Controls.Add(lnkBandErg); bandErg.Controls.Add(lblBandErg);
-        lnkBandErg.SizeChanged += delegate { lblBandErg.Left = lnkBandErg.Right + UI.S(14); };
-        f.Controls.Add(bandErg); f.Controls.SetChildIndex(bandErg, 0); benchSeite.Voll.Add(bandErg);
-
         ZeilenKarte km = benchSeite.Karte("Messungen", true);
         lnkBenchAll = KartenVerweis("Alle an"); lnkBenchNone = KartenVerweis("Alle aus");
         km.KopfRechts.Controls.Add(lnkBenchAll); km.KopfRechts.Controls.Add(lnkBenchNone);
@@ -94,23 +81,16 @@ public partial class DiagGui
         cmbRef = Combo(300, new string[0], 0); cmbRef.Margin = new Padding(0, 0, 0, UI.S(6)); kr.Zeile(cmbRef);
         lblRefState = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblRefState.Margin = new Padding(0, 0, 0, UI.S(8)); kr.Frei(lblRefState);
         btnUpdateMed = UI.Secondary("Median aktualisieren"); btnUpdateMed.Margin = new Padding(0, 0, 0, UI.S(8));
-        btnUpdateMed.Click += delegate {
-            if (running) return;
-            // ab v4.06: Ergebnis aus @@RESULT und den Zeilen des Arbeitsprozesses. Bis v4.05 suchte die Oberfläche eine eigene
-            // Statuszeile, die nie gesendet wurde, und meldete immer "Aktualisierung fehlgeschlagen", auch wenn die
-            // Dateien geschrieben waren.
-            List<string> lines;
-            string res = RunHelperPumped("-MedianAktualisieren", out lines, 180);
-            MessageBox.Show(this, MedianErgebnisText(res, lines), "Median-Referenz", MessageBoxButtons.OK, res.Length > 0 && !res.StartsWith("Keine") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-            FillRefLists(); UpdateRefState();
-        };
+        btnUpdateMed.Click += delegate { AktualisiereMedian(); };
         kr.Frei(btnUpdateMed);
         cmbRef.SelectedIndexChanged += delegate { UpdateRefState(); };
+        // ab v4.21 gilt eine Wahl von Hand sofort auch für die gezeigten Ergebnisse (vorher erst ab dem nächsten Lauf)
+        cmbRef.SelectionChangeCommitted += delegate { SetzeReferenz(RefWahlAusListe()); };
         // ab v4.04 ohne Haken "Dieses System als Referenz festlegen": Das geht in der Datenbank über Aktionen, wo der Lauf
         // mit seinen Werten sichtbar ist (Skriptparameter -ReferenzSpeichern bleibt für Aufrufe ohne Oberfläche)
         lnkRefDb = KartenVerweis("Eigene Referenz in der Datenbank festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
         lnkRefDb.LinkClicked += delegate { if (!running) ShowPage(9); };
-        Tip(lnkRefDb, "Öffnet die Seite Datenbank. Dort einen Lauf markieren, dann Aktionen › Als Referenz festlegen: Dieser Lauf ist danach die eigene Referenz (Referenz.json).");
+        Tip(lnkRefDb, "Öffnet die Seite Datenbank. Dort einen Lauf markieren, dann Aktionen › Als Referenz festlegen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
         kr.Frei(lnkRefDb);
 
         // Letztes Ergebnis dieses PCs aus der Datenbank (nur, wenn es einen Lauf gibt)
@@ -159,7 +139,7 @@ public partial class DiagGui
     {
         if (karteLetztes == null) return;
         DbEntry e = GetCurrentPcLastRun();
-        bool da = e != null && (e.OverallScore > 0 || e.GruppenPct.Count > 0);
+        string refName = ""; Dictionary<string, double> gruppen = e != null ? GruppenGegen(e, out refName) : null; bool da = e != null && (e.OverallScore > 0 || gruppen.Count > 0);
         karteLetztes.Karte.Visible = da;
         if (!da) return;
         System.Globalization.CultureInfo de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
@@ -168,11 +148,11 @@ public partial class DiagGui
         pnlLetztWerte.Controls.Clear();
         for (int g = 0; g < resGruppen.Length; g++)
         {
-            double pct; if (!e.GruppenPct.TryGetValue(resGruppen[g], out pct)) continue;
+            double pct; if (!gruppen.TryGetValue(resGruppen[g], out pct)) continue;
             FlowLayoutPanel r = new FlowLayoutPanel(); r.AutoSize = true; r.WrapContents = false; r.BackColor = UI.Panel; r.Margin = new Padding(0, 0, 0, UI.S(4));
             Label ln = Lbl(resNamen[g], UI.SchriftHinweis, false, UI.Text); ln.AutoSize = false; ln.Size = new Size(UI.S(112), UI.S(18)); ln.Margin = new Padding(0);
             PercentBar pb = new PercentBar(); pb.Percent = pct; pb.Size = new Size(UI.S(110), UI.S(8)); pb.Margin = new Padding(0, UI.S(6), UI.S(8), 0);
-            Tip(pb, "Strich = Referenz (100 %)" + (e.RefName.Length > 0 ? ": " + e.RefName : "") + ".");
+            Tip(pb, "Strich = Referenz (100 %)" + (refName.Length > 0 ? ": " + refName : "") + ".");
             Label lv = Lbl(pct.ToString("0") + " %", UI.SchriftHinweis, true, UI.Text); lv.Margin = new Padding(0);
             r.Controls.Add(ln); r.Controls.Add(pb); r.Controls.Add(lv);
             pnlLetztWerte.Controls.Add(r);
@@ -318,7 +298,7 @@ public partial class DiagGui
         }
         if (cmbRef != null)
         {
-            int sel = 0;
+            int sel = prevSpecial < 0 && prevRef.Length == 0 ? Math.Max(0, RefIndex(refWahl)) : 0;      // beim Start: zuletzt gewählte Referenz
             if (prevSpecial >= 0 && prevSpecial < cmbRef.Items.Count) sel = prevSpecial;
             else if (prevRef.Length > 0)
             {

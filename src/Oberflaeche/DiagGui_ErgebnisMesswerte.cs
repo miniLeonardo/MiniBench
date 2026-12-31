@@ -21,11 +21,28 @@ public partial class DiagGui
         if (gruppe == "Laufwerke")
         {
             foreach (KeyValuePair<string, Dictionary<string, double>> kv in e.LaufwerkWerte())
-                foreach (string[] a in diskArten) { double v; if (kv.Value.TryGetValue(a[1], out v)) { BerichtMesswert m = new BerichtMesswert(); m.Gruppe = gruppe; m.Laufwerk = kv.Key; m.Art = a[0]; m.Messung = kv.Key + " " + a[0]; m.Einheit = a[2]; m.Wert = v; r.Add(m); } }
+                foreach (string[] a in diskArten) { double v; if (kv.Value.TryGetValue(a[1], out v)) { BerichtMesswert m = new BerichtMesswert(); m.Gruppe = gruppe; m.Laufwerk = kv.Key; m.Art = a[0]; m.Messung = kv.Key + " " + a[0]; m.Einheit = a[2]; m.Wert = v; SetzeProzent(m); r.Add(m); } }
         }
-        else foreach (string[] s in messSchluessel) if (s[0] == gruppe && e.Get(s[2]) > 0) { BerichtMesswert m = new BerichtMesswert(); m.Gruppe = gruppe; m.Messung = s[1]; m.Einheit = s[3]; m.Wert = e.Get(s[2]); r.Add(m); }
+        else foreach (string[] s in messSchluessel) if (s[0] == gruppe && e.Get(s[2]) > 0) { BerichtMesswert m = new BerichtMesswert(); m.Gruppe = gruppe; m.Messung = s[1]; m.Einheit = s[3]; m.Wert = e.Get(s[2]); SetzeProzent(m); r.Add(m); }
         return r;
     }
+    void SetzeProzent(BerichtMesswert m) { if (erg.Ref != null) m.Referenz = erg.Ref.Prozent(MessKey(erg.Eintrag, m), m.Wert); }
+
+    // Messwert, den „Unter allen Geräten“ und „In den letzten Läufen“ zeigen: der angeklickte (ab v4.21, der HTML-Bericht nannte
+    // den Platz je Messwert), sonst der Hauptwert der Komponente (Key leer)
+    internal class MessWahl { public string Key = "", Name = "", Einheit = ""; public bool Weniger; }
+    internal MessWahl MessWahlFuer(string gruppe)
+    {
+        MessWahl w = new MessWahl(); w.Name = gruppe == "CPU" ? "Mehrkern" : gruppe == "GPU" ? "Rendertest" : "Lesen"; w.Einheit = RangEinheit(gruppe);
+        string[] t = ergMess.Split('|'); if (t.Length < 2 || t[0] != (gruppe == "Laufwerke" ? "DISK" : gruppe)) return w;
+        w.Key = ergMess; w.Weniger = t[1] == "Latenz"; foreach (string[] s in messSchluessel) if (s[2] == ergMess) { w.Name = s[1]; w.Einheit = s[3]; }
+        if (t.Length == 3) foreach (string[] a in diskArten) if (a[1] == t[2]) { w.Name = a[3] + ", " + KlassenName(t[1]); w.Einheit = a[2]; }
+        return w;
+    }
+    static string KlassenName(string k) { return k == "HDD" ? "Festplatten" : k == "SATA-SSD" ? "SATA-SSDs" : k.StartsWith("NVMe", StringComparison.Ordinal) ? "NVMe PCIe " + k.Substring(4) + ".0" : k; }
+    static string HauptKey(string gruppe) { return gruppe == "CPU" ? "CPU|MT" : gruppe == "RAM" ? "RAM|Lesen" : gruppe == "GPU" ? "GPU|REND" : ""; }
+    static double MessVon(DbEntry e, string gruppe, MessWahl w) { if (w.Key.Length == 0) return HauptwertVon(e, gruppe); double v = e.Get(w.Key); return v > 0 ? v : double.NaN; }
+    static int MessStellen(MessWahl w, double v) { return (w.Einheit == "GB/s" || w.Einheit == "Bilder/s" || w.Einheit == "ns") && v < 1000 ? 1 : 0; }
 
     // Letzter Lauf davor, der diese Komponente gemessen hat (ein kurzer Benchmark kann einzelne Teile auslassen)
     DbEntry VorFuer(string gruppe)
@@ -50,18 +67,19 @@ public partial class DiagGui
         return double.NaN;
     }
 
-    // Neuester gemessener Lauf je Gerät (ohne Referenzen), absteigend nach dem Hauptwert; das gezeigte Gerät mit dem gezeigten Lauf
-    internal List<KeyValuePair<DbEntry, double>> Rangliste(string gruppe)
+    // Neuester gemessener Lauf je Gerät (ohne Referenzen), der beste zuerst; das gezeigte Gerät mit dem gezeigten Lauf
+    internal List<KeyValuePair<DbEntry, double>> Rangliste(string gruppe) { return Rangliste(gruppe, new MessWahl()); }
+    internal List<KeyValuePair<DbEntry, double>> Rangliste(string gruppe, MessWahl w)
     {
         Dictionary<string, DbEntry> neu = new Dictionary<string, DbEntry>(); string eigen = erg.Eintrag != null ? erg.Eintrag.GeraetKey : "";
         foreach (DbEntry e in db)
         {
-            if (e.IsReference || String.IsNullOrEmpty(e.GeraetKey) || double.IsNaN(HauptwertVon(e, gruppe))) continue;
+            if (e.IsReference || String.IsNullOrEmpty(e.GeraetKey) || double.IsNaN(MessVon(e, gruppe, w))) continue;
             if (e.GeraetKey == eigen && e.Path != erg.Eintrag.Path) continue;
             DbEntry a; if (!neu.TryGetValue(e.GeraetKey, out a) || String.Compare(e.Datum, a.Datum, StringComparison.Ordinal) > 0) neu[e.GeraetKey] = e;
         }
-        List<KeyValuePair<DbEntry, double>> r = new List<KeyValuePair<DbEntry, double>>(); foreach (DbEntry e in neu.Values) r.Add(new KeyValuePair<DbEntry, double>(e, HauptwertVon(e, gruppe)));
-        r.Sort(delegate(KeyValuePair<DbEntry, double> a, KeyValuePair<DbEntry, double> b) { return b.Value.CompareTo(a.Value); });
+        List<KeyValuePair<DbEntry, double>> r = new List<KeyValuePair<DbEntry, double>>(); foreach (DbEntry e in neu.Values) r.Add(new KeyValuePair<DbEntry, double>(e, MessVon(e, gruppe, w)));
+        r.Sort(delegate(KeyValuePair<DbEntry, double> a, KeyValuePair<DbEntry, double> b) { return w.Weniger ? a.Value.CompareTo(b.Value) : b.Value.CompareTo(a.Value); });
         return r;
     }
     int Platz(List<KeyValuePair<DbEntry, double>> l) { for (int i = 0; i < l.Count; i++) if (erg.Eintrag != null && l[i].Key.Path == erg.Eintrag.Path) return i + 1; return 0; }
@@ -91,7 +109,7 @@ public partial class DiagGui
             Mal.Zeile(g, GruppenName(s), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
             Mal.Zeile(g, h.Geraet, Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + UI.S(2), tw, h2), -1);
             Mal.Zeile(g, !da ? "nicht gemessen" : platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : "", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + h2 + UI.S(4), tw, h2), -1);
-            Leinwand.Feld f = l.Treffer(r, "Komponente " + s, h.Geraet + (double.IsNaN(h.Pct) ? (da ? ". Ohne Vergleich mit der Referenz." : ". In diesem Lauf nicht gemessen.") : ". " + Mal.Zahl(h.Pct, 0) + " % der Referenz, der Strich steht bei 100 %."), da ? (Action)delegate { ergKomponente = s; OrdneErgebnis(true); } : null); f.Radius = 10;
+            Leinwand.Feld f = l.Treffer(r, "Komponente " + s, h.Geraet + (double.IsNaN(h.Pct) ? (da ? ". Ohne Vergleich mit der Referenz." : ". In diesem Lauf nicht gemessen.") : ". " + Mal.Zahl(h.Pct, 0) + " % der Referenz, der Strich steht bei 100 %."), da ? (Action)delegate { ergKomponente = s; ergMess = ""; OrdneErgebnis(true); } : null); f.Radius = 10;
         }
         y += kh + gap;
 
@@ -102,13 +120,38 @@ public partial class DiagGui
             y += MaleWertTabelle(l, g, new Rectangle(0, y, w, 0), grp, werte[grp], hw) + gap; int hb = (w - gap) / 2;
             int hr = MaleRang(l, g, new Rectangle(0, y, hb, UI.S(200)), grp, hw, farbe); MaleSaeulen(l, g, new Rectangle(w - hb, y, hb, UI.S(200)), grp, hw, farbe); y += hr + gap;
             if (grp == "GPU") foreach (KeyValuePair<string, List<double>> b in erg.Bericht.Bildzeiten) y += MaleBildzeiten(l, g, new Rectangle(0, y, w, UI.S(180)), b, erg.Bericht.Bildzeiten.Count > 1, farbe) + gap;
+            if (grp == "Laufwerke") y += MaleLaufwerkTabelle(l, g, y, w, werte[grp], gap);
             return y - gap;
         }
         yl += MaleWertTabelle(l, g, new Rectangle(0, yl, lw, 0), grp, werte[grp], hw) + gap;
         if (grp == "GPU") foreach (KeyValuePair<string, List<double>> b in erg.Bericht.Bildzeiten) yl += MaleBildzeiten(l, g, new Rectangle(0, yl, lw, UI.S(200)), b, erg.Bericht.Bildzeiten.Count > 1, farbe) + gap;
         yr += MaleRang(l, g, new Rectangle(lw + gap, yr, rw, UI.S(168)), grp, hw, farbe) + gap;
         yr += MaleSaeulen(l, g, new Rectangle(lw + gap, yr, rw, UI.S(200)), grp, hw, farbe) + gap;
-        return Math.Max(yl, yr) - gap;
+        y = Math.Max(yl, yr); if (grp == "Laufwerke") y += MaleLaufwerkTabelle(l, g, y, w, werte[grp], gap);
+        return y - gap;
+    }
+
+    // Alle Laufwerke nebeneinander (ab v4.21, bis dahin nur im HTML-Bericht); ein Klick zeigt die Messwerte des Laufwerks
+    int MaleLaufwerkTabelle(Leinwand l, Graphics g, int y, int w, List<BerichtMesswert> werte, int gap)
+    {
+        List<string> lws = new List<string>(); foreach (BerichtMesswert m in werte) if (m.Laufwerk.Length > 0 && !lws.Contains(m.Laufwerk)) lws.Add(m.Laufwerk); if (lws.Count < 2) return 0;
+        Dictionary<string, string> kl = erg.Eintrag != null ? erg.Eintrag.LaufwerkKlassen() : new Dictionary<string, string>(); bool mitKlasse = false; foreach (string s in lws) mitKlasse |= kl.ContainsKey(s) && kl[s].Length > 0;
+        string[] kopf = new string[] { "Lesen", "Schreiben", "4K lesen", "4K, 8 Threads", "4K schreiben" }; int zh = UI.S(46), hk = UI.S(26); Rectangle k = new Rectangle(0, y, w, UI.S(48) + hk + lws.Count * zh + UI.S(10)), i = Mal.KarteMitTitel(g, k, "Alle Laufwerke", "Prozent gegen Laufwerke derselben Klasse");
+        int ws = Math.Min(UI.S(132), i.Width * 14 / 100), wk = mitKlasse ? Math.Min(UI.S(150), i.Width * 15 / 100) : 0, wn = i.Width - 5 * ws - wk, zy = i.Y - UI.S(4); Font fk = Mal.F(9f, true), f = Mal.F(9.5f, false), fz = Mal.F(8.75f, false); int h1 = Mal.Zeilenhoehe(g, f), h2 = Mal.Zeilenhoehe(g, fz);
+        Mal.Zeile(g, "Laufwerk", fk, UI.Muted, new Rectangle(i.X, zy, wn, hk), -1); if (mitKlasse) Mal.Zeile(g, "Klasse", fk, UI.Muted, new Rectangle(i.X + wn, zy, wk, hk), -1);
+        for (int s = 0; s < 5; s++) Mal.Zeile(g, kopf[s], fk, UI.Muted, new Rectangle(i.X + wn + wk + s * ws, zy, ws, hk), 1); zy += hk;
+        foreach (string lw in lws)
+        {
+            string name = lw; Rectangle z = new Rectangle(i.X - UI.S(8), zy + 1, i.Width + UI.S(16), zh - 1); if (lw == ergLaufwerk) Mal.Flaeche(g, z, Mal.Kachel, 6); using (Pen p = new Pen(UI.Line)) g.DrawLine(p, i.X, zy, i.Right, zy);
+            Mal.Zeile(g, lw, Mal.F(9.5f, true), UI.Text, new Rectangle(i.X, zy, wn - UI.S(10), zh), -1); string kt; if (mitKlasse && kl.TryGetValue(lw, out kt)) Mal.Zeile(g, kt, f, UI.Muted, new Rectangle(i.X + wn, zy, wk - UI.S(6), zh), -1);
+            for (int s = 0; s < 5; s++)
+            {
+                BerichtMesswert m = null; foreach (BerichtMesswert q in werte) if (q.Laufwerk == lw && q.Art == diskArten[s][0]) m = q; Rectangle c = new Rectangle(i.X + wn + wk + s * ws, zy, ws, zh); bool pct = m != null && !double.IsNaN(m.Referenz); int ty = zy + (zh - h1 - h2) / 2;
+                Mal.Zeile(g, m == null ? "n/v" : MesswertText(m), f, m == null ? UI.Muted : m.Status == "Warnung" ? UI.Warn : UI.Text, pct ? new Rectangle(c.X, ty, c.Width, h1) : c, 1); if (pct) Mal.Zeile(g, Mal.Zahl(m.Referenz, 0) + " %", fz, UI.Muted, new Rectangle(c.X, ty + h1, c.Width, h2), 1);
+            }
+            l.Treffer(z, "Laufwerkszeile " + lw, lw + ": zeigt die Messwerte dieses Laufwerks oben.", delegate { ergLaufwerk = name; ergMess = ""; OrdneErgebnis(true); }); zy += zh;
+        }
+        return k.Height + gap;
     }
 
     // PCIe-Anbindung steht als Zahl im Bericht: 304 = PCIe 3.0 x4, 116 = PCIe 1.1 x16
@@ -131,17 +174,20 @@ public partial class DiagGui
         if (lws.Count > 1) { int x = r.X + p, y0 = 0, h = Mal.Zeilenhoehe(g, fw) + UI.S(14); foreach (string s in lws) { int kb = Mal.Breite(g, s, fw) + UI.S(26); if (x + kb > r.Right - p && x > r.X + p) { x = r.X + p; y0 += h + UI.S(6); } kn.Add(new Rectangle(x, y0, kb, h)); x += kb + UI.S(6); } wahl = y0 + h + UI.S(12); }
         r.Height = UI.S(48) + wahl + UI.S(28) + z.Count * zh + UI.S(12);
         Rectangle i = Mal.KarteMitTitel(g, r, GruppenName(gruppe), lws.Count > 1 ? lws.Count + " Laufwerke gemessen" : hw.Geraet); int y = i.Y - UI.S(2);
-        for (int n = 0; n < kn.Count; n++) { string s = lws[n]; Diagramm.Wahl(l, g, s, s == ergLaufwerk, kn[n].X, y + kn[n].Y, "Laufwerk " + n, "Zeigt die Messwerte dieses Laufwerks.", delegate { ergLaufwerk = s; OrdneErgebnis(true); }); }
+        for (int n = 0; n < kn.Count; n++) { string s = lws[n]; Diagramm.Wahl(l, g, s, s == ergLaufwerk, kn[n].X, y + kn[n].Y, "Laufwerk " + n, "Zeigt die Messwerte dieses Laufwerks.", delegate { ergLaufwerk = s; ergMess = ""; OrdneErgebnis(true); }); }
         y += wahl;
         DbEntry davor = VorFuer(gruppe); bool ref1 = false, vor = false; foreach (BerichtMesswert m in z) { ref1 |= !double.IsNaN(m.Referenz); vor |= !double.IsNaN(VorWert(davor, m)); }
-        int wVor = vor ? UI.S(92) : 0, wRef = ref1 ? Math.Min(UI.S(220), i.Width * 36 / 100) : 0, wWert = UI.S(112), wName = i.Width - wVor - wRef - wWert; int xW = i.X + wName, xR = xW + wWert + UI.S(16), xV = i.Right - wVor;
+        bool typ = false; foreach (BerichtMesswert m in z) typ |= !double.IsNaN(m.Index);
+        int wVor = vor ? UI.S(84) : 0, wTyp = typ && i.Width >= UI.S(560) ? UI.S(66) : 0, wRef = ref1 ? Math.Min(UI.S(220), i.Width * (wTyp > 0 ? 30 : 36) / 100) : 0, wWert = UI.S(108), wName = i.Width - wVor - wRef - wWert - wTyp; int xW = i.X + wName, xR = xW + wWert + UI.S(16), xV = i.Right - wVor, xT = xV - wTyp; string gezeigt = ergMess.Length > 0 ? ergMess : HauptKey(gruppe);
         Font fk = Mal.F(9f, true); int hk = UI.S(26);
         Mal.Zeile(g, "Messgröße", fk, UI.Muted, new Rectangle(i.X, y, wName, hk), -1); Mal.Zeile(g, "Wert", fk, UI.Muted, new Rectangle(xW, y, wWert, hk), 1);
-        if (ref1) Mal.Zeile(g, "Gegen Referenz", fk, UI.Muted, new Rectangle(xR, y, wRef, hk), -1);
+        if (ref1) { Mal.Zeile(g, "Gegen Referenz  \u25BE", fk, UI.Muted, new Rectangle(xR, y, wRef, hk), -1); l.Treffer(new Rectangle(xR - UI.S(4), y, wRef - UI.S(12), hk), "Referenz wählen", "100 % = " + (erg.RefName.Length > 0 ? erg.RefName : "Referenz des Laufs") + ". Wählt eine andere Referenz.", delegate { ZeigeReferenzMenue(); }); }
+        if (wTyp > 0) { Mal.Zeile(g, "Typisch", fk, UI.Muted, new Rectangle(xT, y, wTyp, hk), 1); l.Treffer(new Rectangle(xT, y, wTyp, hk), "", "100 % = typischer Wert für diese Hardwareklasse, unabhängig von der Referenz.", null); }
         if (vor) Mal.Zeile(g, "Seit " + TagKurz(DatumVon(davor.Datum), DatumVon(erg.Datum)), fk, UI.Muted, new Rectangle(xV, y, wVor, hk), 1);
         y += hk;
         foreach (BerichtMesswert m in z)
         {
+            string key = MessKey(erg.Eintrag, m); bool an = key.Length > 0 && key == gezeigt; if (an) Mal.Flaeche(g, new Rectangle(i.X - UI.S(8), y + 1, i.Width + UI.S(16), zh - 1), Mal.Kachel, 6);
             using (Pen n = new Pen(UI.Line)) g.DrawLine(n, i.X, y, i.Right, y);
             string name = m.Messung; foreach (string[] a in diskArten) if (m.Art == a[0]) name = a[3];
             if (name.StartsWith("Anbindung ", StringComparison.Ordinal) || name.StartsWith("Grafikspeicher ", StringComparison.Ordinal)) name = name.Substring(0, name.IndexOf(' ')) + ", " + GpuKurz(name.Substring(name.IndexOf(' ') + 1));
@@ -163,9 +209,12 @@ public partial class DiagGui
                 double max = Math.Max(125, m.Referenz * 1.04); int pw = UI.S(48); Mal.Balken(g, new Rectangle(xR, y + (zh - UI.S(9)) / 2, wRef - UI.S(16) - pw, UI.S(9)), m.Referenz / max, Mal.Komponente(gruppe), 100 / max);
                 Mal.Zeile(g, Mal.Zahl(m.Referenz, 0) + " %", Mal.F(9.5f, false), UI.Text, new Rectangle(xR + wRef - UI.S(16) - pw, y, pw, zh), 1);
             }
+            if (wTyp > 0 && !double.IsNaN(m.Index)) Mal.Zeile(g, Mal.Zahl(m.Index, 0) + " %", Mal.F(9.5f, false), UI.Text, new Rectangle(xT, y, wTyp, zh), 1);
             double alt = VorWert(davor, m); if (!double.IsNaN(alt)) Mal.Zeile(g, Mal.Abstand(m.Wert, alt), Mal.F(9.5f, false), UI.Text, new Rectangle(xV, y, wVor, zh), 1);
             string tipp = m.Messung + ": " + MesswertText(m) + (m.Vergleich.Length > 0 ? ", " + m.Vergleich : "") + (m.Hinweis.Length > 0 ? ". " + Char.ToUpper(m.Hinweis[0], Mal.De) + m.Hinweis.Substring(1) : "") + (!double.IsNaN(alt) ? ". Lauf vom " + DatumKurz(davor.Datum) + ": " + Mal.Wert(alt, m.Einheit) : "");
-            l.Treffer(new Rectangle(i.X, y, i.Width, zh), "", tipp, null); y += zh;
+            if (!double.IsNaN(m.Index)) tipp += ". " + Mal.Zahl(m.Index, 0) + " % des typischen Werts dieser Hardwareklasse";
+            if (key.Length > 0) tipp += an ? ". Rechts stehen Rang und letzte Läufe dieses Werts." : ". Ein Klick zeigt Rang und letzte Läufe dieses Werts.";
+            l.Treffer(new Rectangle(i.X - UI.S(8), y, i.Width + UI.S(16), zh), key.Length > 0 ? "Messwert " + key : "", tipp, key.Length == 0 || an ? null : (Action)delegate { ergMess = key; OrdneErgebnis(true); }); y += zh;
         }
         return r.Height;
     }
@@ -192,41 +241,49 @@ public partial class DiagGui
     // Lage unter allen Geräten der Datenbank: ein Punkt je Gerät mit seinem neuesten Lauf
     int MaleRang(Leinwand l, Graphics g, Rectangle r, string gruppe, Hauptwert hw, Color c)
     {
-        List<KeyValuePair<DbEntry, double>> rang = Rangliste(gruppe); int platz = Platz(rang);
-        Rectangle i = Mal.KarteMitTitel(g, r, "Unter allen Geräten", platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : "");
+        MessWahl mw = MessWahlFuer(gruppe); List<KeyValuePair<DbEntry, double>> rang = Rangliste(gruppe, mw); int platz = Platz(rang);
+        Rectangle i = Mal.KarteMitTitel(g, r, "Unter allen Geräten", (mw.Key.Length > 0 ? mw.Name + (mw.Weniger ? ", weniger ist besser" : "") + ", " : "") + (platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : ""));
         if (platz == 0 || rang.Count < 2) { Diagramm.Leer(g, i, rang.Count < 2 ? "Für einen Vergleich braucht es mindestens zwei Geräte mit Benchmark in der Datenbank." : "Für diese Komponente fehlt der Hauptwert."); return r.Height; }
-        double refw = double.NaN; string art = gruppe == "CPU" ? "Mehrkern" : gruppe == "RAM" ? "Lesen" : gruppe == "GPU" ? "Rendertest" : "seq. lesen"; double rp = RefPct(gruppe, art); double eigen = rang[platz - 1].Value; if (rp > 0) refw = eigen / rp * 100;
-        double max = rang[0].Value; if (!double.IsNaN(refw)) max = Math.Max(max, refw); max *= 1.04; int m = UI.S(10), x0 = i.X + m, bw = i.Width - 2 * m, y = i.Y + UI.S(56); Font f = Mal.F(9f, false);
+        double eigen = rang[platz - 1].Value, refw = RefWert(gruppe, mw);
+        double max = Math.Max(rang[0].Value, rang[rang.Count - 1].Value); if (!double.IsNaN(refw)) max = Math.Max(max, refw); max *= 1.04; int m = UI.S(10), x0 = i.X + m, bw = i.Width - 2 * m, y = i.Y + UI.S(56); Font f = Mal.F(9f, false);
         Func<double, int> X = delegate(double v) { return x0 + (int)Math.Round(v / max * bw); };
         using (Pen n = new Pen(Mal.Spur, UI.SF(2f))) g.DrawLine(n, x0, y, x0 + bw, y);
         foreach (KeyValuePair<DbEntry, double> k in rang)
         {
             if (k.Key.Path == erg.Eintrag.Path) continue;
             DbEntry e = k.Key; int x = X(k.Value); Mal.Punkt(g, x, y, UI.SF(4.5f), UI.Mix(UI.Panel, UI.Text, 0.38), UI.Panel);
-            Leinwand.Feld fe = l.Treffer(new Rectangle(x - UI.S(6), y - UI.S(8), UI.S(12), UI.S(16)), "", e.DisplayName + ": " + Mal.Wert(k.Value, RangEinheit(gruppe)) + ". " + (gruppe == "CPU" ? DbEntry.CleanCpuName(e.Cpu) : gruppe == "GPU" ? GpuKurz(e.Gpu) : gruppe == "RAM" ? e.Ram : "") + " Öffnet diesen Lauf.", delegate { ZeigeLauf(e, ANS_MESSWERTE); }); fe.Radius = 6;
+            Leinwand.Feld fe = l.Treffer(new Rectangle(x - UI.S(6), y - UI.S(8), UI.S(12), UI.S(16)), "", e.DisplayName + ": " + Mal.Wert(k.Value, mw.Einheit) + ". " + (gruppe == "CPU" ? DbEntry.CleanCpuName(e.Cpu) : gruppe == "GPU" ? GpuKurz(e.Gpu) : gruppe == "RAM" ? e.Ram : "") + " Öffnet diesen Lauf.", delegate { ZeigeLauf(e, ANS_MESSWERTE); }); fe.Radius = 6;
         }
         if (!double.IsNaN(refw)) { int x = X(refw); using (Pen n = new Pen(UI.Text, UI.SF(2f))) g.DrawLine(n, x, y - UI.S(14), x, y + UI.S(14)); int tw = Mal.Breite(g, "Referenz", f); Mal.Text(g, "Referenz", f, UI.Muted, Math.Max(x0 + UI.S(20), Math.Min(i.Right - tw, x - tw / 2)), y + UI.S(18)); }
         Mal.Text(g, "0", f, UI.Muted, x0, y + UI.S(18));
         int ex = X(eigen); using (Pen n = new Pen(c, UI.SF(2f))) g.DrawLine(n, ex, y - UI.S(26), ex, y); Mal.Punkt(g, ex, y, UI.SF(7), c, UI.Panel);
-        string te = (ErgFremd ? erg.Name : "dieser PC") + ", " + Mal.Wert(eigen, RangEinheit(gruppe)); int ew = Mal.Breite(g, te, Mal.F(9f, true)); Mal.Text(g, te, Mal.F(9f, true), UI.Text, Math.Max(i.X, Math.Min(i.Right - ew, ex - ew / 2)), y - UI.S(44));
+        string te = (ErgFremd ? erg.Name : "dieser PC") + ", " + Mal.Wert(eigen, mw.Einheit); int ew = Mal.Breite(g, te, Mal.F(9f, true)); Mal.Text(g, te, Mal.F(9f, true), UI.Text, Math.Max(i.X, Math.Min(i.Right - ew, ex - ew / 2)), y - UI.S(44));
         return r.Height;
+    }
+    // Wert der Referenz zum gezeigten Messwert: aus der gewählten Referenz, sonst aus dem Prozentwert des Laufs zurückgerechnet
+    double RefWert(string gruppe, MessWahl w)
+    {
+        string key = w.Key.Length > 0 ? w.Key : HauptKey(gruppe); double v; if (erg.Ref != null && key.Length > 0) return erg.Ref.Werte.TryGetValue(key, out v) && v > 0 ? v : double.NaN;
+        double best = double.NaN, r = double.NaN;
+        foreach (BerichtMesswert m in WerteFuer(gruppe)) if (m.Referenz > 0 && (key.Length > 0 ? MessKey(erg.Eintrag, m) == key : m.Art == "seq. lesen") && !(m.Wert <= best)) { best = m.Wert; r = w.Weniger ? m.Wert * m.Referenz / 100 : m.Wert / m.Referenz * 100; }
+        return r;
     }
     static string RangEinheit(string gruppe) { return gruppe == "CPU" ? "Punkte" : gruppe == "RAM" ? "GB/s" : gruppe == "GPU" ? "Bilder/s" : "MB/s"; }
 
     int MaleSaeulen(Leinwand l, Graphics g, Rectangle r, string gruppe, Hauptwert hw, Color c)
     {
-        List<DbEntry> e = new List<DbEntry>(); foreach (DbEntry x in erg.Laeufe) { if (!double.IsNaN(HauptwertVon(x, gruppe))) e.Add(x); if (erg.Eintrag != null && x.Path == erg.Eintrag.Path) break; }
+        MessWahl mw = MessWahlFuer(gruppe); List<DbEntry> e = new List<DbEntry>(); foreach (DbEntry x in erg.Laeufe) { if (!double.IsNaN(MessVon(x, gruppe, mw))) e.Add(x); if (erg.Eintrag != null && x.Path == erg.Eintrag.Path) break; }
         int max = r.Width >= UI.S(400) ? 6 : 4; if (e.Count > max) e.RemoveRange(0, e.Count - max);
-        Rectangle i = Mal.KarteMitTitel(g, r, e.Count > 1 ? "In den letzten " + e.Count + " Läufen" : "Letzte Läufe", gruppe == "CPU" ? "Mehrkern, Punkte" : gruppe == "RAM" ? "Lesen, GB/s" : gruppe == "GPU" ? "Rendertest, FPS" : "Lesen, MB/s");
+        Rectangle i = Mal.KarteMitTitel(g, r, e.Count > 1 ? "In den letzten " + e.Count + " Läufen" : "Letzte Läufe", mw.Name + ", " + mw.Einheit);
         if (e.Count < 2) { Diagramm.Leer(g, i, "Es gibt noch keinen früheren Lauf dieses Geräts mit diesem Messwert."); return r.Height; }
-        double hoch = 0; foreach (DbEntry x in e) hoch = Math.Max(hoch, HauptwertVon(x, gruppe));
+        double hoch = 0; foreach (DbEntry x in e) hoch = Math.Max(hoch, MessVon(x, gruppe, mw));
         int fh = Mal.Zeilenhoehe(g, Mal.F(9f, false)), unten = i.Bottom - fh - UI.S(4), platz = unten - i.Y - fh - UI.S(4), feld = i.Width / e.Count, sb = Math.Min(UI.S(48), feld - UI.S(10));
         for (int n = 0; n < e.Count; n++)
         {
-            DbEntry x = e[n]; double v = HauptwertVon(x, gruppe); int h = Math.Max(UI.S(3), (int)(platz * v / hoch)), sx = i.X + n * feld + (feld - sb) / 2; bool an = n == e.Count - 1; Rectangle s = new Rectangle(sx, unten - h, sb, h);
-            Mal.Flaeche(g, s, an ? c : UI.Mix(UI.Panel, c, 0.45), 4); Mal.Zeile(g, Mal.Zahl(v, gruppe == "RAM" || gruppe == "GPU" ? 1 : 0), Mal.F(9f, true), UI.Text, new Rectangle(i.X + n * feld, s.Y - fh - UI.S(2), feld, fh), 0);
+            DbEntry x = e[n]; double v = MessVon(x, gruppe, mw); int h = Math.Max(UI.S(3), (int)(platz * v / hoch)), sx = i.X + n * feld + (feld - sb) / 2; bool an = n == e.Count - 1; Rectangle s = new Rectangle(sx, unten - h, sb, h);
+            Mal.Flaeche(g, s, an ? c : UI.Mix(UI.Panel, c, 0.45), 4); Mal.Zeile(g, Mal.Zahl(v, MessStellen(mw, v)), Mal.F(9f, true), UI.Text, new Rectangle(i.X + n * feld, s.Y - fh - UI.S(2), feld, fh), 0);
             Mal.Zeile(g, TagInReihe(e, n), Mal.F(9f, false), UI.Muted, new Rectangle(i.X + n * feld, unten + UI.S(4), feld, fh), 0);
-            l.Treffer(new Rectangle(i.X + n * feld, i.Y, feld, i.Height), an ? "" : "Säule " + n, "Lauf vom " + DatumKurz(x.Datum) + ": " + Mal.Wert(v, RangEinheit(gruppe)) + (an ? "." : ". Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(x, ANS_MESSWERTE); });
+            l.Treffer(new Rectangle(i.X + n * feld, i.Y, feld, i.Height), an ? "" : "Säule " + n, "Lauf vom " + DatumKurz(x.Datum) + ": " + Mal.Wert(v, mw.Einheit) + (an ? "." : ". Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(x, ANS_MESSWERTE); });
         }
         using (Pen n = new Pen(Mal.Spur, UI.SF(1.5f))) g.DrawLine(n, i.X, unten, i.Right, unten);
         return r.Height;

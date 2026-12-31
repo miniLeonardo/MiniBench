@@ -75,7 +75,9 @@ Minibench-Daten     Datenordner neben der exe: Berichte, Datenbank (JSON, PC-Dia
     in der Datenbank und Metrikschlüssel bleiben unverändert.
 18. Als Referenz für Vergleiche und Prozentwerte dient eine gespeicherte Referenzdatei (z.B. Referenz.json, Referenz_Desktop.json,
     Referenz_Notebook.json), nicht ein dynamischer Medianwert zur Laufzeit. Die Aktualisierung erfolgt kontrolliert auf
-    Knopfdruck oder über `-MedianAktualisieren`.
+    Knopfdruck oder über `-MedianAktualisieren`. Welche Referenz gilt, wählt der Nutzer auf der Ergebnisseite
+    (Einstellung „Referenz“, ab v4.21). Die Prozentrechnung steht zweimal, in Referenz_Vergleich.ps1 und Referenz.cs:
+    immer beide ändern (Auswertung.Tests.ps1 vergleicht sie).
 19. Einheitliche Fachbegriffe (Glossar): *Lauf* = eine Programmausführung; *System / Gerät* = ein physischer PC;
     *Modul* = Hauptbestandteil (Diagnose, Benchmark, Lasttest, Wartung, Optimierung); *Aufgabe* = Einzelschritt in der Wartung;
     *Einstellung* = Option in der Optimierung; *Vorlage* = gespeicherte Gesamtauswahl (der Begriff „Voreinstellung“ entfällt);
@@ -129,8 +131,8 @@ als Karten mit derselben Nummer im Titel; neue Ideen bekommen eine Nummer in Ide
    nach unten umsetzen; seine aktuelle Bitte im Chat geht vor, sonst gilt "Vorgehen in jedem Chat" wie oben.
 2. Beim Start die Karte nach "In Arbeit", am Ende nach "Für Leonardo: testen & prüfen" (Praxistest, Entscheidung,
    Handgriff von ihm) oder "Fertig", jeweils mit kurzer Notiz (Version, Ergebnis).
-3. Zugriff über das Werkzeug ..\_nextcloud-deck\deck.ps1 (außerhalb des Repositorys, Zugangsdaten nur dort, nie ausgeben
-   oder committen): powershell -NoProfile -File ..\_nextcloud-deck\deck.ps1 todo 5 | lists 5 | show ID |
+3. Zugriff über das Werkzeug .\_nextcloud-deck\deck.ps1 (im Projektordner, über .gitignore vom Repository ausgenommen, Zugangsdaten nur dort, nie ausgeben
+   oder committen): powershell -NoProfile -File .\_nextcloud-deck\deck.ps1 todo 5 | lists 5 | show ID |
    move ID "Liste" "Notiz" | add 5 "Liste" "Titel" "Text" "Label". Nach dem Verschieben mit lists 5 gegenprüfen.
 
 ## Abschluss jeder Version

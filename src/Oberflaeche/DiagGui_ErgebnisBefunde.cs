@@ -152,12 +152,25 @@ public partial class DiagGui
             if (a >= 0)
             {
                 string t = "In den Details zeigen"; if (kx > x && kx + Mal.Breite(gg, t, Mal.F(9.75f, false)) + UI.S(30) > x + w) { kx = x; y += kh + UI.S(8); }
-                Rectangle k = Diagramm.Knopf(z, gg, t, kx, y, false, "Details", "Öffnet den Abschnitt des Berichts, aus dem dieser Befund stammt.", delegate { ergAbschnitt = a; ergRohtext = false; ergReiter.Waehle(ANS_DETAILS); }); kh = k.Height;
+                Rectangle k = Diagramm.Knopf(z, gg, t, kx, y, false, "Details", "Öffnet den Abschnitt des Berichts, aus dem dieser Befund stammt.", delegate { ZeigeDetail(a); }); kx = k.Right + UI.S(8); kh = k.Height;
+            }
+            string url = BefundVerweis(b.Text);
+            if (url.Length > 0)
+            {
+                string t = "Herstellerseite öffnen"; if (kx > x && kx + Mal.Breite(gg, t, Mal.F(9.75f, false)) + UI.S(30) > x + w) { kx = x; y += kh + UI.S(8); }
+                Rectangle k = Diagramm.Knopf(z, gg, t, kx, y, false, "Verweis", "Öffnet " + url + " im Browser.", delegate { try { Process.Start(url); } catch (Exception ex) { UI.Hinweis("Die Seite lässt sich nicht öffnen: " + ex.Message, "Herstellerseite", this); } }); kh = k.Height;
             }
             y += kh;
             return y + UI.S(20) - r.Y;
         }
         finally { if (!malen) { gg.Dispose(); bm.Dispose(); z.Dispose(); } }
+    }
+
+    // Webadresse in einem Befund (Treiber- und BIOS-Seiten der Hersteller); nur http und https, nie ein anderes Ziel
+    internal static string BefundVerweis(string text)
+    {
+        System.Text.RegularExpressions.Match m = Finde(text, @"https?://[^\s""'<>]+"); if (!m.Success) return ""; Uri u;
+        return Uri.TryCreate(m.Value.TrimEnd('.', ',', ')', ';'), UriKind.Absolute, out u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) ? u.AbsoluteUri : "";
     }
 
     // Index eines Abschnitts im Bericht nach dem Anfang seiner Überschrift, -1 = nicht vorhanden

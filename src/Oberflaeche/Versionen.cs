@@ -11,6 +11,15 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.21", "31.12.2026", "Vorabversion: Referenz auf der Ergebnisseite, Startzeit und Steckbrief",
+            "• Neu, Ergebnis: Die Referenz lässt sich direkt auf der Seite wählen (Knopf „Referenz“ oben rechts): Referenz der Messung, eigene Referenz, Mediane, ein anderes Gerät oder ein früherer Lauf. Alle Prozentwerte rechnen sofort um. Der gezeigte Lauf lässt sich dort auch als eigene Referenz festlegen; die bisherige kommt ins Archiv.\r\n" +
+            "• Neu, Ergebnis: aufgeschlüsselte Startzeit unten auf der Übersicht und als eigene Seite der Details, mit Bedeutung der Phasen und den Programmen, die den Start verzögern.\r\n" +
+            "• Neu, Ergebnis: Steckbrief mit den wichtigsten Angaben zu Gerät, Windows und Messung als erste Seite der Details.\r\n" +
+            "• Messwerte: Spalte „Typisch“ (gegen den üblichen Wert der Hardwareklasse) und Tabelle aller Laufwerke. Ein Klick auf einen Messwert zeigt Rang und letzte Läufe dieses Werts.\r\n" +
+            "• Sensoren und Befunde: Dauer, Hardwarefehler, Drosselung und Abkühlung des Lasttests; Herstellerseiten aus Befunden öffnen per Knopf.\r\n" +
+            "• Behoben, Startfenster: Bei Skalierung ab 150 % waren Texte abgeschnitten und gestaucht. Alle Maße wachsen jetzt mit.\r\n" +
+            "• Behoben, Benchmark: Der Anteil der Mikroruckler zählte im Vergleich der Grafik mit, und zwar verkehrt herum (Beispiel: 80 statt 94 %). Er zählt nicht mehr. Gemessene Werte und Punkte ändern sich nicht.\r\n" +
+            "• Vorabversion: Die Update-Funktion bietet sie nicht an; der volle Release folgt mit höherer Nummer."),
         new Eintrag("4.20", "31.12.2026", "Vorabversion: Energie, vollständiger Vergleich und RAM-Angaben",
             "• Neu, Ergebnis: Ansicht Energie mit Stromverbrauchsrechner (Netzteil, Stunden je Tag, Strompreis), Aufschlüsselung je Bauteil, Auslastung des Netzteils, Effizienz und Akku. Die Werte sind aus gemessener Leistung geschätzt und so gekennzeichnet.\r\n" +
             "• Neu, Vergleich: fünf Ansichten (Übersicht, Messwerte, Sensoren, Hardware, Befunde) für bis zu sechs Läufe, mit allen Messwerten des HTML-Dashboards, Kurven übereinander und dem Umschalter „Nur Unterschiede ab 10 %“. Läufe lassen sich auf der Seite hinzufügen, entfernen und als Basis setzen.\r\n" +

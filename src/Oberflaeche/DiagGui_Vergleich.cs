@@ -693,18 +693,19 @@ public partial class DiagGui
                 if (g != null) TextRenderer.DrawText(g, "ohne Benchmark-Werte", ZeilenListe.FText, new Rectangle(x, y, w, UI.S(20)), UI.Muted, TextFormatFlags.Left);
                 y += UI.S(24);
             }
-            // Vergleich mit der Referenz, wie ihn der Lauf gespeichert hat (ab v4.08)
-            if (e.HatVergleich && e.GruppenPct.Count > 0 && (gz == null || gz.Bench != null))
+            // Vergleich mit der gewählten Referenz (ab v4.21), sonst wie mit dem Lauf gespeichert (ab v4.08)
+            string refName; Dictionary<string, double> gruppen = GruppenGegen(e, out refName);
+            if (gruppen.Count > 0 && (gz == null || gz.Bench != null))
             {
-                if (g != null) ZeilenListe.Schreibe(g, "gegen " + (e.RefName.Length > 0 ? e.RefName : "die Referenz des Laufs"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
+                if (g != null) ZeilenListe.Schreibe(g, "gegen " + (refName.Length > 0 ? refName : "die Referenz des Laufs"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
                 y += UI.S(20);
-                List<string> keys = new List<string>(); foreach (string k in dbGruppen) if (e.GruppenPct.ContainsKey(k)) keys.Add(k);
-                foreach (string k in e.GruppenPct.Keys) if (!keys.Contains(k)) keys.Add(k);
+                List<string> keys = new List<string>(); foreach (string k in dbGruppen) if (gruppen.ContainsKey(k)) keys.Add(k);
+                foreach (string k in gruppen.Keys) if (!keys.Contains(k)) keys.Add(k);
                 foreach (string k in keys)
                 {
                     if (g != null)
                     {
-                        double pct = e.GruppenPct[k]; int lw = UI.S(104), vw = UI.S(48), bh = UI.S(6);
+                        double pct = gruppen[k]; int lw = UI.S(104), vw = UI.S(48), bh = UI.S(6);
                         ZeilenListe.Schreibe(g, GroupName(k), ZeilenListe.FKlein, new Rectangle(x, y, lw, UI.S(20)), UI.Text, false);
                         ZeilenListe.Schreibe(g, pct.ToString("0", CultureInfo.GetCultureInfo("de-DE")) + " %", ZeilenListe.FKlein, new Rectangle(x + w - vw, y, vw, UI.S(20)), UI.Text, true);
                         Rectangle bar = new Rectangle(x + lw, y + (UI.S(20) - bh) / 2, Math.Max(UI.S(20), w - lw - vw - UI.S(6)), bh);
@@ -885,36 +886,7 @@ public partial class DiagGui
         DbEntry target = null;
         if (DbMarkierte().Count > 0) target = DbMarkierte()[0];
         else if (CheckedEntries().Count == 1) target = CheckedEntries()[0];
-        if (target == null || !target.HasBench)
-        {
-            UI.Hinweis("Bitte wählen Sie ein System mit Benchmark-Werten aus.", "Referenz festlegen", this);
-            return;
-        }
-
-        string msg = String.Format("Möchten Sie das System \"{0}\" ({1})\r\nals dauerhafte Vergleichsreferenz (100 %) festlegen?\r\n\r\nDie Werte werden in Minibench-Daten\\Referenz.json gespeichert.", target.DisplayName, target.Datum);
-        if (!UI.Ask(msg, "Referenz festlegen", this)) return;
-
-        try
-        {
-            if (String.IsNullOrEmpty(dataDir) || !Directory.Exists(dataDir))
-            {
-                UI.Hinweis("Der Datenordner ist nicht verfügbar.", "Referenz festlegen", this);
-                return;
-            }
-            string dest = Path.Combine(dataDir, "Referenz.json");
-            if (File.Exists(target.Path))
-            {
-                string raw = File.ReadAllText(target.Path, Encoding.UTF8);
-                File.WriteAllText(dest, raw, new UTF8Encoding(false));
-                UI.Hinweis("Das System \"" + target.DisplayName + "\" wurde als Referenz gespeichert. Sie gilt ab dem nächsten Lauf, wenn auf der Seite Benchmark \u201EGespeicherte Referenz\u201C gewählt ist, und hat dort Vorrang vor den Median-Referenzen.", "Referenz festgelegt", this);
-                ReloadDb();
-                UpdateRefState();
-            }
-        }
-        catch (Exception ex)
-        {
-            UI.Hinweis("Fehler beim Speichern der Referenz: " + ex.Message, "Referenz festlegen", this);
-        }
+        LegeReferenzFest(target);
     }
 
     // ab v4.19 im Fenster (Seite Vergleich); bis v4.18 öffnete jeder Vergleich das HTML-Dashboard im Browser

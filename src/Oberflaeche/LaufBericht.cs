@@ -54,6 +54,8 @@ public class BerichtMesswert
 {
     public string Gruppe = "", Messung = "", Einheit = "", Status = "", Vergleich = "", Hinweis = "", Laufwerk = "", Art = "";
     public double Wert, Referenz = double.NaN;                  // Referenz in Prozent (100 = gleichauf, mehr ist besser)
+    public double ReferenzLauf = double.NaN;                    // derselbe Wert gegen die Referenz des Laufs (ab v4.21 ist die Referenz wählbar)
+    public double Index = double.NaN;                           // Prozent des typischen Werts dieser Hardwareklasse
 }
 
 // Dauer des Systemstarts laut Windows (Ereignis 100), Sekunden; NaN = nicht angegeben
@@ -61,6 +63,11 @@ public class BerichtStart
 {
     public double Gesamt = double.NaN, Bios = double.NaN, Kernel = double.NaN, Desktop = double.NaN;
     public List<KeyValuePair<string, double>> Bremsen = new List<KeyValuePair<string, double>>();   // Programme mit langem Start, längste zuerst
+    public double Windows = double.NaN;                                                             // Kern, Desktop und Autostart zusammen
+    public Dictionary<string, int> Starts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);   // gemessene Starts je Programm, nur bei mehreren
+    public string Status = "";                                                                      // Grund, wenn Windows keine Startzeit nennt
+    // Desktop sichtbar: BIOS und Windows-Kern sind durch, Autostart und Dienste laden noch
+    public double BisDesktop { get { return Kernel > 0 ? Kernel + (Bios > 0 ? Bios : 0) : double.NaN; } }
     public bool Da { get { return Gesamt > 0; } }
 }
 
@@ -444,7 +451,7 @@ public class LaufBericht
             messwerte = new List<BerichtMesswert>();
             List<string[]> c = Csv(AnhangText("Benchmark.csv")); if (c.Count < 2) return messwerte;
             string[] k = c[0];
-            int iG = Array.IndexOf(k, "Gruppe"), iM = Array.IndexOf(k, "Messung"), iW = Array.IndexOf(k, "Wert"), iE = Array.IndexOf(k, "Einheit"), iS = Array.IndexOf(k, "Status"), iR = Array.IndexOf(k, "Referenz"), iV = Array.IndexOf(k, "Vergleich"), iH = Array.IndexOf(k, "Hinweis");
+            int iG = Array.IndexOf(k, "Gruppe"), iM = Array.IndexOf(k, "Messung"), iW = Array.IndexOf(k, "Wert"), iE = Array.IndexOf(k, "Einheit"), iS = Array.IndexOf(k, "Status"), iR = Array.IndexOf(k, "Referenz"), iV = Array.IndexOf(k, "Vergleich"), iH = Array.IndexOf(k, "Hinweis"), iI = Array.IndexOf(k, "Index");
             if (iG < 0 || iM < 0 || iW < 0) return messwerte;
             for (int i = 1; i < c.Count; i++)
             {
@@ -452,7 +459,9 @@ public class LaufBericht
                 double w = ZahlInv(z[iW]); if (double.IsNaN(w)) continue;
                 BerichtMesswert b = new BerichtMesswert(); b.Gruppe = z[iG]; b.Messung = z[iM]; b.Wert = w; b.Einheit = iE >= 0 ? z[iE] : "";
                 b.Status = iS >= 0 ? z[iS] : ""; b.Vergleich = iV >= 0 ? z[iV] : ""; b.Hinweis = iH >= 0 ? z[iH] : "";
-                if (iR >= 0) b.Referenz = ZahlDe(z[iR].Replace("%", ""));
+                // Der Anteil der Mikroruckler ist keine Leistung; bis v4.20 stand dort trotzdem ein Prozentwert (Get-RefPct)
+                if (iR >= 0 && !b.Messung.StartsWith("Mikroruckler", StringComparison.Ordinal)) b.Referenz = ZahlDe(z[iR].Replace("%", ""));
+                b.ReferenzLauf = b.Referenz; if (iI >= 0) b.Index = ZahlDe(z[iI]);
                 System.Text.RegularExpressions.Match m = Rx(b.Messung, @"^(.+?) (seq\. lesen|seq\. schreiben|4K zufällig QD1|4K zufällig 8 Threads|4K zufällig schreiben QD1)$");
                 if (b.Gruppe == "Laufwerke" && m.Success) { b.Laufwerk = m.Groups[1].Value; b.Art = m.Groups[2].Value; }
                 messwerte.Add(b);
@@ -516,17 +525,55 @@ public class LaufBericht
         {
             if (systemstart != null) return systemstart;
             systemstart = new BerichtStart(); BerichtAbschnitt a = Abschnitt("System"); if (a == null) return systemstart;
-            System.Text.RegularExpressions.Match m = Rx(a.Rohtext, @"Gesamte Startzeit\s*:\s*([\d.,]+) s[^\r\n]*"); if (!m.Success) return systemstart;
+            System.Text.RegularExpressions.Match m = Rx(a.Rohtext, @"Gesamte Startzeit\s*:\s*([\d.,]+) s[^\r\n]*");
+            if (!m.Success) { foreach (BerichtBlock k in a.Bloecke) if (k.Titel == "System-Startzeit") foreach (string s in k.Text) systemstart.Status = (systemstart.Status + " " + s.Trim()).Trim(); return systemstart; }
             systemstart.Gesamt = ZahlDe(m.Groups[1].Value); string z = m.Value;
-            systemstart.Bios = ZahlDe(Rx(z, @"BIOS: ([\d.,]+) s").Groups[1].Value); systemstart.Kernel = ZahlDe(Rx(z, @"Kernel: ([\d.,]+) s").Groups[1].Value); systemstart.Desktop = ZahlDe(Rx(z, @"Desktop: ([\d.,]+) s").Groups[1].Value);
+            systemstart.Bios = ZahlDe(Rx(z, @"BIOS: ([\d.,]+) s").Groups[1].Value); systemstart.Kernel = ZahlDe(Rx(z, @"Kernel: ([\d.,]+) s").Groups[1].Value); systemstart.Desktop = ZahlDe(Rx(z, @"Desktop: ([\d.,]+) s").Groups[1].Value); systemstart.Windows = ZahlDe(Rx(z, @"Windows: ([\d.,]+) s").Groups[1].Value);
             m = Rx(a.Rohtext, @"Autostart-Verz.gerer[^\r\n]*((?:\r?\n {3,}\S[^\r\n]*: [\d.,]+ s[^\r\n]*)+)");
-            if (m.Success) foreach (System.Text.RegularExpressions.Match q in System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, @"(?m)^ {3,}(\S[^\r\n]*?)""?: ([\d.,]+) s")) { double v = ZahlDe(q.Groups[2].Value); if (!(v > 0)) continue; string name = q.Groups[1].Value.Trim(); int schon = systemstart.Bremsen.FindIndex(delegate(KeyValuePair<string, double> x) { return String.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase); });
+            if (m.Success) foreach (System.Text.RegularExpressions.Match q in System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, @"(?m)^ {3,}(\S[^\r\n]*?)""?: ([\d.,]+) s(?: \(l.ngster von (\d+) Starts\))?")) { double v = ZahlDe(q.Groups[2].Value); if (!(v > 0)) continue; string name = q.Groups[1].Value.Trim(); if (q.Groups[3].Success) systemstart.Starts[name] = int.Parse(q.Groups[3].Value, Inv); int schon = systemstart.Bremsen.FindIndex(delegate(KeyValuePair<string, double> x) { return String.Equals(x.Key, name, StringComparison.OrdinalIgnoreCase); });
                 // Dasselbe Programm kann in zwei Schreibweisen vorkommen; es zählt der längste Start
                 if (schon < 0) systemstart.Bremsen.Add(new KeyValuePair<string, double>(name, v)); else if (v > systemstart.Bremsen[schon].Value) systemstart.Bremsen[schon] = new KeyValuePair<string, double>(name, v); }
             systemstart.Bremsen.Sort(delegate(KeyValuePair<string, double> x, KeyValuePair<string, double> y) { return y.Value.CompareTo(x.Value); });
             return systemstart;
         }
     }
+
+    // Steckbrief des Geräts (ab v4.21): der Überblick aus der KI-Datei, ohne sie die Kopfzeilen des Textberichts. Name, Wert
+    List<string[]> steckbrief;
+    public List<string[]> Steckbrief
+    {
+        get
+        {
+            if (steckbrief != null) return steckbrief; steckbrief = new List<string[]>();
+            try
+            {
+                foreach (string f in KiDateien())
+                {
+                    bool drin = false;
+                    foreach (string z in File.ReadAllLines(f, Encoding.UTF8))
+                    {
+                        if (z.StartsWith("#  ", StringComparison.Ordinal)) { if (drin) break; drin = z.Trim('#', ' ').StartsWith("ÜBERBLICK", StringComparison.Ordinal); continue; }
+                        if (drin && !z.StartsWith("###", StringComparison.Ordinal)) Zeile(steckbrief, z);
+                    }
+                    if (steckbrief.Count > 0) break;
+                }
+            }
+            catch { }
+            // Angaben zum Lauf stehen nur im Kopf des Textberichts
+            string[] k = Rohtext.Replace("\r\n", "\n").Split('\n'); string[] nur = new string[] { "Erstellt", "Module", "Risikostufe", "Standby", "Ablauf", "Prüfungen" };
+            for (int i = 0; i < k.Length && i < 40 && !IstDoppelstrich(k[i]) && k[i].IndexOf("ERGEBNIS:", StringComparison.Ordinal) < 0; i++)
+            {
+                List<string[]> x = new List<string[]>(); Zeile(x, k[i]); if (x.Count == 0 || Array.IndexOf(nur, x[0][0]) < 0) continue;
+                bool schon = false; foreach (string[] s in steckbrief) schon |= s[0] == x[0][0] || (x[0][0] == "Standby" && s[0] == "Standby-Sperre"); if (!schon) steckbrief.Add(x[0]);
+            }
+            return steckbrief;
+        }
+    }
+    static void Zeile(List<string[]> ziel, string z) { System.Text.RegularExpressions.Match m = Rx(z, @"^\s*([^\s:\[][^:]{1,40}?)\s*:\s+(\S.*?)\s*$"); if (m.Success) ziel.Add(new string[] { m.Groups[1].Value, m.Groups[2].Value }); }
+    public string Angabe(string name) { foreach (string[] s in Steckbrief) if (s[0] == name) return s[1]; return ""; }
+
+    // Was den Zuverlässigkeitsindex gedrückt hat; steht nur in der KI-Datei hinter dem Semikolon
+    public string ZuverlaessigkeitGruende { get { string s = Angabe("Zuverlässigkeit"); int i = s.IndexOf(';'); return i >= 0 ? s.Substring(i + 1).Trim() : ""; } }
 
     List<BerichtAkku> akkus;
     public List<BerichtAkku> Akkus

@@ -127,6 +127,11 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Verbrauch.Modell' }
         @{ Fall = 'Ergebnis.Energie' }
         @{ Fall = 'Lauf.StartUndAkku' }
+        @{ Fall = 'Ergebnis.Referenz' }
+        @{ Fall = 'Ergebnis.Messwertwahl' }
+        @{ Fall = 'Ergebnis.Systemstart' }
+        @{ Fall = 'Ergebnis.Lasttest' }
+        @{ Fall = 'Befunde.Verweis' }
         @{ Fall = 'Lauf.Weitergeben' }
         @{ Fall = 'Vorabversion.Kennzeichen' }
         @{ Fall = 'Wartung.Schnellstart' }
@@ -339,7 +344,7 @@ Describe 'Eine Datei je Seite, Startzeit, Akzentfarbe und Bewegung (ab v4.07)' {
         foreach ($n in 'DiagGui_Startseite.cs', 'DiagGui_Diagnose.cs', 'DiagGui_Benchmark.cs', 'DiagGui_Lasttest.cs', 'DiagGui_Wartung.cs', 'DiagGui_Optimierung.cs',
             'DiagGui_Tools.cs', 'DiagGui_Sensoren.cs', 'DiagGui_Umzug.cs', 'DiagGui_Vergleich.cs', 'DiagGui_Aenderungen.cs', 'DiagGui_Versionen.cs',
             'DiagGui_Einstellungen.cs', 'DiagGui_Ergebnis.cs', 'DiagGui_ErgebnisUebersicht.cs', 'DiagGui_ErgebnisBefunde.cs', 'DiagGui_ErgebnisMesswerte.cs',
-            'DiagGui_ErgebnisSensoren.cs', 'DiagGui_ErgebnisEnergie.cs', 'DiagGui_ErgebnisVerlauf.cs', 'DiagGui_ErgebnisDetails.cs', 'DiagGui_Systemvergleich.cs', 'DiagGui_SystemvergleichAnsichten.cs', 'DiagGui_Weitergeben.cs', 'DiagGui_Lauf.cs', 'Bewegung.cs') { $namen | Should -Contain $n }
+            'DiagGui_ErgebnisSensoren.cs', 'DiagGui_ErgebnisEnergie.cs', 'DiagGui_ErgebnisVerlauf.cs', 'DiagGui_ErgebnisDetails.cs', 'DiagGui_Systemvergleich.cs', 'DiagGui_SystemvergleichAnsichten.cs', 'DiagGui_Weitergeben.cs', 'DiagGui_Lauf.cs', 'DiagGui_ErgebnisReferenz.cs', 'Referenz.cs', 'Bewegung.cs') { $namen | Should -Contain $n }
         $namen | Should -Not -Contain 'DiagGui_Seiten.cs'
         foreach ($f in Get-GuiQuellen) {
             if ([IO.Path]::GetFileName($f) -eq 'DiagGui_Steuerelemente.cs') { continue }
@@ -405,13 +410,12 @@ Describe 'Modulseiten und Ergebnis als Seite (ab v4.08)' {
         $gui | Should -Match 'ergebnisPage = pages\.Count; pages\.Add\(resultDashboard\);'
         $gui | Should -Match 'btnDashAgain = UI\.Secondary\("Erneut messen"\);'
         $gui | Should -Match 'if \(ergBewegung\) \{ ergBewegung = false; StarteErgebnisBewegung\(\); \}' -Because 'Bewegung nur beim ersten Anzeigen'
-        $gui | Should -Match 'if \(bandErgGezeigt\) VerbergeErgebnisBand\(\);'
         $gui | Should -Not -Match 'resultDashboard\.Visible = false' -Because 'die Seite wird wie jede andere über ShowPage gewechselt'
     }
     It 'der Vergleich mit der Referenz steht im Datenbankeintrag und wird von dort gelesen' {
         (Get-SrcText 'Kern/Datenbank.ps1') | Should -Match "\`$o\['Vergleich'\] = \`$vgl"
         (Get-SrcText 'Kern/Datenbank.ps1') | Should -Match "\`$script:DbFormat = 'PC-Diagnose-DB/2'"
         (Get-SrcText 'Oberflaeche/DiagGui_Modelle.cs') | Should -Match 'd\.TryGetValue\("Vergleich", out vObj\)'
-        (Get-GuiText) | Should -Not -Match 'Get-RefPct|GeoMean' -Because 'die Oberfläche rechnet die Prozentwerte nicht nach'
+        (Get-GuiText) | Should -Match 'd\.PctLauf = new Dictionary<string, double>\(d\.Pct\)' -Because 'die gespeicherten Werte bleiben beim Wechsel der Referenz erhalten'
     }
 }

@@ -298,11 +298,10 @@ public partial class DiagGui
         for (int i = 0; i < nav.Count; i++) { nav[i].Running = false; nav[i].Invalidate(); }
         contentHost.Visible = false;
         if (foot != null) foot.Visible = false;
-        // ab v4.08: Das bisherige Ergebnis gilt bis zum nächsten Lauf. Eintrag und Band verschwinden; zeigte die Seite
+        // ab v4.08: Das bisherige Ergebnis gilt bis zum nächsten Lauf. Der Eintrag verschwindet; zeigte die Seite
         // gerade das Ergebnis, steht nach einem Lauf ohne Ergebnis wieder die Startseite da.
         erg = null; ergEigen = null; ergBewegung = false; SetzeErgebnisNav();
         if (curPage == ergebnisPage || curPage == vergleichPage) ShowPage(0);
-        if (bandErgGezeigt) VerbergeErgebnisBand();
         runView.Visible = true;
         btnCancel.Visible = true; btnCancel.Enabled = true;
         btnSkipStep.Visible = true; btnSkipStep.Enabled = false;
