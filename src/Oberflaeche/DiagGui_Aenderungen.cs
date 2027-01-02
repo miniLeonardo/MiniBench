@@ -27,14 +27,14 @@ public partial class DiagGui
         listenSeiten.Add(chgSeite);
         btnUndo = chgSeite.BandKnopf;
         btnUndo.Click += delegate { UndoSelected(); };
-        Tip(btnUndo, "Nimmt die angehakten Änderungen auf diesem PC zurück (mit Rückfrage).");
+        Tip(btnUndo, "Nimmt die ausgewählten Änderungen auf diesem PC zurück (mit Rückfrage).");
         chgSeite.BandVerweis.LinkClicked += delegate { chgHaken.Clear(); FillChangeList(); };
         Tip(chgSeite.BandVerweis, "Entfernt alle Haken.");
 
         chgUmfang = new FeldAuswahl(new string[] { "Dieser PC", "Alle PCs" }, new string[] { "", "" });
         chgUmfang.Size = new Size(UI.S(300), UI.S(46)); chgUmfang.Margin = new Padding(0);
         chgUmfang.SelectedChanged += delegate { chgAllePcs = chgUmfang.Selected == 1; FillChangeList(); };
-        Tip(chgUmfang, "Dieser PC: nur Läufe, die hier entstanden sind und sich hier zurücknehmen lassen. Alle PCs: zusätzlich die Protokolle anderer PCs aus dem Datenordner, nur zur Ansicht.");
+        Tip(chgUmfang, "Dieser PC: nur Änderungen, die auf diesem PC vorgenommen wurden und sich hier zurücknehmen lassen. Alle PCs: zusätzlich die Protokolle anderer PCs aus dem Datenordner, nur zur Ansicht.");
         chgSeite.Links.Controls.Add(chgUmfang);
 
         Button rel = UI.Secondary("Aktualisieren"); rel.Margin = new Padding(0); rel.Click += delegate { ReloadDb(); };
@@ -42,7 +42,7 @@ public partial class DiagGui
         btnChgClean = UI.Secondary("Aufräumen …"); btnChgClean.Click += delegate { ChangeAufraeumen(); }; btnChgClean.Enabled = dataDir.Length > 0;
         Tip(rel, "Liest das Änderungsprotokoll neu ein.");
         Tip(open, "Öffnet den Protokollordner" + (changeDir.Length > 0 ? " (" + changeDir + ")." : "."));
-        Tip(btnChgClean, "Verschiebt erledigte Läufe und auf Wunsch die Protokolle anderer PCs ins Archiv des Datenordners. Gelöscht wird nichts, aktive Änderungen dieses PCs bleiben immer.");
+        Tip(btnChgClean, "Verschiebt erledigte Prüfungen und auf Wunsch die Protokolle anderer PCs ins Archiv des Datenordners. Gelöscht wird nichts, aktive Änderungen dieses PCs bleiben immer.");
         chgSeite.Rechts.Controls.Add(rel); chgSeite.Rechts.Controls.Add(open); chgSeite.Rechts.Controls.Add(btnChgClean);
 
         lvChg = new ZeilenListe(); lvChg.Tipp = tip; lvChg.Zeichner = ZeichneChgZeile; lvChg.ZeilenHoehe = UI.S(32);
@@ -51,9 +51,9 @@ public partial class DiagGui
         lvChg.AufklappGeklickt += delegate(ListenZeile z) { ChgKlappe((ChgZeile)z); };
         lvChg.Geoeffnet += delegate(ListenZeile z) { if (z.Aufklappbar) ChgKlappe((ChgZeile)z); };
         lvChg.VerweisGeklickt += delegate(ListenZeile z) { ChgVerweis((ChgZeile)z); };
-        Tip(lvChg, "Änderungsprotokoll, nach Lauf und Maßnahme gebündelt. Ein Haken an einem Lauf oder einer Maßnahme wählt alle zurücknehmbaren Einträge darunter.");
+        Tip(lvChg, "Änderungsprotokoll, nach Prüfung und Maßnahme gruppiert. Ein Haken bei einer Prüfung oder Maßnahme wählt alle zurücknehmbaren Einträge darunter.");
 
-        Label hint = Lbl("Anhaken lassen sich nur aktive Einträge dieses PCs. Hinweise, bereits Zurückgenommenes und Einträge anderer PCs sind gesperrt.", UI.SchriftHinweis, false, UI.Muted);
+        Label hint = Lbl("Auswählen lassen sich nur aktive Einträge dieses PCs. Hinweise, bereits Zurückgenommenes und Einträge anderer PCs sind gesperrt.", UI.SchriftHinweis, false, UI.Muted);
         hint.AutoSize = false;
         chgSeite.Fuege(lvChg, null, hint);
         FillChangeList();
@@ -120,7 +120,7 @@ public partial class DiagGui
         {
             bool gesperrt; ChgZeile zl = new ChgZeile(); zl.Art = "lauf"; zl.Lauf = l; zl.Tag = l; zl.Grund = 1; zl.Hoehe = UI.S(38); zl.Aufklappbar = true; zl.Offen = chgOffen.Contains(l.FilePath);
             zl.Haken = ChgHakenStand(l.Eintraege, out gesperrt); zl.Gesperrt = gesperrt;
-            zl.Hinweis = WrapTip("Lauf vom " + FormatRunDate(l.Zeit) + " auf " + l.Computer + (l.DieserPc ? "" : " (anderer PC, hier nicht zurücknehmbar)") + "\r\nProtokoll: " + l.FilePath);
+            zl.Hinweis = WrapTip("Prüfung vom " + FormatRunDate(l.Zeit) + " auf " + l.Computer + (l.DieserPc ? "" : " (anderer PC, hier nicht zurücknehmbar)") + "\r\nProtokoll: " + l.FilePath);
             lvChg.Zeilen.Add(zl);
             if (!zl.Offen) continue;
             bool alles = chgAlles.Contains(l.FilePath) || l.Massnahmen.Count <= ChgMassnahmenZuerst + 2;
@@ -151,7 +151,7 @@ public partial class DiagGui
         if (!chgAllePcs && andereLaeufe > 0)
         {
             ChgZeile za = new ChgZeile(); za.Art = "andere"; za.Verweis = true; za.Waehlbar = false; za.Hoehe = UI.S(38);
-            za.Tag = Mehrzahl(anderePcs.Count, "Gerät", "Geräte") + ", " + Mehrzahl(andereLaeufe, "Lauf", "Läufe") + ", " + Mehrzahl(andereEintraege, "Eintrag", "Einträge") + " · nur zur Ansicht, Rückgängig geht nur auf dem jeweiligen PC";
+            za.Tag = Mehrzahl(anderePcs.Count, "Gerät", "Geräte") + ", " + Mehrzahl(andereLaeufe, "Prüfung", "Prüfungen") + ", " + Mehrzahl(andereEintraege, "Eintrag", "Einträge") + " · nur zur Ansicht, Rückgängig geht nur auf dem jeweiligen PC";
             za.Hinweis = "Zeigt auch die Protokolle anderer PCs aus dem Datenordner.";
             lvChg.Zeilen.Add(za);
         }
@@ -161,9 +161,9 @@ public partial class DiagGui
 
         chgUmfang.SetUnterzeile(0, Mehrzahl(hier, "Eintrag", "Einträge"));
         chgUmfang.SetUnterzeile(1, Mehrzahl(changes.Count, "Eintrag", "Einträge"));
-        SetText(chgSeite.Anzahl, open == 0 ? "Nichts rückgängig zu machen" : open == 1 ? "1 Änderung auf diesem PC rückgängig machbar" : open + " Änderungen auf diesem PC rückgängig machbar");
+        SetText(chgSeite.Anzahl, open == 0 ? "Keine Änderungen zurückzunehmen" : open == 1 ? "1 Änderung auf diesem PC zurücknehmbar" : open + " Änderungen auf diesem PC zurücknehmbar");
         SetText(chgSeite.Unter, Mehrzahl(changes.Count, "Eintrag", "Einträge") + " im Protokoll");
-        if (navChg != null) { navChg.Desc = open == 1 ? "1 Änderung rückgängig machbar" : open > 1 ? open + " Änderungen rückgängig machbar" : changes.Count + (changes.Count == 1 ? " Eintrag" : " Einträge") + " im Protokoll"; navChg.Invalidate(); }
+        if (navChg != null) { navChg.Desc = open == 1 ? "1 Änderung zurücknehmbar" : open > 1 ? open + " Änderungen zurücknehmbar" : changes.Count + (changes.Count == 1 ? " Eintrag" : " Einträge") + " im Protokoll"; navChg.Invalidate(); }
         UpdateChangeButtons();
         chgAufbauMs = sw.ElapsedMilliseconds;
     }
@@ -264,7 +264,7 @@ public partial class DiagGui
         HashSet<string> mass = new HashSet<string>(); foreach (ChangeEntry c in sel) mass.Add(c.FilePath + "|" + c.Schritt + "\n" + c.Titel);
         btnUndo.Enabled = n > 0;
         btnUndo.Text = n > 1 ? n + " Änderungen rückgängig machen" : "Rückgängig machen";
-        SetText(chgSeite.BandText, n == 1 ? "1 Änderung angehakt" : n + " Änderungen angehakt");
+        SetText(chgSeite.BandText, n == 1 ? "1 Änderung ausgewählt" : n + " Änderungen ausgewählt");
         SetText(chgSeite.BandUnter, "aus " + Mehrzahl(mass.Count, "Maßnahme", "Maßnahmen"));
         chgSeite.BandSichtbar = n > 0;
     }
@@ -314,13 +314,13 @@ public partial class DiagGui
     void ChangeAufraeumen()
     {
         if (dataDir.Length == 0) return;
-        if (running || liveRunning) { UI.Hinweis("Aufräumen ist erst möglich, wenn der Lauf oder die Live-Ansicht beendet ist: Beide schreiben in das Änderungsprotokoll.", "Protokoll aufräumen", this); return; }
+        if (running || liveRunning) { UI.Hinweis("Aufräumen ist erst möglich, wenn die Prüfung oder die Live-Ansicht beendet ist: Beide schreiben in das Änderungsprotokoll.", "Protokoll aufräumen", this); return; }
         Form dlg = new Form();
         dlg.Text = "Protokoll aufräumen"; dlg.FormBorderStyle = FormBorderStyle.FixedDialog; dlg.MaximizeBox = false; dlg.MinimizeBox = false;
         dlg.StartPosition = FormStartPosition.CenterParent; dlg.ClientSize = new Size(UI.S(560), UI.S(372)); dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
         int x = UI.S(18), w = UI.S(524), y = UI.S(14);
         Label kopf = new Label(); kopf.Text = "Verschiebt Protokolldateien nach Minibench-Daten\\Archiv\\Änderungen. Gelöscht wird nichts; zurücklegen lässt sich eine Datei von Hand in den Ordner Änderungen."; kopf.SetBounds(x, y, w, UI.S(40)); y += UI.S(48);
-        CheckBox cbErl = new CheckBox(); cbErl.Text = "Erledigte Läufe aller PCs, älter als"; cbErl.Checked = true; cbErl.AutoSize = true; cbErl.Location = new Point(x, y + UI.S(2));
+        CheckBox cbErl = new CheckBox(); cbErl.Text = "Erledigte Prüfungen aller PCs, älter als"; cbErl.Checked = true; cbErl.AutoSize = true; cbErl.Location = new Point(x, y + UI.S(2));
         ComboBox cmbAlter = Combo(120, new string[] { "30 Tage", "90 Tage", "180 Tage", "jedes Alter" }, 0);
         Label lErl = new Label(); lErl.SetBounds(x + UI.S(20), y + UI.S(30), w - UI.S(20), UI.S(38)); lErl.ForeColor = UI.Muted;
         y += UI.S(76);
@@ -342,14 +342,14 @@ public partial class DiagGui
             List<ChangeLauf> erl = ChangeLauf.Aufzuraeumen(changeLaeufe, true, tage, false, DateTime.Now), and = ChangeLauf.Aufzuraeumen(changeLaeufe, false, 0, true, DateTime.Now);
             List<ChangeLauf> alle = ChangeLauf.Aufzuraeumen(changeLaeufe, cbErl.Checked, tage, cbAnd.Checked, DateTime.Now);
             int ee = 0, ae = 0, aa = 0, ge = 0; foreach (ChangeLauf l in erl) ee += l.Eintraege.Count; foreach (ChangeLauf l in and) { ae += l.Eintraege.Count; aa += l.Aktiv; } foreach (ChangeLauf l in alle) ge += l.Eintraege.Count;
-            lErl.Text = "Läufe ohne aktive Einträge (nur Hinweise, Zurückgenommenes oder leer): " + Mehrzahl(erl.Count, "Datei", "Dateien") + ", " + Mehrzahl(ee, "Eintrag", "Einträge") + ".";
+            lErl.Text = "Prüfungen ohne aktive Einträge (nur Hinweise, Zurückgenommenes oder leer): " + Mehrzahl(erl.Count, "Datei", "Dateien") + ", " + Mehrzahl(ee, "Eintrag", "Einträge") + ".";
             lAnd.Text = Mehrzahl(and.Count, "Datei", "Dateien") + ", " + Mehrzahl(ae, "Eintrag", "Einträge") + ", davon " + aa + " aktiv. Rückgängig ist auf jenem PC danach erst wieder möglich, wenn die Datei aus dem Archiv zurückgelegt wird.";
             summe.Text = alle.Count == 0 ? "Nichts zu verschieben." : Mehrzahl(alle.Count, "Datei", "Dateien") + " mit " + Mehrzahl(ge, "Eintrag", "Einträgen") + " werden verschoben.";
             ok.Enabled = alle.Count > 0; cmbAlter.Enabled = cbErl.Checked;
         };
         cbErl.CheckedChanged += rechne; cbAnd.CheckedChanged += rechne; cmbAlter.SelectedIndexChanged += rechne;
-        Tip(cbErl, "Läufe, in denen nichts mehr zurückzunehmen ist. Sie dienen nur noch dem Nachlesen.");
-        Tip(cmbAlter, "Mindestalter eines erledigten Laufs.");
+        Tip(cbErl, "Prüfungen ohne zurücknehmbare Änderungen. Sie dienen nur noch der Dokumentation.");
+        Tip(cmbAlter, "Mindestalter einer erledigten Prüfung.");
         Tip(cbAnd, "Protokolle, die auf anderen PCs entstanden sind. Auf diesem PC lassen sie sich nicht zurücknehmen, auf dem jeweiligen PC aber schon, solange die Datei im Ordner Änderungen liegt.");
         UI.ThemeDialog(dlg);
         lErl.ForeColor = UI.Muted; lAnd.ForeColor = UI.Muted; fest.ForeColor = UI.Muted;

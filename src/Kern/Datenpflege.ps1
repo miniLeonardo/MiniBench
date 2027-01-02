@@ -46,7 +46,7 @@ function Get-DatenpflegeEinordnung($Entry) {
     $diag = ($mod -match 'Diagnose \((vollständig|schnell|benutzerdefiniert)') -or ($mod -match 'Reparatur')
     if ($diag) { return $null }
     if ($mod -match 'Diagnose \(Funktionstest\)') { return [pscustomobject]@{ Ziel = 'Kurz'; Art = 'Kurz'; Grund = 'Funktionstest (prüft nur das Skript)' } }
-    if (-not $werte.Count -and -not $last -and $mod -match 'Benchmark|Lasttest') { return [pscustomobject]@{ Ziel = 'Kurz'; Art = 'Kurz'; Grund = 'Lauf ohne Messergebnis' } }
+    if (-not $werte.Count -and -not $last -and $mod -match 'Benchmark|Lasttest') { return [pscustomobject]@{ Ziel = 'Kurz'; Art = 'Kurz'; Grund = 'Prüfung ohne Messergebnis' } }
     if ($last -match 'vorzeitig beendet' -and -not $werte.Count) {
         $dauer = Get-DatenpflegeDauer $last
         $plan = @([regex]::Matches($mod, '(\d+) Min\.') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Descending) | Select-Object -First 1
@@ -156,7 +156,7 @@ function Invoke-Datenpflege {
         }
         if (-not (& $alt $d.FullName)) { continue }
         $files = @(Get-ChildItem -LiteralPath $d.FullName -Recurse -File -Force -ErrorAction SilentlyContinue)
-        & $add $d.FullName (Join-Path 'Unvollstaendig' 'Berichte') $(if ($files.Count) { 'Lauf ohne Bericht (abgebrochen; Teilbericht und Rohdaten bleiben im Archiv)' } else { 'leerer Berichtsordner' }) 'Unvollständig'
+        & $add $d.FullName (Join-Path 'Unvollstaendig' 'Berichte') $(if ($files.Count) { 'Prüfung ohne Bericht (abgebrochen; Teilbericht und Rohdaten bleiben im Archiv)' } else { 'leerer Berichtsordner' }) 'Unvollständig'
     }
 
     # 3. Systemvergleiche, deren Quellen nicht mehr in der Datenbank stehen. Ein Vergleich nennt im Fuß seine Quellen
@@ -166,7 +166,7 @@ function Invoke-Datenpflege {
         $txt = ''; try { $txt = [IO.File]::ReadAllText($v.FullName, [Text.Encoding]::UTF8) } catch { continue }
         $src = @(); if ($txt -match 'Quellen: ([^<]+)</footer>') { $src = @($Matches[1] -split ',\s*' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
         $out = @($src | Where-Object { $n = $_; @($plan | Where-Object { $_.Pfad -like ('*' + $n) }).Count })
-        if ($out.Count) { & $add $v.FullName (Join-Path ('Lasttest_vor_v{0}' -f $script:MessreiheAb) 'Vergleiche') ('Systemvergleich mit Läufen, die ins Archiv gehen ({0})' -f ($out -join ', ')) 'Vergleich' }
+        if ($out.Count) { & $add $v.FullName (Join-Path ('Lasttest_vor_v{0}' -f $script:MessreiheAb) 'Vergleiche') ('Systemvergleich mit Prüfungen, die ins Archiv gehen ({0})' -f ($out -join ', ')) 'Vergleich' }
     }
 
     # 4. Werkzeuge: Aus smartmontools braucht Leos Minibench nur smartctl.exe und dessen Laufwerksdatenbank drivedb.h.
@@ -270,7 +270,7 @@ function Invoke-Datenpflege {
             New-Item -ItemType Directory -Path $ArchivDir -Force -ErrorAction Stop | Out-Null
             $log = New-Object System.Text.StringBuilder
             [void]$log.AppendLine(('{0:yyyy-MM-dd HH:mm} Datenpflege v{1}, Datenordner {2}' -f $now, $ScriptVersion, $DataDir))
-            [void]$log.AppendLine(('  Status: {0} Läufe/Einträge verschoben, {1} temporäre Dateien/Reste bereinigt, {2:N2} MB freigegeben' -f $res.Verschoben, $res.Geloescht, $res.FreigegebenMB))
+            [void]$log.AppendLine(('  Status: {0} Prüfungen/Einträge verschoben, {1} temporäre Dateien/Reste bereinigt, {2:N2} MB freigegeben' -f $res.Verschoben, $res.Geloescht, $res.FreigegebenMB))
             foreach ($z in $res.Zeilen) { [void]$log.AppendLine('  ' + $z) }
             [IO.File]::AppendAllText((Join-Path $ArchivDir 'Datenpflege.log'), $log.ToString(), (New-Object Text.UTF8Encoding($true)))
         } catch { }
@@ -281,8 +281,8 @@ function Invoke-Datenpflege {
     $nV = @($plan | Where-Object { $_.Art -in 'Verwaist', 'Beschädigt' }).Count
     $parts = @()
     if ($nM) { $parts += ('{0} {1} vor v{2}' -f $nM, $(if ($nM -eq 1) { 'Lasttest' } else { 'Lasttests' }), $script:MessreiheAb) }
-    if ($nK) { $parts += ('{0} {1}' -f $nK, $(if ($nK -eq 1) { 'kurzer Lauf' } else { 'kurze Läufe' })) }
-    if ($nU) { $parts += ('{0} {1}' -f $nU, $(if ($nU -eq 1) { 'unvollständiger Lauf' } else { 'unvollständige Läufe' })) }
+    if ($nK) { $parts += ('{0} {1}' -f $nK, $(if ($nK -eq 1) { 'kurze Prüfung' } else { 'kurze Prüfungen' })) }
+    if ($nU) { $parts += ('{0} {1}' -f $nU, $(if ($nU -eq 1) { 'unvollständige Prüfung' } else { 'unvollständige Prüfungen' })) }
     if ($nV) { $parts += ('{0} verwaiste {1}' -f $nV, $(if ($nV -eq 1) { 'Eintrag' } else { 'Einträge' })) }
     $nW = @($plan | Where-Object { $_.Art -eq 'Werkzeug' }).Count
     if ($nW) { $parts += ('{0} ungenutzte {1} von smartmontools' -f $nW, $(if ($nW -eq 1) { 'Datei' } else { 'Dateien' })) }

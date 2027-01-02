@@ -293,7 +293,7 @@ public class Leinwand : Control
         {
             FehlerText = ex.GetType().Name + ": " + ex.Message + "\r\n" + ex.StackTrace;
             System.Diagnostics.Debug.WriteLine("Leinwand: " + FehlerText);
-            Mal.Zeile(g, "Diese Ansicht konnte nicht aufgebaut werden (" + ex.Message + "). Der HTML-Bericht ist über Weitergeben erreichbar.", Mal.F(9.5f, false), UI.Text, new Rectangle(UI.S(16), UI.S(16), Width - UI.S(32), UI.S(24)), -1);
+            Mal.Zeile(g, "Diese Ansicht konnte nicht aufgebaut werden (" + ex.Message + "). Der HTML-Bericht ist über Exportieren erreichbar.", Mal.F(9.5f, false), UI.Text, new Rectangle(UI.S(16), UI.S(16), Width - UI.S(32), UI.S(24)), -1);
             return Math.Max(Height, UI.S(80));
         }
     }

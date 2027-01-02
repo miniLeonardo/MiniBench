@@ -622,7 +622,7 @@ public class LaufBericht
             }
             catch { }
             // Angaben zum Lauf stehen nur im Kopf des Textberichts
-            string[] k = Rohtext.Replace("\r\n", "\n").Split('\n'); string[] nur = new string[] { "Erstellt", "Module", "Risikostufe", "Standby", "Ablauf", "Prüfungen" };
+            string[] k = Rohtext.Replace("\r\n", "\n").Split('\n'); string[] nur = new string[] { "Erstellt", "Module", "Risikostufe", "Standby", "Ablauf", "Prüfungen", "Prüfpunkte" };
             for (int i = 0; i < k.Length && i < 40 && !IstDoppelstrich(k[i]) && k[i].IndexOf("ERGEBNIS:", StringComparison.Ordinal) < 0; i++)
             {
                 List<string[]> x = new List<string[]>(); Zeile(x, k[i]); if (x.Count == 0 || Array.IndexOf(nur, x[0][0]) < 0) continue;

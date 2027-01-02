@@ -106,7 +106,7 @@ public partial class DiagGui
         // Sensoren: woher die CPU-Werte des Laufs kommen (Treiber PawnIO, Einstellung auf der Seite Sensoren live)
         ZeilenKarte ks = lastSeite.Karte("Sensoren", false);
         badgePawn = new Badge("PawnIO vorübergehend", "info"); badgePawn.Margin = new Padding(UI.S(6), UI.S(2), 0, 0);
-        Tip(badgePawn, "Echte CPU-Temperaturen liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für den Lauf vorübergehend installiert und danach wieder entfernt (einstellbar auf der Seite Sensoren live).");
+        Tip(badgePawn, "Echte CPU-Temperaturen liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für die Prüfung vorübergehend installiert und danach wieder entfernt (einstellbar auf der Seite Sensoren live).");
         ks.KopfRechts.Controls.Add(badgePawn);
         lblLastSens = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblLastSens.Margin = new Padding(0, 0, 0, UI.S(6));
         ks.Frei(lblLastSens);
@@ -167,8 +167,8 @@ public partial class DiagGui
     public static string LastSensorText(bool treiber, string pawnVersion)
     {
         string werte = "CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter";
-        if (!treiber) return "Der Treiber PawnIO wird nicht verwendet. " + werte + " liefert LibreHardwareMonitor dem Lauf damit nicht.";
-        if (String.IsNullOrEmpty(pawnVersion)) return werte + " liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für den Lauf vorübergehend installiert und danach wieder entfernt.";
+        if (!treiber) return "Der Treiber PawnIO wird nicht verwendet. " + werte + " liefert LibreHardwareMonitor der Prüfung damit nicht.";
+        if (String.IsNullOrEmpty(pawnVersion)) return werte + " liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für die Prüfung vorübergehend installiert und danach wieder entfernt.";
         return werte + " liefert LibreHardwareMonitor mit dem Treiber PawnIO. PawnIO " + pawnVersion + " ist installiert und bleibt unverändert.";
     }
 

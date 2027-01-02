@@ -538,7 +538,7 @@
       const count = grp.runs.length;
       const lastRun = count > 0 ? grp.runs[count - 1] : null;
       const lastDate = lastRun && lastRun.Datum ? ' (' + lastRun.Datum.split(' ')[0] + ')' : '';
-      opt.textContent = grp.name + ' (' + count + ' ' + (count === 1 ? 'Lauf' : 'Läufe') + lastDate + ')';
+      opt.textContent = grp.name + ' (' + count + ' ' + (count === 1 ? 'Prüfung' : 'Prüfungen') + lastDate + ')';
       devSel.appendChild(opt);
     });
     if (selectedDeviceKey && deviceGroups.has(selectedDeviceKey)) {
@@ -680,7 +680,7 @@
       baseSystem = comparedSystems.length > 0 ? comparedSystems[0] : null;
       if (countBadge) {
         const n = comparedSystems.length;
-        countBadge.textContent = n + (n === 1 ? ' Lauf für diesen Rechner' : ' Läufe für diesen Rechner (chronologisch)');
+        countBadge.textContent = n + (n === 1 ? ' Prüfung für diesen Rechner' : ' Prüfungen für diesen Rechner (chronologisch)');
       }
     } else {
       baseSystem = getSystemById(baseSelect.value);
@@ -742,7 +742,7 @@
       geaendertRow = '<tr style="background: var(--accent-subtle);"><td class="col-feature" style="font-weight: 700; color: var(--accent);">Geändert (Inventar)</td>';
       comparedSystems.forEach((s, idx) => {
         if (idx === 0) {
-          geaendertRow += '<td class="col-base" style="font-size:0.8rem; color:var(--text-muted); font-style:italic;">Erster erfasster Lauf (Basis)</td>';
+          geaendertRow += '<td class="col-base" style="font-size:0.8rem; color:var(--text-muted); font-style:italic;">Erste erfasste Prüfung (Basis)</td>';
         } else {
           const diffs = getInventoryDiff(comparedSystems[idx - 1], s);
           if (diffs && diffs.length > 0) {

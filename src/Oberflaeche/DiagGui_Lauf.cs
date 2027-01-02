@@ -58,8 +58,8 @@ public partial class DiagGui
         lblResult = Lbl("", 10.5f, true, UI.Text); lblResult.Anchor = AnchorStyles.Left; lblResult.AutoEllipsis = true;
         FlowLayoutPanel btns = new FlowLayoutPanel(); btns.AutoSize = true; btns.WrapContents = false; btns.BackColor = UI.Bg; btns.Anchor = AnchorStyles.Right;
         btnStopWait = UI.Secondary("Test beenden"); btnSkipStep = UI.SkipStepButton(); btnCancel = UI.Secondary("Abbrechen");
-        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("Laufdatei zeigen");
-        btnExportRun = UI.Secondary("Lauf exportieren …"); btnHtml = UI.Primary("Bericht öffnen");
+        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("Ergebnisdatei zeigen");
+        btnExportRun = UI.Secondary("Als Paket exportieren …"); btnHtml = UI.Primary("Bericht öffnen");
         btnHtml.Margin = new Padding(UI.S(UI.Abstand5), 0, 0, 0); btnHtml.MinimumSize = new Size(UI.S(150), UI.S(44));
         foreach (Button sb in new Button[] { btnStopWait, btnSkipStep, btnCancel, btnFolder, btnNew, btnKi, btnExportRun }) { sb.Margin = new Padding(UI.S(8), UI.S(6), 0, 0); sb.MinimumSize = new Size(0, UI.S(32)); }
         btns.Controls.Add(btnStopWait); btns.Controls.Add(btnSkipStep); btns.Controls.Add(btnCancel); btns.Controls.Add(btnNew); btns.Controls.Add(btnFolder); btns.Controls.Add(btnExportRun); btns.Controls.Add(btnKi); btns.Controls.Add(btnHtml);
@@ -532,7 +532,7 @@ public partial class DiagGui
         if (String.IsNullOrEmpty(outDir) || !Directory.Exists(outDir)) return;
         using (SaveFileDialog sfd = new SaveFileDialog())
         {
-            sfd.Title = "Lauf als Minibench-Paket exportieren";
+            sfd.Title = "Prüfung als Minibench-Paket exportieren";
             sfd.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip|Alle Dateien (*.*)|*.*";
             sfd.FilterIndex = 1;
             string dirName = Path.GetFileName(outDir);
@@ -543,14 +543,14 @@ public partial class DiagGui
             List<string> lines;
             string res = RunHelper("-ExportLauf " + Q(outDir) + " -ExportZiel " + Q(sfd.FileName), out lines);
             Cursor = Cursors.Default;
-            MessageBox.Show(this, lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Lauf exportieren", MessageBoxButtons.OK, res.StartsWith("1") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            MessageBox.Show(this, lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Als Paket exportieren", MessageBoxButtons.OK, res.StartsWith("1") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
     }
 
     void AskCancel()
     {
         if (!running) return;
-        if (MessageBox.Show(this, "Lauf wirklich abbrechen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (MessageBox.Show(this, "Die laufende Prüfung abbrechen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         cancelled = true;
         KillTree();
     }
@@ -655,7 +655,7 @@ public partial class DiagGui
         StopSoftwareStateCheck();
         StopOptStateCheck();
         if (!running) { CleanupDriver(); return; }
-        if (MessageBox.Show(this, "Der Lauf ist noch aktiv. Abbrechen und schließen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) { e.Cancel = true; return; }
+        if (MessageBox.Show(this, "Es läuft noch eine Prüfung. Prüfung abbrechen und Programm schließen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) { e.Cancel = true; return; }
         cancelled = true; KillTree();
         try { if (proc != null) proc.WaitForExit(10000); } catch { }
         CleanupDriver();

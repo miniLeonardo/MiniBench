@@ -294,7 +294,7 @@ function Get-Ev { param([hashtable]$Filter, [int]$Max = 1000)
         $text | Should -Match 'Arbeitsprozess \(PowerShell\) ist abgestürzt'
         $text | Should -Match 'Neustart um 20\.11\. 17:27 kam später'
         $text | Should -Match 'Fehlermeldung\s+: System\.AccessViolationException: .* in LibreHardwareMonitor\.Interop\.AtiAdlxx\.ADL2_Adapter_FrameMetrics_Get'
-        $text | Should -Not -Match 'Beim aktuellen Lauf übersprungen'
+        $text | Should -Not -Match 'Bei der aktuellen Prüfung übersprungen'
         @(Get-ModuleVar 'Disabled').Count | Should -Be 0
         Get-ModuleVar 'SkippedByCrash' | Should -BeNullOrEmpty
         @((Get-ModuleVar 'Findings') | Where-Object { $_.Bereich -eq 'Absturz' })[0].Stufe | Should -Be 'WARNUNG'
@@ -305,7 +305,7 @@ function Get-Ev { param([hashtable]$Filter, [int]$Max = 1000)
         Set-ModuleVar 'EvPs' @()
         Set-ModuleVar 'EvKp' @(New-Ev ([datetime]'2026-11-20 15:18:02') '0' 41 'Microsoft-Windows-Kernel-Power')
         MinibenchTest\Invoke-CrashAnalysis
-        (Get-ModuleVar 'Lines') -join "`n" | Should -Match 'Beim aktuellen Lauf übersprungen: Benchmark: Prozessor'
+        (Get-ModuleVar 'Lines') -join "`n" | Should -Match 'Bei der aktuellen Prüfung übersprungen: Benchmark: Prozessor'
         @(Get-ModuleVar 'Disabled') | Should -Be @('Bench:CPU')
     }
     It 'ordnet nur PowerShell-Abstürze vor dem nächsten Systemstart dem Lauf zu' {

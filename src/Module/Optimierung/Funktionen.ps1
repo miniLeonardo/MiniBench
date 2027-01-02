@@ -961,7 +961,7 @@ function Split-OptBereitsAktiv($Entries, $Env = (Get-OptEnvironment)) {
                 try { $z = [string](Get-OptEntryState $e $Env).Zustand } catch { $z = '' }
             }
             if ($z -eq 'aktiv') {
-                $aktiv += [pscustomobject]@{ Id = $e.Id; Titel = $e.Titel; Kat = $e.Kat; Risiko = $e.Risiko; Ergebnis = 'bereits aktiv'; Aenderungen = 0; Details = 'übersprungen, war vor dem Lauf schon so eingestellt'; Neustart = $false }
+                $aktiv += [pscustomobject]@{ Id = $e.Id; Titel = $e.Titel; Kat = $e.Kat; Risiko = $e.Risiko; Ergebnis = 'bereits aktiv'; Aenderungen = 0; Details = 'übersprungen, war vor der Prüfung schon so eingestellt'; Neustart = $false }
             } else { $offen += $e }
         }
     } finally { $script:OptCache = $alt }

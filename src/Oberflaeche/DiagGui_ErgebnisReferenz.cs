@@ -104,7 +104,7 @@ public partial class DiagGui
     {
         string n = erg != null && erg.HatVergleich ? erg.RefName : ""; int k = n.IndexOf(" (", StringComparison.Ordinal); if (k > 0) n = n.Substring(0, k); if (n.Length > 26) n = n.Substring(0, 25).TrimEnd() + "\u2026";
         string t = eng || n.Length == 0 ? (n.Length == 0 && !eng ? "Referenz wählen" : "Referenz") : "Referenz: " + n; SetText(btnErgRef, t + "  \u25BE");
-        Tip(btnErgRef, (erg != null && erg.HatVergleich && erg.RefName.Length > 0 ? "100 % = " + erg.RefName + ". " : "") + "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest. Gilt sofort und auch für die nächste Messung.");
+        Tip(btnErgRef, (erg != null && erg.HatVergleich && erg.RefName.Length > 0 ? "100 % = " + erg.RefName + ". " : "") + "Wählt, womit alle Prozentwerte verglichen werden, oder legt diese Prüfung als eigene Referenz fest. Gilt sofort und auch für die nächste Messung.");
     }
 
     internal ContextMenu ReferenzMenue()
@@ -112,16 +112,16 @@ public partial class DiagGui
         ContextMenu m = new ContextMenu(); if (erg == null) return m; DbEntry hier = erg.Eintrag;
         Action<Menu.MenuItemCollection, string, string, bool> wahl = delegate(Menu.MenuItemCollection ziel, string text, string w, bool da) { MenuItem i = new MenuItem(text, delegate { SetzeReferenz(w); }); i.RadioCheck = true; i.Checked = refWahl == w; i.Enabled = da; ziel.Add(i); };
         bool lauf = erg.PctLauf != null && erg.PctLauf.Count > 0;
-        wahl(m.MenuItems, lauf ? "Referenz der Messung: " + (erg.RefLauf.Length > 0 ? erg.RefLauf : "Name nicht gespeichert") : "Referenz der Messung: dieser Lauf wurde ohne Vergleich gemessen", REF_LAUF, true);
+        wahl(m.MenuItems, lauf ? "Referenz der Messung: " + (erg.RefLauf.Length > 0 ? erg.RefLauf : "Name nicht gespeichert") : "Referenz der Messung: diese Prüfung wurde ohne Vergleich gemessen", REF_LAUF, true);
         Referenz g = GespeicherteReferenz(IstNotebook(hier)), eigen = EigeneReferenz();
         wahl(m.MenuItems, eigen != null ? "Eigene Referenz: " + eigen.Name : g != null ? "Automatisch nach Gerät: " + g.Name : "Eigene Referenz: noch keine festgelegt", REF_GESPEICHERT, g != null);
         foreach (string[] x in refMediane) { Referenz r = LadeReferenz(x[1]); wahl(m.MenuItems, r != null ? r.Name + (r.Datum.Length >= 10 ? ", Stand " + DatumKurz(r.Datum) : "") : x[2] + ": noch nicht berechnet", x[0], r != null); }
-        MenuItem andere = new MenuItem("Anderes Gerät"), frueher = new MenuItem("Anderer Lauf dieses Geräts"); string key = hier != null ? hier.GeraetKey : "";
+        MenuItem andere = new MenuItem("Anderes Gerät"), frueher = new MenuItem("Andere Prüfung dieses Geräts"); string key = hier != null ? hier.GeraetKey : "";
         foreach (DbEntry e in NeuesteJeGeraet()) if (e.HasBench && e.GeraetKey != key && andere.MenuItems.Count < 40) wahl(andere.MenuItems, e.DisplayName + ", " + DbEntry.CleanCpuName(e.Cpu), e.Path, true);
         for (int i = erg.Laeufe.Count - 1; i >= 0 && frueher.MenuItems.Count < 25; i--) { DbEntry e = erg.Laeufe[i]; if (e.HasBench && (hier == null || e.Path != hier.Path)) wahl(frueher.MenuItems, DatumKurz(e.Datum) + (e.OverallScore > 0 ? "   " + e.OverallScore.ToString("N0", Mal.De) + " Punkte" : ""), e.Path, true); }
         foreach (MenuItem u in new MenuItem[] { andere, frueher }) { u.Enabled = u.MenuItems.Count > 0; foreach (MenuItem i in u.MenuItems) if (i.Checked) { u.Checked = true; u.RadioCheck = true; } m.MenuItems.Add(u); }
         m.MenuItems.Add("-");
-        MenuItem f = new MenuItem("Diesen Lauf als eigene Referenz festlegen ...", delegate { LegeReferenzFest(hier); }); f.Enabled = hier != null && hier.HasBench; m.MenuItems.Add(f);
+        MenuItem f = new MenuItem("Diese Prüfung als eigene Referenz festlegen ...", delegate { LegeReferenzFest(hier); }); f.Enabled = hier != null && hier.HasBench; m.MenuItems.Add(f);
         MenuItem a = new MenuItem("Eigene Referenz aufheben ...", delegate { HebeReferenzAuf(); }); a.Enabled = eigen != null; m.MenuItems.Add(a);
         m.MenuItems.Add(new MenuItem("Mediane neu berechnen ...", delegate { AktualisiereMedian(); }));
         return m;
@@ -130,9 +130,9 @@ public partial class DiagGui
 
     void LegeReferenzFest(DbEntry e)
     {
-        if (e == null || !e.HasBench) { UI.Hinweis("Dieser Lauf enthält keine Benchmarkwerte.", "Referenz festlegen", this); return; }
+        if (e == null || !e.HasBench) { UI.Hinweis("Diese Prüfung enthält keine Benchmarkwerte.", "Referenz festlegen", this); return; }
         Referenz alt = EigeneReferenz();
-        if (!UI.Ask(String.Format("{0} vom {1} als eigene Referenz (100 %) festlegen?\r\n\r\nAlle Prozentwerte beziehen sich danach auf diesen Lauf, auch bei der nächsten Messung.{2}", e.DisplayName, DatumKurz(e.Datum), alt != null ? "\r\nDie bisherige Referenz " + alt.Name + " kommt ins Archiv des Datenordners." : ""), "Referenz festlegen", this)) return;
+        if (!UI.Ask(String.Format("{0} vom {1} als eigene Referenz (100 %) festlegen?\r\n\r\nAlle Prozentwerte beziehen sich danach auf diese Prüfung, auch bei der nächsten Messung.{2}", e.DisplayName, DatumKurz(e.Datum), alt != null ? "\r\nDie bisherige Referenz " + alt.Name + " kommt ins Archiv des Datenordners." : ""), "Referenz festlegen", this)) return;
         string f = SpeichereReferenz(e); if (f.Length > 0) UI.Hinweis("Die Referenz konnte nicht gespeichert werden: " + f, "Referenz festlegen", this);
     }
     void HebeReferenzAuf()

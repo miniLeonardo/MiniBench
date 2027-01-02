@@ -117,7 +117,7 @@ public partial class DiagGui
         if (knapp) t = "Unter voller Last ist das Netzteil zu " + Mal.Zahl(voll.Last, 0) + " % ausgelastet. Für Lastspitzen bleibt wenig Reserve.";
         else if (engEigen && engWatt > 0 && voll.Da) t = "Unter voller Last ist das Netzteil zu " + Mal.Zahl(voll.Last, 0) + " % ausgelastet, das reicht mit Reserve für Lastspitzen.";
         else if (engEigen) t = "Ohne Nennleistung rechnet die Schätzung mit dem typischen Wirkungsgrad der Klasse.";
-        else t = v.Eingegeben ? "Gerechnet mit dem Netzteil, das bei diesem Lauf eingetragen war." : "Gerechnet wie im Bericht mit angenommenen 650 W und 80 PLUS Bronze. Mit den Angaben vom Aufkleber wird die Schätzung genauer.";
+        else t = v.Eingegeben ? "Gerechnet mit dem Netzteil, das bei dieser Prüfung eingetragen war." : "Gerechnet wie im Bericht mit angenommenen 650 W und 80 PLUS Bronze. Mit den Angaben vom Aufkleber wird die Schätzung genauer.";
         if (engEigen && engWatt > 0 && voll.Da) { Mal.Balken(g, new Rectangle(i.X, y + UI.S(4), i.Width, UI.S(8)), Math.Min(1, voll.Last / 100), knapp ? UI.Warn : UI.Accent, 0.85); y += UI.S(24); }
         Mal.Absatz(g, t, Mal.F(9f, false), knapp ? UI.Warn : UI.Muted, i.X, y, i.Width, 4);
         if (ErgFremd) Mal.Zeile(g, "Anderes Gerät: Die Angaben gelten nur für diese Anzeige.", Mal.F(9f, false), UI.Muted, new Rectangle(i.X, i.Bottom - UI.S(18), i.Width, UI.S(18)), -1);
@@ -126,10 +126,10 @@ public partial class DiagGui
     void MaleStromkosten(Leinwand l, Graphics g, Rectangle r, VerbrauchStufe leer, VerbrauchStufe voll)
     {
         Rectangle i = Mal.KarteMitTitel(g, r, "Stromkosten im Jahr", "bei täglicher Nutzung"); int ab = UI.S(12), bw = (i.Width - 2 * ab) / 3;
-        if (!leer.Da || !voll.Da) { Mal.Absatz(g, "Für die Kosten braucht es den Verbrauch im Leerlauf und unter Last. " + (leer.Da ? voll.Grund : leer.Grund), Mal.F(9.5f, false), UI.Muted, i.X, i.Y, i.Width, 3); return; }
+        if (!leer.Da || !voll.Da) { Mal.Absatz(g, "Die Kostenberechnung erfordert den Verbrauch im Leerlauf und unter Last. " + (leer.Da ? voll.Grund : leer.Grund), Mal.F(9.5f, false), UI.Muted, i.X, i.Y, i.Width, 3); return; }
         MaleEingabe(g, txtStdLeer, "Leerlauf, Büro", "h je Tag", i.X, i.Y, bw, Gueltig(txtStdLeer, 0, 24, false)); MaleEingabe(g, txtStdVoll, "Volle Last", "h je Tag", i.X + bw + ab, i.Y, bw, Gueltig(txtStdVoll, 0, 24, false)); MaleEingabe(g, txtPreis, "Strompreis", "ct je kWh", i.X + 2 * (bw + ab), i.Y, bw, Gueltig(txtPreis, 0, 500, false));
         int y = i.Y + UI.S(76); Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f);
-        if (stdLeer + stdVoll > 24) { Mal.Absatz(g, "Zusammen sind das mehr als 24 Stunden am Tag.", Mal.F(9.5f, false), UI.Warn, i.X, y, i.Width, 2); return; }
+        if (stdLeer + stdVoll > 24) { Mal.Absatz(g, "Die Angaben ergeben zusammen mehr als 24 Stunden je Tag.", Mal.F(9.5f, false), UI.Warn, i.X, y, i.Width, 2); return; }
         double kL = Verbrauch.KwhImJahr(leer.AC, stdLeer, 0, 0), kV = Verbrauch.KwhImJahr(0, 0, voll.AC, stdVoll), kwh = kL + kV, euro = kwh * preisCent / 100; Font fg = Mal.F(20f, true); int h = Mal.Zeilenhoehe(g, fg);
         string te = Mal.Zahl(euro, 2) + " €"; Mal.Text(g, te, fg, UI.Text, i.X - 1, y); int tx = i.X + Mal.Breite(g, te, fg) + UI.S(14); Mal.Zeile(g, Mal.Zahl(kwh, 0) + " kWh im Jahr, " + Mal.Zahl(euro / 12, 2) + " € im Monat", Mal.F(9.5f, false), UI.Muted, new Rectangle(tx, y + UI.S(2), i.Right - tx, h), -1); y += h + UI.S(8);
         if (kwh <= 0) return; int bl = (int)Math.Round(kL / kwh * (i.Width - UI.S(2))), bh = UI.S(12); Color cL = UI.Mix(UI.Panel, UI.Accent, 0.45);

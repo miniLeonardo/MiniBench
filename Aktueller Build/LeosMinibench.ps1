@@ -253,7 +253,7 @@ if (-not $isAdmin -and -not $Vergleich -and -not $ImportOrdner -and -not $Export
 }
 #endregion
 
-$ScriptVersion = '4.25'
+$ScriptVersion = '4.26'
 # Vorabversion (ab v4.19): Kennzeichen in Titelzeile, Kopfzeile, Seite Versionen und Stand.txt; Veroeffentlichen.ps1 legt
 # damit eine GitHub-Vorabversion an, die die Update-Funktion nicht anbietet. Für den vollen Release auf $false setzen.
 $Vorabversion  = $false
@@ -1739,14 +1739,14 @@ function Restore-StaleWorkDirs([string]$Fallback = '') {
                     else {
                         Compress-Archive -Path (Join-Path $raw '*') -DestinationPath $zip -Force -ErrorAction Stop
                         $safe = (Test-Path -LiteralPath $zip)
-                        $msg = ('Rohdaten eines abgebrochenen Laufs gesichert nach {0}{1}' -f $zip, $(if ($dest -ne $tgt) { ' (ursprünglicher Berichtsordner {0} nicht erreichbar)' -f $tgt } else { '' }))
+                        $msg = ('Rohdaten einer abgebrochenen Prüfung gesichert nach {0}{1}' -f $zip, $(if ($dest -ne $tgt) { ' (ursprünglicher Berichtsordner {0} nicht erreichbar)' -f $tgt } else { '' }))
                     }
                 } else { $msg = 'kein Berichtsordner erreichbar' }
             }
         } catch { $safe = $false; $msg = ('Sichern fehlgeschlagen: {0}' -f $_.Exception.Message) }
-        if (-not $safe) { $out.Add(('Arbeitsordner eines abgebrochenen Laufs behalten, weil seine Rohdaten nicht gesichert sind (nicht entfernbar ohne Datenverlust): {0} ({1})' -f $d.FullName, $msg)); continue }
-        try { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop; $out.Add(('Arbeitsordner eines abgebrochenen Laufs entfernt: {0}{1}' -f $d.FullName, $(if ($msg) { ' (' + $msg + ')' } else { '' }))) }
-        catch { $out.Add(('Arbeitsordner eines abgebrochenen Laufs nicht entfernbar: {0} ({1})' -f $d.FullName, $_.Exception.Message)) }
+        if (-not $safe) { $out.Add(('Arbeitsordner einer abgebrochenen Prüfung behalten, weil seine Rohdaten nicht gesichert sind (nicht entfernbar ohne Datenverlust): {0} ({1})' -f $d.FullName, $msg)); continue }
+        try { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop; $out.Add(('Arbeitsordner einer abgebrochenen Prüfung entfernt: {0}{1}' -f $d.FullName, $(if ($msg) { ' (' + $msg + ')' } else { '' }))) }
+        catch { $out.Add(('Arbeitsordner einer abgebrochenen Prüfung nicht entfernbar: {0} ({1})' -f $d.FullName, $_.Exception.Message)) }
     }
     return $out.ToArray()
 }
@@ -1933,7 +1933,7 @@ function Get-DatenpflegeEinordnung($Entry) {
     $diag = ($mod -match 'Diagnose \((vollständig|schnell|benutzerdefiniert)') -or ($mod -match 'Reparatur')
     if ($diag) { return $null }
     if ($mod -match 'Diagnose \(Funktionstest\)') { return [pscustomobject]@{ Ziel = 'Kurz'; Art = 'Kurz'; Grund = 'Funktionstest (prüft nur das Skript)' } }
-    if (-not $werte.Count -and -not $last -and $mod -match 'Benchmark|Lasttest') { return [pscustomobject]@{ Ziel = 'Kurz'; Art = 'Kurz'; Grund = 'Lauf ohne Messergebnis' } }
+    if (-not $werte.Count -and -not $last -and $mod -match 'Benchmark|Lasttest') { return [pscustomobject]@{ Ziel = 'Kurz'; Art = 'Kurz'; Grund = 'Prüfung ohne Messergebnis' } }
     if ($last -match 'vorzeitig beendet' -and -not $werte.Count) {
         $dauer = Get-DatenpflegeDauer $last
         $plan = @([regex]::Matches($mod, '(\d+) Min\.') | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Descending) | Select-Object -First 1
@@ -2043,7 +2043,7 @@ function Invoke-Datenpflege {
         }
         if (-not (& $alt $d.FullName)) { continue }
         $files = @(Get-ChildItem -LiteralPath $d.FullName -Recurse -File -Force -ErrorAction SilentlyContinue)
-        & $add $d.FullName (Join-Path 'Unvollstaendig' 'Berichte') $(if ($files.Count) { 'Lauf ohne Bericht (abgebrochen; Teilbericht und Rohdaten bleiben im Archiv)' } else { 'leerer Berichtsordner' }) 'Unvollständig'
+        & $add $d.FullName (Join-Path 'Unvollstaendig' 'Berichte') $(if ($files.Count) { 'Prüfung ohne Bericht (abgebrochen; Teilbericht und Rohdaten bleiben im Archiv)' } else { 'leerer Berichtsordner' }) 'Unvollständig'
     }
 
     # 3. Systemvergleiche, deren Quellen nicht mehr in der Datenbank stehen. Ein Vergleich nennt im Fuß seine Quellen
@@ -2053,7 +2053,7 @@ function Invoke-Datenpflege {
         $txt = ''; try { $txt = [IO.File]::ReadAllText($v.FullName, [Text.Encoding]::UTF8) } catch { continue }
         $src = @(); if ($txt -match 'Quellen: ([^<]+)</footer>') { $src = @($Matches[1] -split ',\s*' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
         $out = @($src | Where-Object { $n = $_; @($plan | Where-Object { $_.Pfad -like ('*' + $n) }).Count })
-        if ($out.Count) { & $add $v.FullName (Join-Path ('Lasttest_vor_v{0}' -f $script:MessreiheAb) 'Vergleiche') ('Systemvergleich mit Läufen, die ins Archiv gehen ({0})' -f ($out -join ', ')) 'Vergleich' }
+        if ($out.Count) { & $add $v.FullName (Join-Path ('Lasttest_vor_v{0}' -f $script:MessreiheAb) 'Vergleiche') ('Systemvergleich mit Prüfungen, die ins Archiv gehen ({0})' -f ($out -join ', ')) 'Vergleich' }
     }
 
     # 4. Werkzeuge: Aus smartmontools braucht Leos Minibench nur smartctl.exe und dessen Laufwerksdatenbank drivedb.h.
@@ -2157,7 +2157,7 @@ function Invoke-Datenpflege {
             New-Item -ItemType Directory -Path $ArchivDir -Force -ErrorAction Stop | Out-Null
             $log = New-Object System.Text.StringBuilder
             [void]$log.AppendLine(('{0:yyyy-MM-dd HH:mm} Datenpflege v{1}, Datenordner {2}' -f $now, $ScriptVersion, $DataDir))
-            [void]$log.AppendLine(('  Status: {0} Läufe/Einträge verschoben, {1} temporäre Dateien/Reste bereinigt, {2:N2} MB freigegeben' -f $res.Verschoben, $res.Geloescht, $res.FreigegebenMB))
+            [void]$log.AppendLine(('  Status: {0} Prüfungen/Einträge verschoben, {1} temporäre Dateien/Reste bereinigt, {2:N2} MB freigegeben' -f $res.Verschoben, $res.Geloescht, $res.FreigegebenMB))
             foreach ($z in $res.Zeilen) { [void]$log.AppendLine('  ' + $z) }
             [IO.File]::AppendAllText((Join-Path $ArchivDir 'Datenpflege.log'), $log.ToString(), (New-Object Text.UTF8Encoding($true)))
         } catch { }
@@ -2168,8 +2168,8 @@ function Invoke-Datenpflege {
     $nV = @($plan | Where-Object { $_.Art -in 'Verwaist', 'Beschädigt' }).Count
     $parts = @()
     if ($nM) { $parts += ('{0} {1} vor v{2}' -f $nM, $(if ($nM -eq 1) { 'Lasttest' } else { 'Lasttests' }), $script:MessreiheAb) }
-    if ($nK) { $parts += ('{0} {1}' -f $nK, $(if ($nK -eq 1) { 'kurzer Lauf' } else { 'kurze Läufe' })) }
-    if ($nU) { $parts += ('{0} {1}' -f $nU, $(if ($nU -eq 1) { 'unvollständiger Lauf' } else { 'unvollständige Läufe' })) }
+    if ($nK) { $parts += ('{0} {1}' -f $nK, $(if ($nK -eq 1) { 'kurze Prüfung' } else { 'kurze Prüfungen' })) }
+    if ($nU) { $parts += ('{0} {1}' -f $nU, $(if ($nU -eq 1) { 'unvollständige Prüfung' } else { 'unvollständige Prüfungen' })) }
     if ($nV) { $parts += ('{0} verwaiste {1}' -f $nV, $(if ($nV -eq 1) { 'Eintrag' } else { 'Einträge' })) }
     $nW = @($plan | Where-Object { $_.Art -eq 'Werkzeug' }).Count
     if ($nW) { $parts += ('{0} ungenutzte {1} von smartmontools' -f $nW, $(if ($nW -eq 1) { 'Datei' } else { 'Dateien' })) }
@@ -3000,7 +3000,7 @@ function Remove-DbLauf([string[]]$Pfade, [string]$DataDir = $script:DataDir) {
         if (-not (Test-ImDatenbankOrdner $p $DataDir) -or -not (Test-Path -LiteralPath $p)) { $res.Fehler++; $res.Zeilen.Add(('{0}: nicht in der Datenbank dieses Datenordners, übersprungen' -f $p)); continue }
         $e = $null; try { $e = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
         $ordner = $(if ($e) { Get-LaufOrdner $e $DataDir } else { '' })
-        if ($ordner -and $belegt -contains ('Berichte\' + (Split-Path $ordner -Leaf))) { $res.Fehler++; $res.Zeilen.Add(('{0}: der Lauf ist noch nicht abgeschlossen, übersprungen' -f $name)); continue }
+        if ($ordner -and $belegt -contains ('Berichte\' + (Split-Path $ordner -Leaf))) { $res.Fehler++; $res.Zeilen.Add(('{0}: die Prüfung ist noch nicht abgeschlossen, übersprungen' -f $name)); continue }
         try {
             New-Item -ItemType Directory -Path (Join-Path $arch 'Datenbank') -Force -ErrorAction Stop | Out-Null
             if ($ordner) {
@@ -3190,7 +3190,7 @@ function Export-DbLauf([string]$Pfad, [string]$Ziel = '', [string]$DataDir = $sc
         $out = New-MinibenchBundle -ReportDir $ordner -DbFile $dbFile -DestinationPath $Ziel
         $res.Ok = $true
         $res.Pfad = $out
-        $res.Text = ('Lauf erfolgreich nach {0} exportiert.' -f $out)
+        $res.Text = ('Prüfung erfolgreich nach {0} exportiert.' -f $out)
     } catch {
         $res.Text = ('Export fehlgeschlagen: {0}' -f $_.Exception.Message)
     }
@@ -4290,7 +4290,7 @@ function New-RestorePointLogged([string]$Modul, [string]$Beschreibung) {
         $no = $(if ($rp) { [string]$rp.SequenceNumber } else { '' })
         $txt = $(if ($rp) { 'angelegt: {0} (Nr. {1})' -f $rp.Description, $rp.SequenceNumber } else { 'angelegt' })
         [void](Add-ChangeRecord -Modul $Modul -Schritt 'Wiederherstellungspunkt' -Titel ('Wiederherstellungspunkt vor dem Modul {0}' -f $Modul) -Risiko 'Lesen' -Art 'Wiederherstellungspunkt' `
-            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $no }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieses Laufs rückgängig' -f $no) -NurHinweis)
+            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $no }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieser Prüfung rückgängig' -f $no) -NurHinweis)
         return [pscustomobject]@{ Ok = $true; Text = $txt; Nummer = $no }
     } catch {
         return [pscustomobject]@{ Ok = $false; Text = $_.Exception.Message; Nummer = '' }
@@ -6677,7 +6677,7 @@ function Split-OptBereitsAktiv($Entries, $Env = (Get-OptEnvironment)) {
                 try { $z = [string](Get-OptEntryState $e $Env).Zustand } catch { $z = '' }
             }
             if ($z -eq 'aktiv') {
-                $aktiv += [pscustomobject]@{ Id = $e.Id; Titel = $e.Titel; Kat = $e.Kat; Risiko = $e.Risiko; Ergebnis = 'bereits aktiv'; Aenderungen = 0; Details = 'übersprungen, war vor dem Lauf schon so eingestellt'; Neustart = $false }
+                $aktiv += [pscustomobject]@{ Id = $e.Id; Titel = $e.Titel; Kat = $e.Kat; Risiko = $e.Risiko; Ergebnis = 'bereits aktiv'; Aenderungen = 0; Details = 'übersprungen, war vor der Prüfung schon so eingestellt'; Neustart = $false }
             } else { $offen += $e }
         }
     } finally { $script:OptCache = $alt }
@@ -6940,7 +6940,7 @@ public partial class DiagGui : Form
 
     Panel setupView, runView, head, body, mainArea; internal Panel content, contentHost;
     internal Panel resultDashboard;
-    Label lblDashTitle, lblDashMeta;
+    internal Label lblDashTitle, lblDashMeta;
     TableLayoutPanel foot;
     PillButton pillPresetMin, pillPresetLeo, pillPresetAdv, pillPresetReset;
     FlowLayoutPanel pnlPresetPills, pnlCustomPresets;
@@ -7510,7 +7510,7 @@ public partial class DiagGui : Form
         // ab v4.22 ein Eintrag für Ergebnis, Vergleich und die Tabelle aller Geräte. Er steht außerhalb der Liste nav, deren
         // Stellen den Seiten 0 bis 10 und den Modulen entsprechen; navDb hält darin die Stelle der Tabelle, ist aber nicht zu sehen.
         navErgebnis = new NavItem("Ergebnisse", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true;
-        Tip(navErgebnis, "Ergebnisse aller Geräte ansehen, vergleichen und verwalten. Zuerst erscheint der letzte Lauf dieses PCs.");
+        Tip(navErgebnis, "Ergebnisse aller Geräte ansehen, vergleichen und verwalten. Zuerst erscheint die letzte Prüfung dieses PCs.");
         navErgebnis.Picked += delegate { ZeigeErgebnisse(true); };
         left.Controls.Add(navErgebnis);
         Label lm = SideHead("Ablauf"); lm.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lm);
@@ -7585,7 +7585,7 @@ public partial class DiagGui : Form
         pillPresetAdv.Picked += delegate { ApplyGlobalPreset("E"); };
         pillPresetReset.Picked += delegate { ApplyGlobalPreset(""); };
 
-        Tip(pillPresetMin, "Diagnose (Profil Schnell) und Benchmark. Optimierung mit der Vorlage Minimal, Modul aber nicht angehakt.");
+        Tip(pillPresetMin, "Diagnose (Profil Schnell) und Benchmark. Die Vorlage Minimal der Optimierung wird eingestellt, das Modul aber nicht ausgewählt.");
         Tip(pillPresetLeo, "Diagnose (Vollständig), Benchmark, Wartung mit der üblichen Auswahl und Optimierung mit Leos Empfehlung.");
         Tip(pillPresetAdv, "Alle fünf Module: Diagnose (Vollständig), Benchmark, Lasttest, alle Wartungsaufgaben und Optimierung Erweitert.");
         Tip(pillPresetReset, "Nimmt alle Module aus dem Ablauf und hebt die Auswahl in Wartung und Optimierung auf.");
@@ -7613,7 +7613,7 @@ public partial class DiagGui : Form
 
 
         btnStart = UI.Primary("Ablauf wählen"); btnStart.Enabled = false; btnStart.Margin = new Padding(UI.S(UI.Abstand5), 0, 0, 0); btnStart.MinimumSize = new Size(UI.S(150), UI.S(44)); btnStart.Anchor = AnchorStyles.Right;
-        Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul anhaken.");
+        Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul auswählen.");
         btnStart.Click += delegate { StartRun(); };
         foot.Controls.Add(lblSel, 0, 0); foot.Controls.Add(fo, 0, 1); foot.Controls.Add(btnStart, 1, 0); foot.SetRowSpan(btnStart, 2);
         footLayout = delegate
@@ -7638,46 +7638,46 @@ public partial class DiagGui : Form
     // Erklärt jedes Bedienelement: was es tut, wie lange es dauert und ob es etwas am PC verändert.
     static readonly Dictionary<string, string> diagTips = new Dictionary<string, string> {
         { "Ereignisse", "Liest die Ereignisprotokolle der gewählten Tage: Bluescreens mit Erklärung des Stoppcodes, unerwartete Abschaltungen (Kernel-Power 41), Absturzabbilder, Datenträger- und Hardwarefehler sowie den Zuverlässigkeitsindex von Windows. Nur lesend, etwa 1 Minute." },
-        { "Updatesuche", "Fragt Windows Update nach ausstehenden Updates (bis 3 Minuten). Es wird nichts heruntergeladen oder installiert. Läuft bei paralleler Ausführung nebenher." },
-        { "Integritaet", "Prüft das Dateisystem (Onlinescan), den Komponentenspeicher (DISM ScanHealth) und die Systemdateien (sfc /verifyonly). Nur prüfen, nichts reparieren: Reparaturen bietet das Modul Reparatur. Dauer etwa 10 bis 20 Minuten." },
-        { "Defender", "Startet einen Schnellscan von Microsoft Defender und meldet Funde. Entfällt, wenn ein anderer Virenschutz aktiv ist. Läuft bei paralleler Ausführung nebenher." },
+        { "Updatesuche", "Fragt Windows Update nach ausstehenden Updates (bis 3 Minuten). Es wird nichts heruntergeladen oder installiert. Parallel ausführbar." },
+        { "Integritaet", "Prüft das Dateisystem (Onlinescan), den Komponentenspeicher (DISM ScanHealth) und die Systemdateien (sfc /verifyonly). Es wird nur geprüft; Reparaturen bietet das Modul Wartung. Dauer etwa 10 bis 20 Minuten." },
+        { "Defender", "Startet einen Schnellscan von Microsoft Defender und meldet Funde. Entfällt, wenn ein anderer Virenschutz aktiv ist. Parallel ausführbar." },
         { "SmartLang", "Startet in jedem Laufwerk den erweiterten SMART-Selbsttest (smartctl). SSDs brauchen meist unter 15 Minuten, Festplatten Stunden. Wie lange auf das Ergebnis gewartet wird, steht unten unter SMART-Langtest; der Test läuft im Laufwerk danach weiter." },
         { "Netzwerk", "Prüft Ping zum Router und ins Internet, Namensauflösung (DNS), eine HTTPS-Verbindung und die Download-Geschwindigkeit. Etwa 1 Minute, braucht die Leitung kurz für sich." },
         { "RamTest", "Schreibt Bitmuster in einen Teil des freien Arbeitsspeichers und liest sie zurück (Vollständig: 60 % in 3 Durchläufen, Schnell: 25 % in einem). Findet grobe RAM-Fehler; den ganzen Speicher prüft nur die Windows-Speicherdiagnose oder MemTest86." },
-        { "Energieanalyse", "Energieeffizienzanalyse von Windows (powercfg /energy, 60 Sekunden) und DxDiag mit Grafik- und Treiberangaben. Beide Ergebnisse stehen danach in den Rohdaten der Laufdatei." } };
+        { "Energieanalyse", "Energieeffizienzanalyse von Windows (powercfg /energy, 60 Sekunden) und DxDiag mit Grafik- und Treiberangaben. Beide Ergebnisse stehen danach in den Rohdaten der Ergebnisdatei." } };
     static readonly Dictionary<string, string> benchTips = new Dictionary<string, string> {
-        { "CPU", "Einzelkern und Mehrkern mit eigener Rechenlast (Punkte), AES-256 und SHA-256 über die Windows-Kryptografie (ein Thread) und ZIP-Kompression auf allen Threads. Dazu der Takt unter Einzel- und Mehrkernlast. Je Messung 5 Sekunden, im Kurzlauf 2." },
+        { "CPU", "Einzelkern und Mehrkern mit eigener Rechenlast (Punkte), AES-256 und SHA-256 über die Windows-Kryptografie (ein Thread) und ZIP-Kompression auf allen Threads. Dazu der Takt unter Einzel- und Mehrkernlast. Je Messung 5 Sekunden, im Kurzmodus 2." },
         { "RAM", "Lesen, Schreiben und Kopieren auf allen Threads über bis zu 1 GB sowie die Latenz zufälliger Zugriffe über 256 MB. Bewertet wird gegen den theoretischen Wert aus Takt und Kanalzahl." },
         { "GPU", "Eigener Rendertest mit Direct3D 11 auf jeder gewählten Grafikeinheit (Bilder/s, 1-%-Low, Punktzahl), dazu Speicherdurchsatz, Desktop-Komposition, PCIe-Anbindung und Grafikspeicher. Je Grafikeinheit 6 s Aufwärmen und 20 s Messung ohne VSync; vorher prüft eine kurze Gegenprobe, ob eine Bildratengrenze im Treiber bremst." },
-        { "Disk", "Sequentiell Lesen und Schreiben (1-MiB-Blöcke) und 4K zufällig (QD1, 8 Threads, Schreiben), jeweils ohne Windows-Cache. Die Testdatei (1 GB, im Kurzlauf 256 MB) wird danach gelöscht. Welche Laufwerke, steht in der Liste darunter." } };
+        { "Disk", "Sequentiell Lesen und Schreiben (1-MiB-Blöcke) und 4K zufällig (QD1, 8 Threads, Schreiben), jeweils ohne Windows-Cache. Die Testdatei (1 GB, im Kurzmodus 256 MB) wird danach gelöscht. Welche Laufwerke, steht in der Liste darunter." } };
 
     void ApplySetupTips()
     {
         string[] navTips = new string[] {
             "Start: Übersicht über diesen PC, empfohlene Aufgaben und letzte Ergebnisse.",
-            "Diagnose: Inventar, Treiber, Sicherheit, Ereignisprotokolle und die gewählten Prüfungen. Verändert nichts am System. Haken setzen, damit das Modul beim Start läuft.",
-            "Benchmark: misst Prozessor, Arbeitsspeicher, Grafik und Laufwerke und vergleicht mit der Referenz und früheren Läufen. Ab v2.7 mit Temperatur, Takt und Leistung je Messung im Bericht.",
-            "Lasttest: belastet CPU, RAM, Grafik und Datenträger gleichzeitig mit eigener Dauer, zeichnet Kurven auf und weist Drosselung nach. Hier steckt ab v2.7 auch die Prüfung der CPU-Stabilität.",
+            "Diagnose: Inventar, Treiber, Sicherheit, Ereignisprotokolle und die gewählten Prüfpunkte. Verändert nichts am System. Das Kästchen nimmt das Modul in den Ablauf auf.",
+            "Benchmark: misst Prozessor, Arbeitsspeicher, Grafik und Laufwerke mit Temperatur, Takt und Leistung und vergleicht mit der Referenz und früheren Prüfungen.",
+            "Lasttest: belastet Prozessor, Arbeitsspeicher, Grafik und Datenträger gleichzeitig mit eigener Dauer, zeichnet Messkurven auf, prüft die CPU-Stabilität und weist Drosselung nach.",
             "Wartung: Standardreparaturen wie DISM und SFC sowie Systempflege. Verändert das System; vorher auf Wunsch ein Wiederherstellungspunkt. Jede Maßnahme zeigt ihre Risikostufe.",
-            "Optimierung (ab v2.8): das Windows Optimisation Pack nativ, mit Sophia- und O&O-Einstellungen, in Kategorien einzeln wählbar. Ändern ist einzeln rücknehmbar, Eingriffe sichert der Wiederherstellungspunkt ab.",
+            "Optimierung: Einstellungen aus dem Windows Optimisation Pack, Sophia Script und O&O ShutUp10++, nach Kategorien einzeln wählbar. Maßnahmen der Stufe Ändern sind einzeln rücknehmbar, Eingriffe sichert der Wiederherstellungspunkt ab.",
             "Tools: Portable Hilfswerkzeuge wie Revo Uninstaller, MiniTool Partition Wizard, WizTree sowie Windows-Schnellstarter.",
             "Sensoren live: Temperatur, Takt, Lüfter, Spannung und Leistung laufend anzeigen und aufzeichnen. Kein Modul für den Start.",
-            "Datenbank: alle gespeicherten Läufe, Vergleich mehrerer Systeme ohne neuen Benchmark, Import älterer Ordner und Aufräumen.",
+            "Datenbank: alle gespeicherten Prüfungen, Vergleich mehrerer Systeme ohne neuen Benchmark, Import älterer Ordner und Aufräumen.",
             "Änderungen: was Leos Minibench an einem PC verändert hat, mit Vorher-Wert und Rückgängig." };
         for (int i = 0; i < nav.Count && i < navTips.Length; i++) Tip(nav[i], navTips[i]);
         // Diagnose
-        Tip(rbVoll, "Alle Prüfungen der Liste, ca. " + DiagMinutes(diagVoll) + " Min., mit SMART-Langtest länger.");
+        Tip(rbVoll, "Alle Prüfpunkte der Liste, ca. " + DiagMinutes(diagVoll) + " Min., mit SMART-Langtest länger.");
         Tip(rbSchnell, "Inventar, Ereignisse, Updatesuche, Netzwerk und ein kurzer RAM-Test (25 % des freien RAM, ein Durchlauf), ca. " + DiagMinutes(diagSchnell) + " Min.");
-        Tip(rbCustom, "Die Prüfungen unten frei wählen.");
-        Tip(segUmfang, "Umfang der Diagnose. Schnell: Inventar, Ereignisse, Updatesuche, Netzwerk und ein kurzer RAM-Test (25 % des freien RAM, ein Durchlauf). Vollständig: alle Prüfungen der Liste, mit SMART-Langtest länger. Eigene Auswahl: Prüfungen einzeln wählen; wer einen Schalter umlegt, wechselt dorthin.");
-        Tip(lnkDiagAll, "Schaltet alle Prüfungen ein und wechselt zur eigenen Auswahl.");
-        Tip(lnkDiagNone, "Schaltet alle Prüfungen aus und wechselt zur eigenen Auswahl; es läuft dann nur das Inventar.");
-        Tip(chkFast, "Lesende Prüfungen ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen nebenher. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest warten immer, bis alles andere fertig ist.");
+        Tip(rbCustom, "Die Prüfpunkte unten frei wählen.");
+        Tip(segUmfang, "Umfang der Diagnose. Schnell: Inventar, Ereignisse, Updatesuche, Netzwerk und ein kurzer RAM-Test (25 % des freien RAM, ein Durchlauf). Vollständig: alle Prüfpunkte der Liste, mit SMART-Langtest länger. Eigene Auswahl: Prüfpunkte einzeln wählen; das Umlegen eines Schalters wechselt automatisch dorthin.");
+        Tip(lnkDiagAll, "Schaltet alle Prüfpunkte ein und wechselt zur eigenen Auswahl.");
+        Tip(lnkDiagNone, "Schaltet alle Prüfpunkte aus und wechselt zur eigenen Auswahl; ausgeführt wird dann nur das Inventar.");
+        Tip(chkFast, "Lesende Prüfpunkte ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen parallel. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest beginnen erst, wenn alle anderen Schritte abgeschlossen sind.");
         for (int i = 0; diagChk != null && i < diagChk.Length && i < diagKeys.Length; i++) { string t; if (diagTips.TryGetValue(diagKeys[i], out t)) Tip(diagChk[i], t); }
-        Tip(chkInstall, "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach dem Lauf entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.");
-        Tip(chkMem, "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest der nächste Lauf aus den Ereignissen.");
+        Tip(chkInstall, "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach der Prüfung entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.");
+        Tip(chkMem, "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest die nächste Prüfung aus den Ereignissen.");
         Tip(cmbDays, "Zeitraum für Ereignisprotokolle, Bluescreens und Absturzabbilder.");
-        Tip(cmbSmartMax, "So lange wartet der Lauf auf das Ergebnis des SMART-Langtests. Danach entsteht der Bericht ohne Langtest; der Test läuft im Laufwerk weiter.");
+        Tip(cmbSmartMax, "So lange wartet die Prüfung auf das Ergebnis des SMART-Langtests. Danach entsteht der Bericht ohne Langtest; der Test läuft im Laufwerk weiter.");
         // Benchmark
         for (int i = 0; benchChk != null && i < benchChk.Length && i < benchKeys.Length; i++) { string t; if (benchTips.TryGetValue(benchKeys[i], out t)) Tip(benchChk[i], t); }
         Tip(lnkBenchAll, "Schaltet alle vier Messungen ein.");
@@ -7685,12 +7685,12 @@ public partial class DiagGui : Form
         Tip(cmbGpuSel, "Welche Grafikeinheiten der Rendertest belastet: alle, nur die Grafikkarte, nur die Prozessorgrafik oder eine bestimmte. Gilt für Benchmark und Lasttest.");
         Tip(cmbGpuRes, "Auflösung des Rendertests. Bilder/s sind nur bei gleicher Auflösung vergleichbar, die Punktzahl auch über Auflösungen.");
         Tip(cmbGpuShow, "Fenster: Vorschau des Rendertests. Vollbild: erste Grafikeinheit im Vollbild. Ohne Anzeige: misst unsichtbar (Esc entfällt).");
-        Tip(cmbRef, "System oder Medianwert, gegen den die Messungen in Prozent angegeben werden (100 % = Referenz). Gespeicherte Referenz: die eigene Referenz (Referenz.json, festgelegt auf der Ergebnisseite oder in der Datenbank), sonst der gespeicherte Median der Geräteklasse; Median: aus allen passenden Läufen der Datenbank. Gilt sofort für alle gezeigten Ergebnisse und für die nächste Messung.");
+        Tip(cmbRef, "System oder Medianwert, gegen den die Messungen in Prozent angegeben werden (100 % = Referenz). Gespeicherte Referenz: die eigene Referenz (Referenz.json, festgelegt auf der Ergebnisseite oder in der Datenbank), sonst der gespeicherte Median der Geräteklasse; Median: aus allen passenden Prüfungen der Datenbank. Gilt sofort für alle gezeigten Ergebnisse und für die nächste Messung.");
         Tip(btnUpdateMed, "Berechnet die Median-Referenzen für alle Systeme, Notebooks und Desktops aus der Datenbank neu und speichert sie als Referenz_Median.json, Referenz_Notebook.json und Referenz_Desktop.json. Die eigene Referenz (Referenz.json) bleibt unverändert.");
         // Lasttest
         Tip(chkLCpu, lastTips[0]);
         Tip(chkLRam, lastTips[1]);
-        Tip(cmbLRamPct, "Anteil des freien Arbeitsspeichers, den der RAM-Test belegt. Mehr findet mehr Fehler, lässt Windows aber weniger Luft.");
+        Tip(cmbLRamPct, "Anteil des freien Arbeitsspeichers, den der RAM-Test belegt. Ein höherer Anteil erkennt mehr Fehler, lässt Windows aber weniger freien Speicher.");
         Tip(chkLGpu, lastTips[2]);
         Tip(chkLDisk, lastTips[3]);
         Tip(cmbLDiskDrive, "Laufwerk für den Datenträgertest; es braucht mindestens 2 GB freien Platz.");
@@ -7716,23 +7716,23 @@ public partial class DiagGui : Form
             }
             Tip(repChk[i], t.ToString());
         }
-        Tip(chkRestorePoint, "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieses Laufs.");
+        Tip(chkRestorePoint, "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieser Prüfung.");
         // Sensoren
         Tip(btnLive, LiveTipp);
         Tip(btnSensTools, "Holt LibreHardwareMonitor und das PawnIO-Setup aus den offiziellen Releases und prüft sie mit festen SHA-256-Werten. Abgelegt wird nur im Tools-Ordner, installiert wird nichts.");
         Tip(btnSensSave, "Speichert alle Werte der Live-Ansicht als CSV unter Berichte\\Sensoren.");
         Tip(cmbDriver, "PawnIO ist der Treiber, den LibreHardwareMonitor für CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter braucht. Standardmäßig aktiv für alle Messungen. Ein bereits installierter PawnIO bleibt immer unverändert.");
-        Tip(cmbKeep, "Was nach dem Lauf mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach dem Lauf entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
+        Tip(cmbKeep, "Was nach der Prüfung mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach der Prüfung entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
         Tip(rowSensTreiber, "PawnIO ist der Treiber, den LibreHardwareMonitor für CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter braucht. Standardmäßig aktiv für alle Messungen. Ein bereits installierter PawnIO bleibt immer unverändert.");
         Tip(rowSensTreiber.Toggle, "PawnIO ist der Treiber, den LibreHardwareMonitor für CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter braucht. Standardmäßig aktiv für alle Messungen. Ein bereits installierter PawnIO bleibt immer unverändert.");
-        Tip(rowSensBehalten, "Was nach dem Lauf mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach dem Lauf entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
-        Tip(rowSensBehalten.Toggle, "Was nach dem Lauf mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach dem Lauf entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
+        Tip(rowSensBehalten, "Was nach der Prüfung mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach der Prüfung entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
+        Tip(rowSensBehalten.Toggle, "Was nach der Prüfung mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach der Prüfung entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
         // Vergleichsdatenbank, Änderungen, Fuß
-        Tip(btnCompare, "Vergleicht die angehakten Systeme in einem HTML-Bericht (mindestens zwei).");
-        Tip(btnDbClean, "Datenpflege: verschiebt nicht mehr vergleichbare Lasttests älterer Versionen, abgebrochene Läufe ohne Bericht und kurze Läufe (Funktionstest, Lasttest nach wenigen Sekunden beendet, Lauf ohne Messwert) sowie ungenutzte Teile von smartmontools nach Minibench-Daten\\Archiv. Gelöscht werden nur ältere Übersetzungen im Cache und Reste der Live-Ansicht; das Protokoll steht in Archiv\\Datenpflege.log.");
-        Tip(btnUndo, "Nimmt die angehakten Änderungen zurück (nur Stufe Ändern und nur auf dem PC, auf dem sie entstanden sind).");
+        Tip(btnCompare, "Vergleicht die ausgewählten Systeme in einem HTML-Bericht (mindestens zwei).");
+        Tip(btnDbClean, "Datenpflege: verschiebt nicht mehr vergleichbare Lasttests älterer Versionen, abgebrochene Prüfungen ohne Bericht und kurze Prüfungen (Funktionstest, Lasttest nach wenigen Sekunden beendet, Prüfung ohne Messwert) sowie ungenutzte Teile von smartmontools nach Minibench-Daten\\Archiv. Gelöscht werden nur ältere Übersetzungen im Cache und Reste der Live-Ansicht; das Protokoll steht in Archiv\\Datenpflege.log.");
+        Tip(btnUndo, "Nimmt die ausgewählten Änderungen zurück (nur Stufe Ändern und nur auf dem PC, auf dem sie entstanden sind).");
         Tip(lnkAblage, "Öffnet den Datenordner mit Berichten, Datenbank, Werkzeugen und Vorlagen: " + (dataDir.Length > 0 ? dataDir : "kein Datenordner"));
-        Tip(chkAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne in der Laufdatei durch Platzhalter. Die Ergebnisseite zeigt trotzdem die echten Namen.");
+        Tip(chkAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne in der Ergebnisdatei durch Platzhalter. Die Ergebnisseite zeigt weiterhin die echten Namen.");
         // Optimierung
         Tip(chkOptRestore, "Legt vor der Optimierung einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für Eingriffe wie entfernte Apps und Zusatzfeatures.");
         Tip(btnOptTools, "Holt Display Driver Uninstaller (aus dem Optimisation Pack, feste Prüfsumme) und NVIDIA Profile Inspector in den Tools-Ordner. Installiert wird nichts.");
@@ -7745,7 +7745,7 @@ public partial class DiagGui : Form
         Tip(lnkRepNone, "Alle Maßnahmen dieser Gruppe deaktivieren.");
         for (int i = 0; i < optPresetButtons.Count; i++) Tip(optPresetButtons[i], optPresetTips[i]);
         foreach (OptItem it in optItems) Tip(it.Box, OptTipText(it));
-        Tip(cmbPreset, "Gespeicherte Auswahl aller Seiten laden (Voreinstellungen.json im Datenordner, weitergebbar).");
+        Tip(cmbPreset, "Gespeicherte Auswahl aller Seiten laden (Voreinstellungen.json im Datenordner).");
         Tip(btnPresetSave, "Aktuelle Auswahl aller Seiten unter einem Namen speichern.");
         Tip(btnPresetDel, "Gewählte Vorlage löschen.");
     }
@@ -7753,18 +7753,18 @@ public partial class DiagGui : Form
     void ApplyRunTips()
     {
         Tip(btnStopWait, "Beendet den laufenden Test vorzeitig (Lasttest, SMART-Wartezeit). Der Bericht entsteht trotzdem.");
-        Tip(btnSkipStep, "Überspringt den aktuellen Diagnoseschritt oder Benchmark und setzt den Lauf sofort mit dem nächsten Schritt fort.");
-        Tip(btnCancel, "Bricht den ganzen Lauf ab. Es entsteht nur ein Teilbericht.");
+        Tip(btnSkipStep, "Überspringt den aktuellen Diagnoseschritt oder Benchmark und setzt die Prüfung sofort mit dem nächsten Schritt fort.");
+        Tip(btnCancel, "Bricht die ganze Prüfung ab. Es entsteht nur ein Teilbericht.");
         Tip(btnHtml, "Öffnet den Bericht im Browser.");
-        Tip(btnFolder, "Öffnet den Berichtsordner dieses Laufs mit der Laufdatei.");
-        Tip(btnExportRun, "Exportiert diesen Durchlauf als gepackte .minibench-Datei für den Austausch oder das Archiv.");
+        Tip(btnFolder, "Öffnet den Berichtsordner dieser Prüfung mit der Ergebnisdatei.");
+        Tip(btnExportRun, "Exportiert diese Prüfung als .minibench-Paket für den Austausch oder die Archivierung.");
         Tip(btnNew, "Kehrt zur Startseite und den Ablauf-Einstellungen zurück.");
-        Tip(btnKi, "Zeigt die Laufdatei im Explorer. Sie enthält alle Ergebnisse und Rohdaten und lässt sich unverändert in ein KI-Modell hochladen.");
-        Tip(cardK, "Kritische Befunde: Datenverlust oder Instabilität möglich, bald handeln.");
+        Tip(btnKi, "Zeigt die Ergebnisdatei im Explorer. Sie enthält alle Ergebnisse und Rohdaten und lässt sich unverändert in ein KI-Modell hochladen.");
+        Tip(cardK, "Kritische Befunde: Datenverlust oder Instabilität möglich, zeitnahes Handeln empfohlen.");
         Tip(cardW, "Warnungen: sollten behoben werden.");
         Tip(cardI, "Hinweise: zur Kenntnis, meist ohne Handlungsbedarf.");
-        Tip(cardT, "Bestandene Tests im Verhältnis zu allen Tests dieses Laufs.");
-        Tip(tabs, "Befunde: Ergebnisse nach Dringlichkeit. Tests: jede Prüfung mit Ergebnis. Leistung: Benchmark-Werte. Sensoren: Kurven von Benchmark und Lasttest. Protokoll: Ausgabe des Laufs.");
+        Tip(cardT, "Bestandene Tests im Verhältnis zu allen Tests dieser Prüfung.");
+        Tip(tabs, "Befunde: Ergebnisse nach Dringlichkeit. Tests: jeder Prüfpunkt mit Ergebnis. Leistung: Benchmark-Werte. Protokoll: Ausgabe der Prüfung.");
     }
 
     internal void ShowPage(int i)
@@ -7819,13 +7819,13 @@ public partial class DiagGui : Form
         {
             FlowLayoutPanel band = new FlowLayoutPanel(); band.AutoSize = true; band.WrapContents = false; band.BackColor = UI.InfoBg;
             band.Padding = new Padding(UI.S(10), UI.S(6), UI.S(10), UI.S(6)); band.Margin = new Padding(0, 0, 0, UI.S(UI.Abstand2)); band.Tag = "banner";
-            Label bl = Lbl(title + " ist nicht im Ablauf. Die Auswahl auf dieser Seite wird erst ausgeführt, wenn das Modul links angehakt ist.", UI.SchriftText, false, UI.Text);
+            Label bl = Lbl(title + " ist nicht im Ablauf. Die Auswahl auf dieser Seite wird erst ausgeführt, wenn das Modul links ausgewählt ist.", UI.SchriftText, false, UI.Text);
             bl.Margin = new Padding(0, UI.S(1), UI.S(12), 0); bl.MaximumSize = new Size(UI.S(UI.Gruppenbreite - 230), 0);
             LinkLabel bk = new LinkLabel(); bk.Text = "In den Ablauf aufnehmen"; bk.AutoSize = true; bk.Font = new Font("Segoe UI Semibold", UI.SchriftText);
             bk.LinkColor = UI.Accent; bk.ActiveLinkColor = UI.AccentHover; bk.LinkBehavior = LinkBehavior.HoverUnderline; bk.BackColor = Color.Transparent; bk.Margin = new Padding(0, UI.S(1), 0, 0);
             int ni = idx;
             bk.LinkClicked += delegate { nav[ni].Checked = true; };
-            Tip(bk, "Hakt das Modul in der Seitenleiste an; es läuft dann beim nächsten Start mit.");
+            Tip(bk, "Wählt das Modul in der Seitenleiste aus; es wird beim nächsten Start ausgeführt.");
             band.Controls.Add(bl); band.Controls.Add(bk);
             band.Visible = !nav[idx].Checked;
             nav[idx].CheckedChanged += delegate { band.Visible = !nav[ni].Checked; };
@@ -7929,9 +7929,9 @@ public partial class DiagGui : Form
         if (k == "risiko") Tip(b, b.Level == "info" ? "Ändern: wird mit Vorher-Wert protokolliert und lässt sich auf der Seite Änderungen zurücknehmen." : "Eingriff: nicht automatisch umkehrbar; der Weg zurück ist der Wiederherstellungspunkt.");
         else if (k == "neustart") Tip(b, b.Text == "Neustart" ? "Wird erst nach einem Neustart vollständig wirksam." : "Kann einen Neustart brauchen, je nach Zustand des PCs.");
         else if (k == "verwaltet") Tip(b, "Berührt Gruppenrichtlinien oder zentrale Verwaltung; auf Domänen-PCs nicht in den Vorlagen.");
-        else if (k == "zustand") Tip(b, "Zustand auf diesem PC, beim Start im Hintergrund gelesen oder vom letzten Lauf.");
-        else if (k == "dauer") Tip(b, "Geschätzte Dauer, wenn dieser Punkt eingeschaltet ist.");
-        else if (k == "nebenher") Tip(b, "Läuft bei paralleler Ausführung neben den übrigen Prüfungen und verlängert die Diagnose dann nicht.");
+        else if (k == "zustand") Tip(b, "Zustand auf diesem PC, beim Start im Hintergrund gelesen oder von der letzten Prüfung.");
+        else if (k == "dauer") Tip(b, "Geschätzte Dauer dieses Prüfpunkts.");
+        else if (k == "nebenher") Tip(b, "Läuft bei paralleler Ausführung neben den übrigen Prüfpunkten und verlängert die Diagnose dann nicht.");
     }
 
     // ab v3.65: Gruppen als abgerundete Karten (CardPanel) wie die Werkzeugkarten
@@ -8638,7 +8638,7 @@ public partial class DiagGui
                 rowTheme.Controls.Add(rb);
             }
             Tip(rbDark, "Dunkles Farbschema."); Tip(rbLight, "Helles Farbschema.");
-            Zeile(gAll, "Farbschema", "Gilt ab dem Schließen. Der Knopf mit der Sonne oben rechts schaltet ebenfalls um.", rowTheme);
+            Zeile(gAll, "Farbschema", "Wird beim Schließen übernommen. Das Sonnensymbol oben rechts schaltet ebenfalls um.", rowTheme);
 
             // ab v4.07: Akzentfarbe (wirkt sofort) und Animationen
             FlowLayoutPanel rowAkzent = new FlowLayoutPanel(); rowAkzent.AutoSize = true; rowAkzent.WrapContents = false; rowAkzent.BackColor = UI.Panel; rowAkzent.Margin = new Padding(0);
@@ -8673,7 +8673,7 @@ public partial class DiagGui
             Tip(tgUpd, "Prüft beim Start im Hintergrund, ob eine neuere Version vorliegt. Heruntergeladen wird nur auf Nachfrage.");
             FlowLayoutPanel fUpd = Zeile(gAll, "Nach Updates suchen", "Beim Start höchstens alle zwei Stunden bei GitHub, heruntergeladen wird nur auf Nachfrage. Installiert: " + this.version + (HasUpdateAvailable ? ", verfügbar: " + AvailableUpdateVersion.TrimStart('v') : "") + ".", tgUpd);
             LinkLabel lnkUpd = new LinkLabel(); lnkUpd.Text = "Jetzt suchen"; lnkUpd.AutoSize = true; lnkUpd.LinkColor = UI.Accent; lnkUpd.ActiveLinkColor = UI.AccentHover; lnkUpd.LinkBehavior = LinkBehavior.HoverUnderline; lnkUpd.Margin = new Padding(0, UI.S(4), 0, 0);
-            lnkUpd.LinkClicked += delegate { StartUpdateCheck(true); lnkUpd.Text = "Prüfung läuft, das Ergebnis erscheint gleich"; lnkUpd.Enabled = false; };
+            lnkUpd.LinkClicked += delegate { StartUpdateCheck(true); lnkUpd.Text = "Suche läuft, das Ergebnis erscheint in Kürze"; lnkUpd.Enabled = false; };
             Tip(lnkUpd, "Fragt sofort bei GitHub nach einer neueren Version.");
             fUpd.Controls.Add(lnkUpd);
 
@@ -8692,7 +8692,7 @@ public partial class DiagGui
 
             ToggleSwitch tgAnon = new ToggleSwitch(); tgAnon.Checked = chkAnon != null && chkAnon.Checked;
             Tip(tgAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne durch neutrale Platzhalter.");
-            Zeile(gDat, "Laufdatei anonymisieren", "Die Datei, die jeder Lauf anlegt, enthält Platzhalter statt Namen und Seriennummern und lässt sich so in ein KI-Modell hochladen. Die Ergebnisseite zeigt trotzdem die echten Namen.", tgAnon);
+            Zeile(gDat, "Ergebnisdatei anonymisieren", "Die Ergebnisdatei jeder Prüfung enthält Platzhalter statt Namen und Seriennummern und lässt sich so in ein KI-Modell hochladen. Die Ergebnisseite zeigt weiterhin die echten Namen.", tgAnon);
 
             // Über
             TableLayoutPanel gUeber = Gruppe("Über");
@@ -9162,7 +9162,7 @@ public partial class DiagGui
             UI.Hinweis(UpdateOhnePruefsummeText(AvailableUpdateVersion), "Minibench-Update", this);
             return;
         }
-        if (running) { UI.Hinweis("Während eines Laufs ist kein Update möglich.", "Minibench-Update", this); return; }
+        if (running) { UI.Hinweis("Während einer Prüfung ist kein Update möglich.", "Minibench-Update", this); return; }
         if (HintergrundBelegt("Das Update")) return;
 
         string msg = "Update auf Version " + AvailableUpdateVersion + " jetzt herunterladen und LMB.exe austauschen?\r\n\r\n" +
@@ -9236,7 +9236,7 @@ public partial class DiagGui
             }
             string meldung;
             if (!PruefeUpdateDatei(targetExe, sha256, out meldung)) { UI.Hinweis(meldung, "Update-Sicherheitsfehler", this); return; }
-            if (running) { try { File.Delete(targetExe); } catch { } UI.Hinweis("Während eines Laufs ist kein Update möglich.", "Minibench-Update", this); return; }
+            if (running) { try { File.Delete(targetExe); } catch { } UI.Hinweis("Während einer Prüfung ist kein Update möglich.", "Minibench-Update", this); return; }
             ExecuteSelfReplace(targetExe);
         };
         try { wc.DownloadFileAsync(new Uri(url), targetExe); }
@@ -9862,7 +9862,7 @@ public partial class DiagGui
         lblTitle.Margin = new Padding(0, 0, 0, UI.S(6));
         leftHead.Controls.Add(lblTitle);
 
-        Label lblDesc = Lbl("Prüft, misst und pflegt diesen PC. Wähle unten eine Aufgabe oder links einen oder mehrere Abläufe und starte unten rechts. Am Ende steht ein Bericht mit allen Befunden.", 9.25f, false, UI.Muted);
+        Label lblDesc = Lbl("Diagnose, Leistungsmessung und Wartung für diesen PC. Unten eine Aufgabe oder links einzelne Module wählen und die Prüfung unten rechts starten. Das Ergebnis enthält alle Befunde und Messwerte.", 9.25f, false, UI.Muted);
         lblDesc.MaximumSize = new Size(UI.S(760), 0);
         lblDesc.Margin = new Padding(0, 0, 0, UI.S(10));
         leftHead.Controls.Add(lblDesc);
@@ -9874,22 +9874,22 @@ public partial class DiagGui
         statusRow.Margin = new Padding(0);
 
         Label dot1 = Lbl("● ", 9f, true, UI.Ok); dot1.Margin = new Padding(0);
-        Label txt1 = Lbl("Prüfungen lesen nur   ", 8.75f, false, UI.Muted); txt1.Margin = new Padding(0);
+        Label txt1 = Lbl("Diagnose liest nur   ", 8.75f, false, UI.Muted); txt1.Margin = new Padding(0);
         Label dot2 = Lbl("● ", 9f, true, UI.Warn); dot2.Margin = new Padding(UI.S(8), 0, 0, 0);
-        Label txt2 = Lbl("Änderungen sind gekennzeichnet und umkehrbar", 8.75f, false, UI.Muted); txt2.Margin = new Padding(0);
+        Label txt2 = Lbl("Änderungen sind gekennzeichnet und protokolliert", 8.75f, false, UI.Muted); txt2.Margin = new Padding(0);
         Tip(dot1, "Diagnose und Benchmark lesen nur Systemeigenschaften und verändern keine Einstellungen.");
         Tip(txt1, "Diagnose und Benchmark lesen nur Systemeigenschaften und verändern keine Einstellungen.");
-        Tip(dot2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und lassen sich rückgängig machen.");
-        Tip(txt2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und lassen sich rückgängig machen.");
+        Tip(dot2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und werden protokolliert. Einstellungen lassen sich einzeln zurücknehmen, Eingriffe sichert der Wiederherstellungspunkt ab.");
+        Tip(txt2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und werden protokolliert. Einstellungen lassen sich einzeln zurücknehmen, Eingriffe sichert der Wiederherstellungspunkt ab.");
         statusRow.Controls.Add(dot1); statusRow.Controls.Add(txt1); statusRow.Controls.Add(dot2); statusRow.Controls.Add(txt2);
         leftHead.Controls.Add(statusRow);
         p.Controls.Add(leftHead);
         startPc = StartPcKarte(null); p.Controls.Add(startPc);
 
         // 2. Aufgabenkarten
-        Label lblStartHead = Lbl("Womit möchtest du anfangen?", 11.5f, true, UI.Text);
+        Label lblStartHead = Lbl("Aufgabe wählen", 11.5f, true, UI.Text);
         lblStartHead.Margin = new Padding(0, UI.S(4), 0, UI.S(8));
-        Tip(lblStartHead, "Wähle eine Aufgabe oder hake links Module an.");
+        Tip(lblStartHead, "Eine Aufgabe wählen oder links einzelne Module auswählen.");
         p.Controls.Add(lblStartHead);
 
         TableLayoutPanel tasksGrid = new TableLayoutPanel();
@@ -9904,25 +9904,25 @@ public partial class DiagGui
         tasksGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
         tasksGrid.Margin = new Padding(0, 0, 0, UI.S(16));
 
-        StartTaskCard c1 = new StartTaskCard("PC durchchecken", "Hardware, Treiber, Leistung und Stabilität prüfen. Ergebnis ist ein ausführlicher Bericht.", "Diagnose, Bench., Last.", "Lesen", "ok", UI.IcoDiag, true);
+        StartTaskCard c1 = new StartTaskCard("PC prüfen", "Hardware, Treiber, Leistung und Stabilität prüfen. Ergebnis ist ein ausführlicher Bericht.", "Diagnose, Bench., Last.", "Lesen", "ok", UI.IcoDiag, true);
         c1.Dock = DockStyle.Fill; c1.Margin = new Padding(0, 0, UI.S(10), 0);
         Tip(c1, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
-        c1.CardClicked += delegate { SelectTask("PC durchchecken"); };
+        c1.CardClicked += delegate { SelectTask("PC prüfen"); };
 
         StartTaskCard c2 = new StartTaskCard("Leistung messen", "Prozessor, Speicher, Grafik und Laufwerke messen und mit anderen Systemen vergleichen.", "Benchmark · ca. 7 Min.", "Lesen", "ok", UI.IcoSpeed, false);
         c2.Dock = DockStyle.Fill; c2.Margin = new Padding(0, 0, UI.S(10), 0);
         Tip(c2, "Startet den Leistungsbenchmark für CPU, RAM, Grafikkarte und Datenträger.");
         c2.CardClicked += delegate { SelectTask("Leistung messen"); };
 
-        StartTaskCard c3 = new StartTaskCard("Stabilität prüfen", "Volllast mit Temperatur, Takt und Fehlerprüfung. Findet Hitze- und Stabilitätsprobleme.", "Lasttest · ab 2 Min.", "Lesen", "ok", UI.IcoFlame, false);
+        StartTaskCard c3 = new StartTaskCard("Stabilität prüfen", "Volllast mit Temperatur, Takt und Fehlerprüfung. Erkennt Überhitzung und Instabilität.", "Lasttest · ab 2 Min.", "Lesen", "ok", UI.IcoFlame, false);
         c3.Dock = DockStyle.Fill; c3.Margin = new Padding(0, 0, UI.S(10), 0);
         Tip(c3, "Startet den Stabilitätstest unter Volllast zur Erkennung von Überhitzung und Instabilitäten.");
         c3.CardClicked += delegate { SelectTask("Stabilität prüfen"); };
 
-        StartTaskCard c4 = new StartTaskCard("Pflegen und beschleunigen", "Reparieren, aufräumen, Einstellungen verbessern. Jede Änderung lässt sich rückgängig machen.", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, false);
+        StartTaskCard c4 = new StartTaskCard("Warten und optimieren", "Reparieren, bereinigen und Einstellungen optimieren. Jede Änderung wird protokolliert.", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, false);
         c4.Dock = DockStyle.Fill; c4.Margin = new Padding(0);
         Tip(c4, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
-        c4.CardClicked += delegate { SelectTask("Pflegen und beschleunigen"); };
+        c4.CardClicked += delegate { SelectTask("Warten und optimieren"); };
 
         tasksGrid.Controls.Add(c1, 0, 0);
         tasksGrid.Controls.Add(c2, 1, 0);
@@ -9942,10 +9942,10 @@ public partial class DiagGui
             using (Pen pen = new Pen(UI.Line)) pe.Graphics.DrawPath(pen, path);
         };
 
-        Label lblStpHead = Lbl("So läuft ein Durchgang", 10.5f, true, UI.Text);
+        Label lblStpHead = Lbl("Ablauf einer Prüfung", 10.5f, true, UI.Text);
         lblStpHead.Dock = DockStyle.Top;
         lblStpHead.Height = UI.S(24);
-        Tip(lblStpHead, "Drei einfache Schritte zur Durchführung.");
+        Tip(lblStpHead, "Die drei Schritte einer Prüfung.");
         cardSteps.Controls.Add(lblStpHead);
 
         TableLayoutPanel stepCols = new TableLayoutPanel();
@@ -9957,9 +9957,9 @@ public partial class DiagGui
         stepCols.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.4f));
 
         string[][] stepData = new string[][] {
-            new string[] { "1", "Ablauf wählen", "Links abhaken, mehrere lassen sich kombinieren. Die Seite daneben zeigt die Optionen." },
-            new string[] { "2", "Starten", "Unten rechts. Die Fußleiste zeigt vorher die Gesamtdauer." },
-            new string[] { "3", "Ergebnis lesen", "Erscheint am Ende hier im Fenster. Befunde sind nach kritisch, Warnung und Hinweis sortiert." }
+            new string[] { "1", "Ablauf wählen", "In der linken Leiste auswählen, mehrere sind kombinierbar. Die zugehörige Seite zeigt die Optionen." },
+            new string[] { "2", "Starten", "Startknopf unten rechts. Die Fußleiste nennt vorab die geschätzte Gesamtdauer." },
+            new string[] { "3", "Ergebnis lesen", "Erscheint nach Abschluss im Programmfenster. Befunde sind nach Dringlichkeit sortiert." }
         };
 
         for (int i = 0; i < 3; i++)
@@ -10044,22 +10044,22 @@ public partial class DiagGui
             StartTaskRow r = new StartTaskRow(name, unter, stufe, farbe, symbol); r.Dock = DockStyle.Fill; r.Margin = new Padding(platz % 2 == 0 ? 0 : UI.S(12), 0, platz % 2 == 0 ? UI.S(12) : 0, 0);
             Tip(r, tipp); r.RowClicked += delegate { SelectTask(name); }; taskList.Controls.Add(r, platz % 2, platz / 2);
         };
-        aufgabe(0, "PC durchchecken", "Diagnose, Benchmark, Lasttest", "Lesen", "ok", UI.IcoDiag, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
+        aufgabe(0, "PC prüfen", "Diagnose, Benchmark, Lasttest", "Lesen", "ok", UI.IcoDiag, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
         aufgabe(1, "Leistung messen", "Benchmark · ca. 7 Min." + (lastBench.Length > 0 ? " · zuletzt " + lastBench : " · noch nie"), "Lesen", "ok", UI.IcoSpeed, "Startet den Leistungsbenchmark für CPU, RAM, Grafikkarte und Datenträger.");
         aufgabe(2, "Stabilität prüfen", "Lasttest · ab 2 Min." + (lastLoad.Length > 0 ? " · zuletzt " + lastLoad : " · noch nie"), "Lesen", "ok", UI.IcoFlame, "Startet den Stabilitätstest unter Volllast zur Erkennung von Überhitzung und Instabilitäten.");
-        aufgabe(3, "Pflegen und beschleunigen", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
+        aufgabe(3, "Warten und optimieren", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
         cardTasks.Controls.Add(taskList); taskList.BringToFront();
         p.Controls.Add(cardTasks);
 
         // Schnell behebbar: so hoch wie der Inhalt, ohne Befund eine Zeile
-        CardPanel cardQuick = StartKarte("Schnell behebbar", "beim Start erkannt, ohne Messung", "Häufige Konfigurationsbremsen, die ohne Neustart oder Messung erkannt werden.", StartSchnellHoehe(0) - UI.S(12));
+        CardPanel cardQuick = StartKarte("Schnell behebbar", "beim Start erkannt, ohne Messung", "Häufige Konfigurationsmängel, die ohne Neustart oder Messung erkennbar sind.", StartSchnellHoehe(0) - UI.S(12));
         Panel pQuickFixes = new Panel();
         pQuickFixes.Dock = DockStyle.Fill;
         pQuickFixes.BackColor = UI.Panel;
         Label lblLoad = Lbl("Konfiguration wird im Hintergrund geprüft ...", 8.5f, false, UI.Muted);
         lblLoad.Location = new Point(0, UI.S(2));
         lblLoad.AutoSize = true;
-        Tip(lblLoad, "Prüfungen laufen ...");
+        Tip(lblLoad, "Konfiguration wird geprüft ...");
         pQuickFixes.Controls.Add(lblLoad);
         cardQuick.Controls.Add(pQuickFixes); pQuickFixes.BringToFront();
         p.Controls.Add(cardQuick);
@@ -10129,22 +10129,22 @@ public partial class DiagGui
             Mal.Zeile(g, GruppenName(s), Mal.F(9.5f, false), UI.Muted, new Rectangle(x + UI.S(22), y, b - UI.S(22), h1), -1); y += h1 + UI.S(4);
             y += Mal.Absatz(g, name, Mal.F(11f, true), an[s] ? UI.Text : UI.Muted, x, y, b, 2) + UI.S(2);
             Mal.Zeile(g, teil[s][1], Mal.F(9f, false), UI.Muted, new Rectangle(x, y, b, h3), -1);
-            l.Treffer(r, "Bauteil " + s, name + (teil[s][1].Length > 0 ? ", " + teil[s][1] : "") + ". " + (werte ? "Öffnet die Messwerte des letzten Laufs." : "Öffnet das Hardware-Inventar."), delegate { if (werte) ZeigeBauteil(gruppe); else ShowInventoryDialog(); });
+            l.Treffer(r, "Bauteil " + s, name + (teil[s][1].Length > 0 ? ", " + teil[s][1] : "") + ". " + (werte ? "Öffnet die Messwerte der letzten Prüfung." : "Öffnet das Hardware-Inventar."), delegate { if (werte) ZeigeBauteil(gruppe); else ShowInventoryDialog(); });
         }
         MaleWarnzeichen(l, g, infos, lage, k, delegate(int ziel) { ZeigeStartBefund(diag, infos[ziel].Text); });
 
         // Fußzeile: Stand dieses PCs links, Wege zu den Einzelheiten rechts
         Font f = Mal.F(9.5f, false), ff = Mal.F(9.5f, true); int fh = Mal.Zeilenhoehe(g, f), fy = i.Bottom - fh, fx = i.X, rechts = i.Right;
         Diagramm.Verweis(l, g, "Inventar", rechts, fy, "Inventar", "Öffnet das Hardware-Inventar dieses PCs.", delegate { ShowInventoryDialog(); }); rechts -= Mal.Breite(g, "Inventar", ff) + UI.S(22);
-        if (lauf == null) { Mal.Zeile(g, "Noch kein Lauf auf diesem PC. Die Teile sind ohne Messung erkannt.", f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1); return hoehe; }
-        Diagramm.Verweis(l, g, "Ergebnis ansehen", rechts, fy, "Ergebnis", "Zeigt den letzten Lauf dieses PCs auf der Seite Ergebnisse: Befunde, Messwerte, Sensoren, Verlauf und Vergleich.", delegate { ZeigeLetztesErgebnis(); }); rechts -= Mal.Breite(g, "Ergebnis ansehen", ff) + UI.S(22);
+        if (lauf == null) { Mal.Zeile(g, "Auf diesem PC wurde noch keine Prüfung durchgeführt. Die Komponenten sind ohne Messung erkannt.", f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1); return hoehe; }
+        Diagramm.Verweis(l, g, "Ergebnis ansehen", rechts, fy, "Ergebnis", "Zeigt die letzte Prüfung dieses PCs auf der Seite Ergebnisse: Befunde, Messwerte, Sensoren, Verlauf und Vergleich.", delegate { ZeigeLetztesErgebnis(); }); rechts -= Mal.Breite(g, "Ergebnis ansehen", ff) + UI.S(22);
         string bt = diag == null || (diag.Befunde ?? "").Length == 0 ? "" : diag.Befunde == "0 / 0 / 0" ? "Befunde: keine" : "Befunde: " + diag.Befunde;
         if (bt.Length > 0)
         {
             int bw = Mal.Breite(g, bt, ff); Mal.Text(g, bt, ff, diag.Befunde == "0 / 0 / 0" ? UI.Ok : UI.Warn, fx, fy);
             l.Treffer(new Rectangle(fx, fy, bw, fh), "Befunde", "Kritische Befunde, Warnungen und Hinweise der letzten Diagnose. Öffnet die Befunde.", delegate { ZeigeStartBefund(diag, ""); }); fx += bw + UI.S(18);
         }
-        string stand = "Letzter Lauf " + DatumKurz(lauf.Datum) + (lauf.OverallScore > 0 ? ", " + Mal.Zahl(lauf.OverallScore, 0) + " Punkte, " : ", ") + ModuleKurz(lauf.Module);
+        string stand = "Letzte Prüfung " + DatumKurz(lauf.Datum) + (lauf.OverallScore > 0 ? ", " + Mal.Zahl(lauf.OverallScore, 0) + " Punkte, " : ", ") + ModuleKurz(lauf.Module);
         Mal.Zeile(g, stand, f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1);
         return hoehe;
     }
@@ -10248,7 +10248,7 @@ public partial class DiagGui
     {
         for (int i = 1; i <= 5 && i < nav.Count; i++) nav[i].Checked = false;
 
-        if (name == "PC durchchecken")
+        if (name == "PC prüfen")
         {
             if (nav.Count > 1) nav[1].Checked = true;
             if (nav.Count > 2) nav[2].Checked = true;
@@ -10272,7 +10272,7 @@ public partial class DiagGui
             if (chkLGpu != null) chkLGpu.Checked = true;
             ShowPage(3);
         }
-        else if (name == "Pflegen und beschleunigen")
+        else if (name == "Warten und optimieren")
         {
             if (nav.Count > 4) nav[4].Checked = true;
             if (nav.Count > 5) nav[5].Checked = true;
@@ -10401,7 +10401,7 @@ public partial class DiagGui
                     it.Level = "info";
                     it.Badge = "Hinweis";
                     it.Title = "Noch kein Lasttest auf diesem PC";
-                    it.Desc = "Ein Lasttest zeigt, ob Kühlung und Netzteil unter Dauerlast mithalten.";
+                    it.Desc = "Ein Lasttest zeigt, ob Kühlung und Netzteil für Dauerlast ausreichen.";
                     it.ButtonText = "Einrichten";
                     it.Action = delegate { SelectTask("Stabilität prüfen"); };
                     it.Tip = "Wechselt zur Einrichtung des Stabilitätstests.";
@@ -10431,7 +10431,7 @@ public partial class DiagGui
                                     it.Level = "info";
                                     it.Badge = "Hinweis";
                                     it.Title = "BIOS-Version ist über 2 Jahre alt (" + dtBios.ToString("dd.MM.yyyy") + ")";
-                                    it.Desc = "Ein BIOS-Update bringt oft Fehlerbehebungen und Stabilität.";
+                                    it.Desc = "Ein BIOS-Update behebt häufig Fehler und verbessert die Stabilität.";
                                     it.ButtonText = "Inventar";
                                     it.Action = delegate { ShowInventoryDialog(); };
                                     it.Tip = "Zeigt Mainboard-Modell und BIOS-Stand im Inventar an.";
@@ -10482,7 +10482,7 @@ public partial class DiagGui
                     it.Level = "info";
                     it.Badge = "Update";
                     it.Title = "Minibench-Update verfügbar (" + AvailableUpdateVersion + ")";
-                    it.Desc = "Eine neuere Version von Leos Minibench ist auf GitHub bereitgestellt. Klicke auf 'Herunterladen' für den automatischen Austausch.";
+                    it.Desc = "Auf GitHub steht eine neuere Version von Leos Minibench bereit. \u201EHerunterladen\u201C tauscht die Programmdatei automatisch aus.";
                     it.ButtonText = "Herunterladen";
                     it.Action = delegate { TriggerUpdateDownload(); };
                     it.Tip = "Lädt die neue LMB.exe herunter, validiert die SHA-256-Prüfsumme und startet die Anwendung neu.";
@@ -10575,7 +10575,7 @@ public partial class DiagGui
                     it.Level = "warn";
                     it.Badge = "Leistung";
                     it.Title = "Resizable BAR / SAM inaktiv";
-                    it.Desc = "Resizable BAR wird von Grafikkarte und Plattform unterstützt, ist aber im BIOS nicht aktiviert (verschenkt 5 bis 15 % Leistung).";
+                    it.Desc = "Resizable BAR wird von Grafikkarte und Plattform unterstützt, ist im BIOS aber nicht aktiviert (je nach Anwendung 5 bis 15 % weniger Leistung).";
                     it.ButtonText = "Anleitung";
                     it.Action = delegate { ShowRebarInstructionsDialog(); };
                     it.Tip = "\u00D6ffnet eine Schritt-f\u00FCr-Schritt-Anleitung zur Aktivierung von Resizable BAR / SAM im BIOS/UEFI.";
@@ -10761,7 +10761,7 @@ e.Result = items;
             dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
 
             Panel p = new Panel(); p.Dock = DockStyle.Fill; p.Padding = new Padding(UI.S(16)); p.BackColor = UI.Bg;
-            Label lt = Lbl("So bedienst du Leos Minibench", 12f, true, UI.Text);
+            Label lt = Lbl("Kurzanleitung zu Leos Minibench", 12f, true, UI.Text);
             lt.Dock = DockStyle.Top; lt.Height = UI.S(32); p.Controls.Add(lt);
 
             RichTextBox rt = new RichTextBox(); rt.ReadOnly = true; rt.BorderStyle = BorderStyle.None; rt.BackColor = UI.Bg; rt.ForeColor = UI.Text;
@@ -10769,9 +10769,9 @@ e.Result = items;
             Font fh = new Font("Segoe UI Semibold", 10f); Font fb = new Font("Segoe UI", 9f);
 
             string[][] steps = new string[][] {
-                new string[] { "1. Ablauf wählen", "Hake in der linken Leiste die gewünschten Module an (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Du kannst mehrere Module beliebig kombinieren." },
-                new string[] { "2. Starten", "Klicke unten rechts auf den Startknopf. Vor dem Start zeigt die Leiste die geschätzte Gesamtdauer aller gewählten Prüfungen an." },
-                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Links steht die Liste aller Geräte und Läufe: Ein Klick zeigt einen anderen Lauf, zwei oder mehr Haken den Vergleich. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
+                new string[] { "1. Ablauf wählen", "In der linken Leiste die gewünschten Module auswählen (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Mehrere Module lassen sich beliebig kombinieren." },
+                new string[] { "2. Starten", "Die Prüfung mit dem Startknopf unten rechts starten. Die Fußleiste nennt vorab die geschätzte Gesamtdauer der gewählten Module." },
+                new string[] { "3. Ergebnis lesen", "Nach Abschluss erscheint das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Energie, Verlauf und Details. Links steht die Liste aller Geräte und Prüfungen: Ein Klick zeigt eine andere Prüfung, zwei oder mehr Haken zeigen den Vergleich. Den HTML-Bericht erstellt der Knopf Exportieren." },
                 new string[] { "4. Änderungen rückgängig machen", "Wartungs- und Optimierungsmaßnahmen werden im Änderungsprotokoll erfasst und können auf der Seite Änderungen einzeln zurückgenommen werden." }
             };
 
@@ -10819,11 +10819,11 @@ e.Result = items;
             Font fh = new Font("Segoe UI Semibold", 10f); Font fb = new Font("Segoe UI", 9f);
 
             string[][] steps = new string[][] {
-                new string[] { "Warum ist das wichtig?", "Ohne XMP oder EXPO läuft der Arbeitsspeicher nur mit dem JEDEC-Basistakt (z. B. 2133 MT/s bei DDR4 oder 4800 MT/s bei DDR5). Dadurch verschenkst du spürbar Prozessor- und Spieleleistung." },
-                new string[] { "Schritt 1: BIOS aufrufen", "Starte den Computer neu und drücke beim Einschalten wiederholt die Taste Entf oder F2, um ins BIOS bzw. UEFI zu gelangen." },
-                new string[] { "Schritt 2: Profil auswählen", "Suche im Menü nach der Option XMP (Intel/manche AMD), DOCP (ASUS AMD) oder EXPO (AMD DDR5) und wähle Profil 1." },
-                new string[] { "Schritt 3: Speichern und neu starten", "Drücke Taste F10 zum Speichern und Neustarten. Windows startet nun mit dem höheren Speichertakt." },
-                new string[] { "Schritt 4: Stabilität prüfen", "Führe in Leos Minibench einen Lasttest für den Arbeitsspeicher durch, um sicherzustellen, dass das System absolut stabil arbeitet." }
+                new string[] { "Warum ist das wichtig?", "Ohne XMP oder EXPO arbeitet der Arbeitsspeicher nur mit dem JEDEC-Basistakt (z. B. 2133 MT/s bei DDR4 oder 4800 MT/s bei DDR5). Das verringert die Prozessor- und Spieleleistung spürbar." },
+                new string[] { "Schritt 1: BIOS aufrufen", "Den Computer neu starten und beim Einschalten wiederholt die Taste Entf oder F2 drücken, um das BIOS bzw. UEFI zu öffnen." },
+                new string[] { "Schritt 2: Profil auswählen", "Im Menü die Option XMP (Intel, teilweise AMD), DOCP (ASUS mit AMD) oder EXPO (AMD mit DDR5) suchen und Profil 1 wählen." },
+                new string[] { "Schritt 3: Speichern und neu starten", "Mit der Taste F10 speichern und neu starten. Windows startet anschließend mit dem höheren Speichertakt." },
+                new string[] { "Schritt 4: Stabilität prüfen", "In Leos Minibench einen Lasttest für den Arbeitsspeicher durchführen, um die Stabilität des Systems zu bestätigen." }
             };
 
             foreach (string[] st in steps)
@@ -10870,11 +10870,11 @@ e.Result = items;
             Font fh = new Font("Segoe UI Semibold", 10f); Font fb = new Font("Segoe UI", 9f);
 
             string[][] steps = new string[][] {
-                new string[] { "Was ist Resizable BAR / SAM?", "Resizable BAR (bei AMD Smart Access Memory) erlaubt der CPU den vollen, ungedrosselten Zugriff auf den gesamten Grafikspeicher (VRAM) auf einmal anstatt in winzigen 256-MB-Häppchen. Dies bringt je nach Spiel 5 bis 15 % Mehrleistung." },
-                new string[] { "Schritt 1: Above 4G Decoding aktivieren", "Starte den PC ins UEFI/BIOS (Taste Entf oder F2). Navigiere zu den PCIe-/Grafik-Optionen (oft unter 'Erweitert' bzw. 'PCI Subsystem') und schalte 'Above 4G Decoding' auf 'Aktiviert' (Enabled)." },
-                new string[] { "Schritt 2: Re-Size BAR Support aktivieren", "Sobald Above 4G Decoding aktiv ist, erscheint die Option 'Re-Size BAR Support'. Stelle diese auf 'Auto' oder 'Aktiviert' (Enabled)." },
-                new string[] { "Schritt 3: CSM deaktivieren (reines UEFI)", "Resizable BAR erfordert zwingend den nativen UEFI-Modus mit GPT-Partitionstabelle. Deaktiviere das CSM (Compatibility Support Module) im Boot-Menü des BIOS." },
-                new string[] { "Schritt 4: Speichern und neu starten", "Drücke Taste F10 zum Speichern und Neustarten. Windows initialisiert die Grafikkarte nun mit vollem BAR1-Adressfenster." }
+                new string[] { "Was ist Resizable BAR / SAM?", "Resizable BAR (bei AMD Smart Access Memory) gibt dem Prozessor Zugriff auf den gesamten Grafikspeicher (VRAM) statt nur auf Abschnitte von 256 MB. Je nach Anwendung steigt die Leistung um 5 bis 15 %." },
+                new string[] { "Schritt 1: Above 4G Decoding aktivieren", "Den PC im UEFI/BIOS starten (Taste Entf oder F2). In den PCIe- oder Grafikoptionen (oft unter 'Erweitert' bzw. 'PCI Subsystem') 'Above 4G Decoding' auf 'Aktiviert' (Enabled) stellen." },
+                new string[] { "Schritt 2: Re-Size BAR Support aktivieren", "Sobald Above 4G Decoding aktiv ist, erscheint die Option 'Re-Size BAR Support'. Diese auf 'Auto' oder 'Aktiviert' (Enabled) stellen." },
+                new string[] { "Schritt 3: CSM deaktivieren (reines UEFI)", "Resizable BAR erfordert den nativen UEFI-Modus mit GPT-Partitionstabelle. Das CSM (Compatibility Support Module) im Boot-Menü des BIOS deaktivieren." },
+                new string[] { "Schritt 4: Speichern und neu starten", "Mit der Taste F10 speichern und neu starten. Windows initialisiert die Grafikkarte anschließend mit dem vollen BAR1-Adressfenster." }
             };
 
             foreach (string[] st in steps)
@@ -10933,11 +10933,11 @@ public partial class DiagGui
     // Kontrollkästchen und die drei Optionsfelder bleiben als Werte bestehen (Vorlagen, Zeitschätzung, Start).
     Control BuildDiagPage()
     {
-        FlowLayoutPanel f = Page("Diagnose", "Liest Hardware, Treiber, Sicherheit und Ereignisprotokolle aus und führt die gewählten Prüfungen durch. Prüfungen verändern nichts; gekennzeichnete Zusätze nehmen Änderungen vor.", 1);
+        FlowLayoutPanel f = Page("Diagnose", "Liest Hardware, Treiber, Sicherheit und Ereignisprotokolle aus und arbeitet die gewählten Prüfpunkte ab. Prüfpunkte verändern nichts am System; gekennzeichnete Zusätze nehmen Änderungen vor.", 1);
         diagSeite = NeueModulSeite(f);
         if (File.Exists(Path.Combine(cpDir, "laufend.json")))
         {
-            Label warn = Lbl("  Der letzte Lauf wurde nicht beendet (Absturz?). Die Absturzanalyse läuft beim nächsten Start automatisch zuerst.  ", 9.75f, true, UI.Crit);
+            Label warn = Lbl("  Die letzte Prüfung wurde nicht beendet (Absturz?). Die Absturzanalyse läuft beim nächsten Start automatisch zuerst.  ", 9.75f, true, UI.Crit);
             warn.BackColor = UI.CritBg; warn.Padding = new Padding(UI.S(6)); warn.Margin = new Padding(0, 0, 0, UI.S(8));
             f.Controls.Add(warn);
         }
@@ -10947,7 +10947,7 @@ public partial class DiagGui
         rbVoll = new RadioButton(); rbSchnell = new RadioButton(); rbCustom = new RadioButton();
         Panel werte = new Panel(); werte.Visible = false; werte.Size = new Size(1, 1); werte.Margin = new Padding(0);
         RadioButton[] rbs = new RadioButton[] { rbSchnell, rbVoll, rbCustom };
-        segUmfang = new FeldAuswahl(new string[] { "Schnell", "Vollständig", "Eigene Auswahl" }, new string[] { "", "", "Prüfungen einzeln wählen" });
+        segUmfang = new FeldAuswahl(new string[] { "Schnell", "Vollständig", "Eigene Auswahl" }, new string[] { "", "", "Prüfpunkte einzeln wählen" });
         segUmfang.Selected = 1;
         for (int i = 0; i < rbs.Length; i++)
         {
@@ -10959,7 +10959,7 @@ public partial class DiagGui
         segUmfang.SelectedChanged += delegate { if (!rbs[segUmfang.Selected].Checked) rbs[segUmfang.Selected].Checked = true; };
         f.Controls.Add(segUmfang); f.Controls.Add(werte);
 
-        ZeilenKarte kp = diagSeite.Karte("Prüfungen", true);
+        ZeilenKarte kp = diagSeite.Karte("Prüfpunkte", true);
         lnkDiagAll = KartenVerweis("Alle an"); lnkDiagNone = KartenVerweis("Alle aus");
         kp.KopfRechts.Controls.Add(lnkDiagAll); kp.KopfRechts.Controls.Add(lnkDiagNone);
         lnkDiagAll.LinkClicked += delegate { rbCustom.Checked = true; foreach (CheckBox c in diagChk) c.Checked = true; };
@@ -10972,7 +10972,7 @@ public partial class DiagGui
             string t; diagTips.TryGetValue(diagKeys[i], out t);
             // Wer einen Schalter umlegt, wählt damit die eigene Auswahl (wie bisher beim Klick auf ein Kästchen)
             diagRows[i] = SchalterZeile(diagChk[i], diagKurz[i], diagDetail[i], diagIcons[i], diagText[i] + (String.IsNullOrEmpty(t) ? "" : "\r\n" + t), delegate { if (!rbCustom.Checked) rbCustom.Checked = true; });
-            if (diagNebenher[i]) { diagNebenEtikett[i] = new Badge("läuft nebenher", "skip"); diagNebenEtikett[i].Tag = "nebenher"; BadgeTip(diagNebenEtikett[i]); diagRows[i].AddBadge(diagNebenEtikett[i]); }
+            if (diagNebenher[i]) { diagNebenEtikett[i] = new Badge("läuft parallel", "skip"); diagNebenEtikett[i].Tag = "nebenher"; BadgeTip(diagNebenEtikett[i]); diagRows[i].AddBadge(diagNebenEtikett[i]); }
             Badge bd = DauerEtikett(diagDauer[i]); BadgeTip(bd); diagRows[i].AddBadge(bd);
             diagChk[i].CheckedChanged += delegate { UpdateSummary(); };
             kp.Zeile(diagRows[i]);
@@ -10981,19 +10981,19 @@ public partial class DiagGui
         kp.Frei(hc);
 
         ZeilenKarte ka = diagSeite.Karte("Ausführung", false);
-        chkFast = Chk("Lesende Prüfungen parallel ausführen", true);
+        chkFast = Chk("Lesende Prüfpunkte parallel ausführen", true);
         chkFast.CheckedChanged += delegate { UpdateSummary(); };
-        ka.Zeile(SchalterZeile(chkFast, "Parallel ausführen", "Lesende Prüfungen laufen nebenher, Messungen bleiben exklusiv", UI.IcoBlitz,
-            "Lesende Prüfungen ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen nebenher. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest warten immer, bis alles andere fertig ist.", null));
+        ka.Zeile(SchalterZeile(chkFast, "Parallel ausführen", "Lesende Prüfpunkte laufen parallel, Messungen bleiben exklusiv", UI.IcoBlitz,
+            "Lesende Prüfpunkte ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen parallel. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest beginnen erst, wenn alle anderen Schritte abgeschlossen sind.", null));
 
         ZeilenKarte kz = diagSeite.Karte("Zusätze", false);
         chkInstall = Chk("smartmontools bei Bedarf installieren oder aus dem Datenordner verwenden", true);
         chkMem = Chk("Windows-Speicherdiagnose beim nächsten Neustart einplanen", false);
-        SettingRow rInst = SchalterZeile(chkInstall, "smartmontools holen", "Aus dem Tools-Ordner, sonst per winget; nach dem Lauf entfernt", UI.IcoWartung,
-            "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach dem Lauf entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.", null);
+        SettingRow rInst = SchalterZeile(chkInstall, "smartmontools holen", "Aus dem Tools-Ordner, sonst per winget; nach der Prüfung entfernt", UI.IcoWartung,
+            "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach der Prüfung entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.", null);
         Badge bi = RiskBadge("Eingriff"); BadgeTip(bi); rInst.AddBadge(bi);
         SettingRow rMem = SchalterZeile(chkMem, "Speicherdiagnose", "Windows-Speicherdiagnose beim nächsten Neustart einplanen", UI.IcoRam,
-            "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest der nächste Lauf aus den Ereignissen.", null);
+            "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest die nächste Prüfung aus den Ereignissen.", null);
         Badge bn = RestartBadge("immer"); BadgeTip(bn); rMem.AddBadge(bn);
         kz.Zeile(rInst); kz.Zeile(rMem);
 
@@ -11049,7 +11049,7 @@ public partial class DiagGui
         for (int i = 0; i < diagChk.Length; i++) { cur[i] = diagChk[i] != null && diagChk[i].Checked; if (cur[i]) sel++; }
         bool par = chkFast != null && chkFast.Checked;
         string smart = cur.Length > 4 && cur[4] ? " + Langtest bis " + MinText(SmartMax()) : "";
-        SetText(diagSeite.Anzahl, sel + " von " + diagChk.Length + " Prüfungen");
+        SetText(diagSeite.Anzahl, sel + " von " + diagChk.Length + " Prüfpunkte");
         SetText(diagSeite.Dauer, sel > 0 ? "ca. " + MinText(DiagEstimate(cur)) + smart : "nur Inventar, ca. 1 Min.");
         segUmfang.SetUnterzeile(0, DiagProfilText(diagSchnell));
         segUmfang.SetUnterzeile(1, DiagProfilText(diagVoll));
@@ -11057,11 +11057,11 @@ public partial class DiagGui
         for (int i = 0; diagNebenEtikett != null && i < diagNebenEtikett.Length; i++) if (diagNebenEtikett[i] != null) diagNebenEtikett[i].Visible = par;
     }
 
-    // Unterzeile eines Profils in der Auswahl des Umfangs: "4 Prüfungen · ca. 4 Min."
+    // Unterzeile eines Profils in der Auswahl des Umfangs: "4 Prüfpunkte · ca. 4 Min."
     string DiagProfilText(bool[] pick)
     {
         int n = 0; foreach (bool b in pick) if (b) n++;
-        return n + " Prüfungen  ·  ca. " + MinText(DiagEstimateFor(pick));
+        return n + " Prüfpunkte  ·  ca. " + MinText(DiagEstimateFor(pick));
     }
 
     // Schätzung für ein Profil (nicht für die aktuelle Auswahl): Abzug der nebenher laufenden Prüfungen aus dem Profil selbst
@@ -11110,7 +11110,7 @@ public partial class DiagGui
 
     Control BuildBenchPage()
     {
-        FlowLayoutPanel f = Page("Benchmark", "Misst die Leistung der gewählten Komponenten und vergleicht sie mit der Referenz und mit früheren Läufen.", 2);
+        FlowLayoutPanel f = Page("Benchmark", "Misst die Leistung der gewählten Komponenten und vergleicht sie mit der Referenz und mit früheren Prüfungen.", 2);
         benchSeite = NeueModulSeite(f);
         ZeilenKarte km = benchSeite.Karte("Messungen", true);
         lnkBenchAll = KartenVerweis("Alle an"); lnkBenchNone = KartenVerweis("Alle aus");
@@ -11171,9 +11171,9 @@ public partial class DiagGui
         cmbRef.SelectionChangeCommitted += delegate { SetzeReferenz(RefWahlAusListe()); };
         // ab v4.04 ohne Haken "Dieses System als Referenz festlegen": Das geht in der Datenbank über Aktionen, wo der Lauf
         // mit seinen Werten sichtbar ist (Skriptparameter -ReferenzSpeichern bleibt für Aufrufe ohne Oberfläche)
-        lnkRefDb = KartenVerweis("Eigene Referenz aus einem Lauf festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
+        lnkRefDb = KartenVerweis("Eigene Referenz aus einer Prüfung festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
         lnkRefDb.LinkClicked += delegate { if (!running) ShowPage(9); };
-        Tip(lnkRefDb, "Öffnet die Tabelle aller Geräte. Dort einen Lauf markieren und rechts Als Referenz festlegen wählen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
+        Tip(lnkRefDb, "Öffnet die Tabelle aller Geräte. Dort eine Prüfung markieren und rechts Als Referenz festlegen wählen: Diese Prüfung ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
         kr.Frei(lnkRefDb);
 
         // Letztes Ergebnis dieses PCs aus der Datenbank (nur, wenn es einen Lauf gibt)
@@ -11185,7 +11185,7 @@ public partial class DiagGui
         karteLetztes.Frei(pnlLetztWerte); karteLetztes.Karte.SizeChanged += delegate { OrdneLetztWerte(); };
         lnkLetztes = KartenVerweis("Ergebnis ansehen"); lnkLetztes.Margin = new Padding(0, UI.S(6), 0, UI.S(2));
         lnkLetztes.LinkClicked += delegate { ZeigeLetztesErgebnis(); };
-        Tip(lnkLetztes, "Öffnet die Ergebnisseite mit dem letzten Lauf dieses PCs aus der Datenbank.");
+        Tip(lnkLetztes, "Öffnet die Ergebnisseite mit der letzten Prüfung dieses PCs aus der Datenbank.");
         karteLetztes.Frei(lnkLetztes);
 
         f.Controls.Add(benchSeite.Spalten);
@@ -11245,7 +11245,7 @@ public partial class DiagGui
         }
         if (pnlLetztWerte.Controls.Count == 0 && e.HasBench)
         {
-            Label l = Lbl("Prozentwerte je Gruppe sind bei diesem Lauf nicht gespeichert (Lauf vor Version 4.08).", UI.SchriftHinweis, false, UI.Muted); l.Margin = new Padding(0);
+            Label l = Lbl("Prozentwerte je Gruppe sind bei dieser Prüfung nicht gespeichert (Prüfung vor Version 4.08).", UI.SchriftHinweis, false, UI.Muted); l.Margin = new Padding(0);
             pnlLetztWerte.Controls.Add(l); OrdneLetztWerte();
         }
         karteLetztes.Breite(karteLetztes.Karte.Width);
@@ -11345,10 +11345,10 @@ public partial class DiagGui
             string datei = i == 1 ? "Referenz_Median.json" : i == 2 ? "Referenz_Notebook.json" : "Referenz_Desktop.json";
             string[] r = RefDatei(datei);
             int n = db.FindAll(delegate(DbEntry e) { return e.HasBench; }).Count;
-            t = r != null ? r[0] + (r[1].Length > 0 ? ", berechnet am " + r[1] : "") + " (" + datei + "). \u201EMedian aktualisieren\u201C berechnet ihn aus den " + n + " Läufen mit Benchmark neu."
-                          : "Noch nicht gespeichert: Der Lauf bildet den Median aus der Datenbank (" + n + " Läufe mit Benchmark). \u201EMedian aktualisieren\u201C speichert ihn als " + datei + ".";
+            t = r != null ? r[0] + (r[1].Length > 0 ? ", berechnet am " + r[1] : "") + " (" + datei + "). \u201EMedian aktualisieren\u201C berechnet ihn aus den " + n + " Prüfungen mit Benchmark neu."
+                          : "Noch nicht gespeichert: Die Prüfung bildet den Median aus der Datenbank (" + n + " Prüfungen mit Benchmark). \u201EMedian aktualisieren\u201C speichert ihn als " + datei + ".";
         }
-        else t = "Einzelner gespeicherter Lauf als Bezug.";
+        else t = "Einzelne gespeicherte Prüfung als Bezug.";
         SetText(lblRefState, t);
         lblRefState.ForeColor = warn ? UI.Warn : UI.Muted;
     }
@@ -11594,7 +11594,7 @@ public partial class DiagGui
         // Sensoren: woher die CPU-Werte des Laufs kommen (Treiber PawnIO, Einstellung auf der Seite Sensoren live)
         ZeilenKarte ks = lastSeite.Karte("Sensoren", false);
         badgePawn = new Badge("PawnIO vorübergehend", "info"); badgePawn.Margin = new Padding(UI.S(6), UI.S(2), 0, 0);
-        Tip(badgePawn, "Echte CPU-Temperaturen liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für den Lauf vorübergehend installiert und danach wieder entfernt (einstellbar auf der Seite Sensoren live).");
+        Tip(badgePawn, "Echte CPU-Temperaturen liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für die Prüfung vorübergehend installiert und danach wieder entfernt (einstellbar auf der Seite Sensoren live).");
         ks.KopfRechts.Controls.Add(badgePawn);
         lblLastSens = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblLastSens.Margin = new Padding(0, 0, 0, UI.S(6));
         ks.Frei(lblLastSens);
@@ -11655,8 +11655,8 @@ public partial class DiagGui
     public static string LastSensorText(bool treiber, string pawnVersion)
     {
         string werte = "CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter";
-        if (!treiber) return "Der Treiber PawnIO wird nicht verwendet. " + werte + " liefert LibreHardwareMonitor dem Lauf damit nicht.";
-        if (String.IsNullOrEmpty(pawnVersion)) return werte + " liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für den Lauf vorübergehend installiert und danach wieder entfernt.";
+        if (!treiber) return "Der Treiber PawnIO wird nicht verwendet. " + werte + " liefert LibreHardwareMonitor der Prüfung damit nicht.";
+        if (String.IsNullOrEmpty(pawnVersion)) return werte + " liefert LibreHardwareMonitor mit dem Treiber PawnIO. Er wird für die Prüfung vorübergehend installiert und danach wieder entfernt.";
         return werte + " liefert LibreHardwareMonitor mit dem Treiber PawnIO. PawnIO " + pawnVersion + " ist installiert und bleibt unverändert.";
     }
 
@@ -11928,7 +11928,7 @@ public partial class DiagGui
         // ab v4.17 als Schalterzeile wie die Aufgaben; das Kästchen bleibt der Wert für Vorlagen und Start
         chkRestorePoint = Chk("Vorher einen Systemwiederherstellungspunkt anlegen", true);
         SettingRow rWp = SchalterZeile(chkRestorePoint, "Wiederherstellungspunkt", "Vorher einen Systemwiederherstellungspunkt anlegen", UI.IcoShield,
-            "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieses Laufs.", null);
+            "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieser Prüfung.", null);
         rWp.Margin = new Padding(UI.S(4), UI.S(2), 0, UI.S(4)); f.Controls.Add(rWp); repSicherung = rWp; OrdneKategorien(4);
         lblRestoreWarn = Lbl("", UI.SchriftText, true, UI.Warn); lblRestoreWarn.BackColor = UI.WarnBg; lblRestoreWarn.Padding = new Padding(UI.S(6)); lblRestoreWarn.Margin = new Padding(UI.S(4), UI.S(4), 0, UI.S(2));
         lblRestoreWarn.MaximumSize = new Size(UI.S(UI.Gruppenbreite), 0); lblRestoreWarn.Visible = false; f.Controls.Add(lblRestoreWarn);
@@ -12329,7 +12329,7 @@ public partial class DiagGui
         lblOptCatDesc.Margin = new Padding(0, UI.S(2), 0, 0);
         lblOptCatCount = Lbl("", UI.SchriftHinweis, true, UI.Muted);
         lblOptCatCount.Margin = new Padding(0, UI.S(4), 0, 0);
-        Tip(lblOptCatCount, "Gewählt: wird beim nächsten Lauf geändert. Bereits aktiv: ist auf diesem PC schon so eingestellt, Schalter gesperrt.");
+        Tip(lblOptCatCount, "Gewählt: wird beim nächsten Start geändert. Bereits aktiv: auf diesem PC schon so eingestellt, Schalter gesperrt.");
         titleBox.Controls.Add(lblOptCatTitle);
         titleBox.Controls.Add(lblOptCatDesc);
         titleBox.Controls.Add(lblOptCatCount);
@@ -12778,7 +12778,7 @@ public partial class DiagGui
             FlowLayoutPanel p = new FlowLayoutPanel(); p.FlowDirection = FlowDirection.TopDown; p.AutoSize = true; p.WrapContents = false; p.Dock = DockStyle.Fill;
             bool ein = punkte != null && punkte.Exists(delegate(StartPunkt x) { return x.IstEingriff; });
             Label h = new Label(); h.AutoSize = true; h.Font = new Font("Segoe UI Semibold", 11f); h.Margin = new Padding(0, 0, 0, UI.S(10));
-            h.Text = ein ? "Dieser Lauf verändert das System" : "Bitte vor dem Start prüfen";
+            h.Text = ein ? "Der gewählte Ablauf verändert das System" : "Vor dem Start prüfen";
             p.Controls.Add(h);
             Label l = new Label(); l.AutoSize = true; l.MaximumSize = new Size(UI.S(560), 0); l.Margin = new Padding(0, 0, 0, UI.S(12)); l.Text = text; l.UseMnemonic = false;
             p.Controls.Add(l);
@@ -12861,7 +12861,7 @@ public partial class DiagGui
                 new string[] { "MSIAfterburner.exe" }, new string[] { "MSI Afterburner" },
                 new string[] { Path.Combine(pf86, @"MSI Afterburner\MSIAfterburner.exe"), Path.Combine(pf, @"MSI Afterburner\MSIAfterburner.exe") },
                 "https://www.msi.com/Landing/afterburner/graphics-cards", "Nur als Setup erhältlich; es braucht Administratorrechte und bietet RivaTuner Statistics Server (Overlay, Bildratenbegrenzung) zur Installation mit an."));
-            rw.Controls.Add(ToolZeile("Revo Uninstaller", "Gründlich deinstallieren, mit Resten.", UI.IcoEntfernen, "RevoUninstaller",
+            rw.Controls.Add(ToolZeile("Revo Uninstaller", "Programme vollständig deinstallieren, einschließlich Resten.", UI.IcoEntfernen, "RevoUninstaller",
                 new string[] { "RevoUPort.exe", "RevoUnin.exe", "RevoUninPro.exe", "RevoUninstaller_Portable.exe" }, new string[] { "Revo Uninstaller" },
                 new string[] { Path.Combine(pf, @"VS Revo Group\Revo Uninstaller\RevoUnin.exe"), Path.Combine(pf86, @"VS Revo Group\Revo Uninstaller\RevoUnin.exe"),
                     Path.Combine(pf, @"VS Revo Group\Revo Uninstaller Pro\RevoUninPro.exe"), Path.Combine(pf86, @"VS Revo Group\Revo Uninstaller Pro\RevoUninPro.exe") },
@@ -13006,7 +13006,7 @@ public partial class DiagGui
                 List<int> selIndices = AuswahlPakete(allWgBoxes);
                 if (selIndices.Count == 0)
                 {
-                    MessageBox.Show(this, "Bitte mindestens ein Programm zur Installation auswählen.", "Softwarepakete installieren", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, "Mindestens ein Programm zur Installation auswählen.", "Softwarepakete installieren", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 InstallWingetPackagesAsync(selIndices, allWgIds, allWgNames, lblWgStatus, btnInstallWg, allWgBoxes, lnkWgNone);
@@ -13412,7 +13412,7 @@ public partial class DiagGui
 
     public void InstallWingetPackagesAsync(List<int> selIndices, string[] allWgIds, string[] allWgNames, Label lblWgStatus, Button btnInstallWg, CheckBox[] allWgBoxes, LinkLabel lnkWgNone)
     {
-        if (running) { UI.Hinweis("Während eines Laufs werden keine Programme installiert.", "Softwarepakete installieren", this); return; }
+        if (running) { UI.Hinweis("Während einer Prüfung werden keine Programme installiert.", "Softwarepakete installieren", this); return; }
         if (HintergrundBelegt("Die Installation")) return;
         StringBuilder m = new StringBuilder();
         m.AppendLine("Diese Programme werden über winget installiert (Risikostufe Eingriff):");
@@ -13767,9 +13767,9 @@ public partial class DiagGui
         }
     }
 
-    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während eines Laufs zeigt die Seite die Werte des Laufs. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
-    internal const string LaufTipp = "Zurück zur Laufansicht mit Fortschritt, Befunden, Tests und Protokoll. Die Seite Sensoren live bleibt über die Seitenleiste erreichbar.";
-    internal const string LaufLeerText = "Kurven erscheinen, sobald der Lauf die Sensoren liest: Momentaufnahme der Diagnose, Benchmark und Lasttest.";
+    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während einer Prüfung zeigt die Seite deren Messwerte. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
+    internal const string LaufTipp = "Zurück zur laufenden Prüfung mit Fortschritt, Befunden, Tests und Protokoll. Die Seite Sensoren live bleibt über die Seitenleiste erreichbar.";
+    internal const string LaufLeerText = "Kurven erscheinen, sobald die Prüfung die Sensoren liest: Momentaufnahme der Diagnose, Benchmark und Lasttest.";
     internal const string LiveLeerText = "Noch keine Messwerte. \"Live-Ansicht starten\" öffnet die Sensoren.";
 
     // ab v4.16 (Deck-Karte 243): Während eines Laufs ist die Seite Sensoren live über die Seitenleiste erreichbar und zeigt
@@ -13797,7 +13797,7 @@ public partial class DiagGui
     internal void SetzeSensorSeiteLauf(bool lauf)
     {
         if (btnLive == null) return;
-        btnLive.Text = lauf ? "Zurück zum Lauf" : "Live-Ansicht starten";
+        btnLive.Text = lauf ? "Zurück zur Prüfung" : "Live-Ansicht starten";
         btnLive.Enabled = true;
         Tip(btnLive, lauf ? LaufTipp : LiveTipp);
         if (btnSensTools != null) btnSensTools.Enabled = !lauf;
@@ -13805,10 +13805,10 @@ public partial class DiagGui
         if (rowSensTreiber != null) rowSensTreiber.Enabled = !lauf;
         if (rowSensBehalten != null) rowSensBehalten.Enabled = !lauf;
         if (chartLive != null) chartLive.Empty = lauf ? LaufLeerText : LiveLeerText;
-        if (lblSensVerlauf != null) SetText(lblSensVerlauf, lauf ? "ganzer Lauf" : (sensRows.Count > 0 ? "letzter Lauf" : "letzte zehn Minuten"));
+        if (lblSensVerlauf != null) SetText(lblSensVerlauf, lauf ? "gesamte Prüfung" : (sensRows.Count > 0 ? "letzte Prüfung" : "letzte zehn Minuten"));
         if (lblSensInfo != null)
-            lblSensInfo.Text = lauf ? "Lauf aktiv: Die Seite zeigt die Werte, die Diagnose, Benchmark und Lasttest gerade lesen. \"Zurück zum Lauf\" oder ein anderer Eintrag der Seitenleiste führt zur Laufansicht."
-                : (sensRows.Count > 0 ? "Werte des letzten Laufs. \"Als CSV speichern\" sichert sie, \"Live-Ansicht starten\" beginnt eine neue Aufzeichnung." : "Live-Ansicht nicht gestartet.");
+            lblSensInfo.Text = lauf ? "Prüfung aktiv: Angezeigt werden die aktuellen Messwerte aus Diagnose, Benchmark und Lasttest. \"Zurück zur Prüfung\" oder ein anderer Eintrag der Seitenleiste führt zur Fortschrittsanzeige."
+                : (sensRows.Count > 0 ? "Werte der letzten Prüfung. \"Als CSV speichern\" sichert sie, \"Live-Ansicht starten\" beginnt eine neue Aufzeichnung." : "Live-Ansicht nicht gestartet.");
         if (!lauf) UpdateLiveKnopf();
         UpdateSensStand();
     }
@@ -13882,7 +13882,7 @@ public partial class DiagGui
         else if (running && laufSensStart != DateTime.MinValue)
         {
             TimeSpan t = DateTime.Now - laufSensStart;
-            SetText(sensSeite.Anzahl, "Lauf seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
+            SetText(sensSeite.Anzahl, "Prüfung seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
         }
         else SetText(sensSeite.Anzahl, "Live-Ansicht aus");
         SetText(sensSeite.Dauer, sensWerte.Count > 0 ? Mehrzahl(sensWerte.Count, "Sensor", "Sensoren") : "keine Messwerte");
@@ -13946,7 +13946,7 @@ public partial class DiagGui
     // Geraete.json), angezeigt werden Schalter.
     Control BuildSensorPage()
     {
-        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während eines Laufs zeigt die Seite die Werte, die Diagnose, Benchmark und Lasttest messen.", -1);
+        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während einer Prüfung zeigt die Seite die Werte, die Diagnose, Benchmark und Lasttest messen.", -1);
         sensSeite = NeueModulSeite(f);
         btnLive = UI.Primary("Live-Ansicht starten"); btnLive.Margin = new Padding(0); btnLive.Padding = new Padding(UI.S(14), UI.S(4), UI.S(14), UI.S(4)); btnLive.Font = new Font("Segoe UI Semibold", 9.75f);
         btnLive.Click += delegate { if (running) { ZeigeLaufansicht(); return; } if (liveRunning) StopLive(); else StartLive(); };
@@ -13999,10 +13999,10 @@ public partial class DiagGui
         // rechts: Einstellungen (Schalter als Anzeige, Auswahllisten als Wert)
         ZeilenKarte ke = sensSeite.Karte("Einstellungen", false);
         cmbDriver = Combo(270, new string[] { "vorübergehend verwenden (Standard)", "nicht verwenden" }, 0);
-        cmbKeep = Combo(270, new string[] { "nach dem Lauf entfernen (Standard)", "auf diesem PC behalten" }, 0);
+        cmbKeep = Combo(270, new string[] { "nach der Prüfung entfernen (Standard)", "auf diesem PC behalten" }, 0);
         LoadDeviceTools();
         rowSensTreiber = new SettingRow("PawnIO-Treiber vorübergehend verwenden", "Für CPU-Werte und Mainboard-Lüfter. Gilt für Live-Ansicht, Diagnose, Benchmark und Lasttest; ein vorhandener PawnIO bleibt unverändert.");
-        rowSensBehalten = new SettingRow("Hilfswerkzeuge auf diesem PC behalten", "PawnIO und smartmontools, die Leos Minibench installiert hat. Aus: nach dem Lauf entfernen. Gilt je Gerät.");
+        rowSensBehalten = new SettingRow("Hilfswerkzeuge auf diesem PC behalten", "PawnIO und smartmontools, die Leos Minibench installiert hat. Aus: nach der Prüfung entfernen. Gilt je Gerät.");
         rowSensTreiber.Checked = cmbDriver.SelectedIndex == 0; rowSensBehalten.Checked = cmbKeep.SelectedIndex == 1;
         rowSensTreiber.Toggle.CheckedChanged += delegate { int i = rowSensTreiber.Toggle.Checked ? 0 : 1; if (cmbDriver.SelectedIndex != i) cmbDriver.SelectedIndex = i; };
         rowSensBehalten.Toggle.CheckedChanged += delegate { int i = rowSensBehalten.Toggle.Checked ? 1 : 0; if (cmbKeep.SelectedIndex != i) cmbKeep.SelectedIndex = i; };
@@ -14033,7 +14033,7 @@ public partial class DiagGui
 
     void FetchSensorTools()
     {
-        if (liveRunning) { MessageBox.Show(this, "Bitte zuerst die Live-Ansicht beenden.", "Leos Minibench"); return; }
+        if (liveRunning) { MessageBox.Show(this, "Zuerst die Live-Ansicht beenden.", "Leos Minibench"); return; }
         if (MessageBox.Show(this, "LibreHardwareMonitor " + "0.9.6 und PawnIO-Setup 2.2.0 aus den offiziellen GitHub-Releases holen?\r\n\r\nDie Dateien werden mit festen SHA-256-Werten geprüft und nur im Tools-Ordner des Datenordners abgelegt. Auf diesem PC wird nichts installiert.", "Sensorwerkzeuge holen", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         List<string> lines; string res = RunHelperPumped("-SensorWerkzeugeHolen", out lines, 900);
         UpdateSensTools();
@@ -14425,7 +14425,7 @@ public partial class DiagGui
         {
             btnToggleGroups.Enabled = false;
             btnToggleGroups.Text = "Alle aufklappen";
-            Tip(btnToggleGroups, "Keine Gerätegruppen mit mehreren Läufen vorhanden.");
+            Tip(btnToggleGroups, "Keine Gerätegruppen mit mehreren Prüfungen vorhanden.");
             return;
         }
         btnToggleGroups.Enabled = true;
@@ -14526,7 +14526,7 @@ public partial class DiagGui
         if (String.IsNullOrEmpty(currentName)) currentName = target.DisplayName;
 
         string promptText = (isMasterGroup && pathsToRename.Count > 1)
-            ? "Anzeigename für dieses Gerät (" + pathsToRename.Count + " Läufe) eingeben:\r\nRechnername bleibt: " + target.Computer
+            ? "Anzeigename für dieses Gerät (" + pathsToRename.Count + " Prüfungen) eingeben:\r\nRechnername bleibt: " + target.Computer
             : "Anzeigename für dieses System eingeben (z. B. Vor Reinigung oder Neuer Treiber):\r\nRechnername bleibt: " + target.Computer;
 
         string newName = PromptInput(promptText, "Systemnamen bearbeiten", currentName);
@@ -14546,12 +14546,12 @@ public partial class DiagGui
 
     Control BuildDbPage()
     {
-        dbSeite = new ListenSeite("Alle Geräte", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Ein Klick auf einen Spaltenkopf sortiert, ein Doppelklick auf einen Lauf zeigt sein Ergebnis. Zum Vergleichen Geräte oder Läufe anhaken.", "Im Dashboard vergleichen");
+        dbSeite = new ListenSeite("Alle Geräte", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Prüfungen. Ein Klick auf einen Spaltenkopf sortiert, ein Doppelklick auf eine Prüfung zeigt ihr Ergebnis. Zum Vergleichen Geräte oder Prüfungen auswählen.", "Im Dashboard vergleichen");
         listenSeiten.Add(dbSeite);
         btnDashboard = dbSeite.BandKnopf;
         btnDashboard.Click += delegate { VergleicheAuswahl(); };
         btnDashboard.Enabled = false;
-        Tip(btnDashboard, "Stellt die angehakten Läufe im Fenster gegenüber, höchstens sechs. Ein einzelner Lauf wird mit dem letzten Lauf dieses PCs verglichen.");
+        Tip(btnDashboard, "Stellt die ausgewählten Prüfungen im Fenster gegenüber, höchstens sechs. Eine einzelne Prüfung wird mit der letzten Prüfung dieses PCs verglichen.");
         dbSeite.BandVerweis.LinkClicked += delegate { HebeHakenAuf(); };
         Tip(dbSeite.BandVerweis, "Entfernt alle Haken.");
 
@@ -14559,9 +14559,9 @@ public partial class DiagGui
         dbSeite.Links.Controls.Add(lblDbHint);
 
         btnDbEinzeln = UI.Secondary("Einzelansicht"); btnDbEinzeln.Margin = new Padding(0); btnDbEinzeln.Click += delegate { ZeigeErgebnisse(false); };
-        Tip(btnDbEinzeln, "Zurück zum Ergebnis eines Laufs mit der Geräteliste links daneben.");
+        Tip(btnDbEinzeln, "Zurück zum Ergebnis einer Prüfung mit der Geräteliste links daneben.");
         Button imp = UI.Secondary("Importieren …"); imp.Margin = new Padding(UI.S(8), 0, 0, 0); imp.Click += delegate { ImportRuns(); };
-        Tip(imp, "Importiert Durchläufe aus .minibench-Paketen, .zip-Archiven, .json-Dateien oder Ausgabeordnern früherer Läufe in die Datenbank samt Bericht.");
+        Tip(imp, "Importiert Prüfungen samt Bericht aus Ergebnisdateien, .minibench-Paketen, .zip-Archiven, .json-Dateien oder Berichtsordnern in die Datenbank.");
         btnToggleGroups = UI.Secondary("Alle aufklappen"); btnToggleGroups.Margin = new Padding(UI.S(8), 0, 0, 0); btnToggleGroups.Click += delegate { ToggleAllGroups(); };
         Tip(btnToggleGroups, "Klappt alle Geräte ein oder aus.");
         Button rel = UI.Secondary("Aktualisieren"); rel.Margin = new Padding(UI.S(8), 0, 0, 0); rel.Click += delegate { RefreshAndSync(); };
@@ -14577,12 +14577,12 @@ public partial class DiagGui
         dbFuss.SizeChanged += delegate { dbSeite.Ordne(); };
 
         lvDb = new ZeilenListe(); lvDb.Tipp = tip; lvDb.Zeichner = ZeichneDbZeile; lvDb.Mehrfach = true; lvDb.ZeilenHoehe = UI.S(44);
-        lvDb.Leer = "Noch keine Läufe gespeichert. Ein Lauf mit Benchmark legt den ersten Eintrag an; \"Importieren …\" holt frühere Läufe.";
+        lvDb.Leer = "Noch keine Prüfungen gespeichert. Die erste Prüfung mit Benchmark legt den ersten Eintrag an; \"Importieren …\" übernimmt frühere Prüfungen.";
         lvDb.Spalten.Add(new ListenSpalte("System", 0, false, 0)); lvDb.Spalten.Add(new ListenSpalte("Zuletzt", UI.S(104), false, 1));
         lvDb.Spalten.Add(new ListenSpalte("Punkte", UI.S(70), true, 2)); lvDb.Spalten.Add(new ListenSpalte("CPU multi", UI.S(80), true, 6));
         lvDb.Spalten.Add(new ListenSpalte("RAM lesen", UI.S(88), true, 7)); lvDb.Spalten.Add(new ListenSpalte("Grafik", UI.S(82), true, 8));
         lvDb.Spalten.Add(new ListenSpalte("    Befunde", UI.S(86), false, 9));
-        lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise. In der Zeile eines Geräts die des neuesten Laufs mit Befunden.";
+        lvDb.Spalten[6].Hinweis = "Befunde der Prüfung: kritisch / Warnungen / Hinweise. In der Zeile eines Geräts die der neuesten Prüfung mit Befunden.";
         lvDb.Spalten[5].Hinweis = "Bilder je Sekunde im Rendertest, sonst der Speicherdurchsatz der Grafikeinheit";
         dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
         lvDb.Resize += delegate { OrdneDbSpalten(); };
@@ -14593,7 +14593,7 @@ public partial class DiagGui
         lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) { if (d.E.IsReference) OpenEntry(d.E); else ZeigeLauf(d.E, ANS_UEBERSICHT); } };
         lvDb.MarkierungGeaendert += delegate { UpdateDbButtons(); };
         lvDb.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
-        Tip(lvDb, "Alle gespeicherten Geräte und Läufe. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
+        Tip(lvDb, "Alle gespeicherten Geräte und Prüfungen. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste setzt oder entfernt den Haken der markierten Prüfungen, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
 
         lvDb.ContextMenu = DbMenue(false);
 
@@ -14604,24 +14604,24 @@ public partial class DiagGui
         // im niedrigen Fenster bekommt die Liste den Platz; die Aktionen gibt es auch im Kontextmenü (ab v4.15, Deck-Karte 239)
         dbSeite.SeitenteilMinHoehe = 420;
         lnkDbName = KartenVerweis("Name ändern"); lnkDbName.Margin = new Padding(0); lnkDbName.LinkClicked += delegate { RenameSelectedEntry(); };
-        Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
+        Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Prüfungen.");
         btnOpenReport = UI.Secondary("Ergebnis ansehen"); btnOpenReport.Margin = new Padding(0);
         btnOpenReport.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); };
-        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Eine HTML-Ansicht für den Browser steht im Kontextmenü.");
+        Tip(btnOpenReport, "Zeigt die markierte Prüfung im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Eine HTML-Ansicht für den Browser steht im Kontextmenü.");
         btnVerlauf = UI.Secondary("Verlauf"); btnVerlauf.Margin = new Padding(0);
         btnVerlauf.Click += delegate { OpenDeviceHistory(); };
-        Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Läufe.");
+        Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Prüfungen.");
         btnDbFolder = UI.Secondary("Ordner"); btnDbFolder.Margin = new Padding(0);
         btnDbFolder.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); };
-        Tip(btnDbFolder, "Öffnet den Berichtsordner des markierten Laufs im Explorer.");
-        lnkDbRef = KartenVerweis("Als Referenz festlegen (persistent)"); lnkDbRef.LinkClicked += delegate { SetSelectedAsReference(); };
+        Tip(btnDbFolder, "Öffnet den Berichtsordner der markierten Prüfung im Explorer.");
+        lnkDbRef = KartenVerweis("Als Referenz festlegen"); lnkDbRef.LinkClicked += delegate { SetSelectedAsReference(); };
         Tip(lnkDbRef, "Legt das markierte System als dauerhafte Vergleichsreferenz (100 %) fest.");
         lnkDbBasis = KartenVerweis("Als Basis vergleichen"); lnkDbBasis.LinkClicked += delegate { VergleicheMitBasis(); };
-        Tip(lnkDbBasis, "Vergleicht mit dem markierten Lauf als Basis (100 %), zusammen mit den angehakten Läufen. Die gespeicherte Referenz bleibt unverändert.");
-        lnkDbExport = KartenVerweis("Lauf exportieren …"); lnkDbExport.LinkClicked += delegate { ExportSelected(); };
-        Tip(lnkDbExport, "Exportiert den markierten Lauf als eigenständiges Paket.");
-        lnkDbDelete = KartenVerweis("Lauf entfernen …"); lnkDbDelete.LinkClicked += delegate { DeleteSelected(); };
-        Tip(lnkDbDelete, "Verschiebt den markierten Lauf oder die angehakten Läufe samt Berichtsordner ins Archiv des Datenordners (mit Rückfrage).");
+        Tip(lnkDbBasis, "Vergleicht mit der markierten Prüfung als Basis (100 %), zusammen mit den ausgewählten Prüfungen. Die gespeicherte Referenz bleibt unverändert.");
+        lnkDbExport = KartenVerweis("Als Paket exportieren …"); lnkDbExport.LinkClicked += delegate { ExportSelected(); };
+        Tip(lnkDbExport, "Exportiert die markierte Prüfung als eigenständiges Paket.");
+        lnkDbDelete = KartenVerweis("Prüfung entfernen …"); lnkDbDelete.LinkClicked += delegate { DeleteSelected(); };
+        Tip(lnkDbDelete, "Verschiebt die markierte Prüfung oder die ausgewählten Prüfungen samt Berichtsordner ins Archiv des Datenordners (mit Rückfrage).");
         foreach (LinkLabel l in new LinkLabel[] { lnkDbRef, lnkDbBasis, lnkDbExport, lnkDbDelete }) l.Margin = new Padding(0);
         foreach (Button b in new Button[] { btnOpenReport, btnVerlauf, btnDbFolder }) b.Padding = new Padding(UI.S(6), UI.S(3), UI.S(6), UI.S(3));
         foreach (Control c in new Control[] { lnkDbName, btnOpenReport, btnVerlauf, btnDbFolder, lnkDbRef, lnkDbBasis, lnkDbExport, lnkDbDelete }) dbDetail.Controls.Add(c);
@@ -14630,7 +14630,7 @@ public partial class DiagGui
         // unbenutzte Knöpfe früherer Versionen bleiben als Felder für die Hinweise bestehen
         btnSetRef = UI.Secondary("Als Referenz ..."); Tip(btnSetRef, "Legt das markierte System als dauerhafte Vergleichsreferenz fest.");
         btnRename = UI.Secondary("Name ändern ..."); Tip(btnRename, "Ändert den Anzeigenamen des markierten Systems.");
-        btnExport = UI.Secondary("Lauf exportieren ..."); Tip(btnExport, "Exportiert den markierten Lauf als eigenständiges Paket.");
+        btnExport = UI.Secondary("Als Paket exportieren ..."); Tip(btnExport, "Exportiert die markierte Prüfung als eigenständiges Paket.");
         btnCompare = UI.Secondary("Vergleichen");
 
         dbSeite.Fuege(lvDb, dbDetail, dbFuss);
@@ -14646,7 +14646,7 @@ public partial class DiagGui
         MenuItem miDashboard = new MenuItem("Vergleichen", delegate { VergleicheAuswahl(); });
         MenuItem miHistory = new MenuItem("Verlauf des Geräts", delegate { OpenDeviceHistory(); });
         MenuItem miHtmlDash = new MenuItem("HTML-Dashboard im Browser", delegate { OpenDashboard(); });
-        MenuItem miSetRef = new MenuItem("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
+        MenuItem miSetRef = new MenuItem("Als Referenz festlegen", delegate { SetSelectedAsReference(); });
         MenuItem miDashboardBase = new MenuItem("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
         MenuItem miExpandAll = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); });
         MenuItem miCollapseAll = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); });
@@ -14658,7 +14658,7 @@ public partial class DiagGui
         MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
         MenuItem miOpen = new MenuItem("Im Browser ansehen (HTML)", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
         MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
-        MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
+        MenuItem miExport = new MenuItem("Als Paket exportieren ...", delegate { ExportSelected(); });
         MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
         cm.MenuItems.AddRange(new MenuItem[] { miErgebnis, miHistory, miDashboard, miDashboardBase, miSetRef, new MenuItem("-") });
         // Auf- und Zuklappen und Sortieren stehen in der Geräteliste im Menü "Verwalten"
@@ -14685,7 +14685,7 @@ public partial class DiagGui
             // In der Geräteliste stehen Haken für den Vergleich; dort gilt Entfernen nur dem markierten Lauf
             if (liste) chkN = 0;
             miDelete.Enabled = chkN >= 1 || selN >= 1;
-            miDelete.Text = chkN > 1 ? String.Format("Angehakte Läufe entfernen ({0})", chkN) : "Aus Datenbank entfernen";
+            miDelete.Text = chkN > 1 ? String.Format("Ausgewählte Prüfungen entfernen ({0})", chkN) : "Aus Datenbank entfernen";
         };
         return cm;
     }
@@ -14748,7 +14748,7 @@ public partial class DiagGui
         if (z.Gruppe)
         {
             int halb = r.Height / 2;
-            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Läufe" : "1 Lauf");
+            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Prüfungen" : "1 Prüfung");
             int ew = ZeilenListe.EtikettBreite(et);
             int nw = Math.Min(ZeilenListe.Breite(z.Name, ZeilenListe.FFett), Math.Max(UI.S(40), grenze - r.X - (ew > 0 ? ew + UI.S(8) : 0)));
             Rectangle oben = new Rectangle(r.X, r.Y + UI.S(4), nw, halb - UI.S(2));
@@ -14798,9 +14798,9 @@ public partial class DiagGui
     {
         StringBuilder sb = new StringBuilder(z.Name);
         string hw = DbHardware(z.Hw ?? z.E); if (hw.Length > 0) sb.Append("\r\n").Append(hw);
-        sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Lauf" : z.Anzahl + " Läufe").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
-        sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus dem Lauf vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
-        if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus dem Lauf vom ").Append(FormatRunDate(z.Befund.Datum));
+        sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Prüfung" : z.Anzahl + " Prüfungen").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
+        sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus der Prüfung vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
+        if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus der Prüfung vom ").Append(FormatRunDate(z.Befund.Datum));
         sb.Append("\r\nDer Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.");
         return WrapTip(sb.ToString());
     }
@@ -14930,7 +14930,7 @@ public partial class DiagGui
         foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains(DbMarkSchluessel(d))) wieder.Add(z); }
         lvDb.MarkiereMehrere(wieder);
 
-        SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(LaufAnzahl, "Lauf", "Läufe"));
+        SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(LaufAnzahl, "Prüfung", "Prüfungen"));
         // ab v4.15 kein zweites Mal der Datenordner im Kopf: Er steht vollständig im Fuß der Seite (Deck-Karte 239)
         SetText(dbSeite.Unter, "");
         UpdateToggleGroupsButton();
@@ -14958,7 +14958,7 @@ public partial class DiagGui
         btnDashboard.Enabled = (chkN >= 1);
         btnDashboard.Text = (chkN >= 1 ? String.Format("Vergleichen ({0})", chkN) : "Vergleichen");
         List<string> namen = new List<string>(); foreach (DbEntry e in chk) if (!namen.Contains(e.DisplayName)) namen.Add(e.DisplayName);
-        SetText(dbSeite.BandText, chkN == 1 ? "1 Lauf angehakt" : chkN + " Läufe angehakt");
+        SetText(dbSeite.BandText, chkN == 1 ? "1 Prüfung ausgewählt" : chkN + " Prüfungen ausgewählt");
         SetText(dbSeite.BandUnter, String.Join(", ", namen.ToArray()));
         dbSeite.BandSichtbar = chkN >= 1;
 
@@ -14971,7 +14971,7 @@ public partial class DiagGui
         DbZeige(btnVerlauf, (selN == 1 || geraet) && GetSelectedDeviceTarget() != null);
         DbZeige(lnkDbName, geraet || (selN == 1 && sel != null && !sel.IsReference));
         DbZeige(lnkDbDelete, selN == 1 || chkN > 0);
-        SetText(lnkDbDelete, chkN > 1 ? "Angehakte Läufe entfernen (" + chkN + ") …" : chkN == 1 ? "Angehakten Lauf entfernen …" : "Lauf entfernen …");
+        SetText(lnkDbDelete, chkN > 1 ? "Ausgewählte Prüfungen entfernen (" + chkN + ") …" : chkN == 1 ? "Ausgewählte Prüfung entfernen …" : "Prüfung entfernen …");
         OrdneDbDetail();
     }
 
@@ -14998,7 +14998,7 @@ public partial class DiagGui
         TextFormatFlags um = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
         if (gz == null && m.Count != 1)
         {
-            string t = m.Count == 0 ? "Einen Lauf markieren, um Einzelheiten und Aktionen zu sehen." : m.Count + " Läufe markiert. Zum Vergleichen anhaken oder das Kontextmenü nutzen.";
+            string t = m.Count == 0 ? "Eine Prüfung markieren, um Einzelheiten und Aktionen zu sehen." : m.Count + " Prüfungen markiert. Zum Vergleichen auswählen oder das Kontextmenü nutzen.";
             int th = TextRenderer.MeasureText(t, ZeilenListe.FText, new Size(w, int.MaxValue), um).Height;
             if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FText, new Rectangle(x, y, w, th), UI.Muted, um);
             return y + th + UI.S(12);
@@ -15012,8 +15012,8 @@ public partial class DiagGui
             if (g != null) ZeilenListe.Schreibe(g, name, fn, new Rectangle(x - UI.S(2), y, w - (DbSoll(lnkDbName) ? lnkDbName.PreferredSize.Width + UI.S(8) : 0), nh), UI.Text, false);
             y += nh + UI.S(2);
             string zeile = gz != null
-                ? Mehrzahl(gz.Anzahl, "Lauf", "Läufe") + "  ·  zuletzt " + FormatRunDate((gz.Neu ?? e).Datum) + (gz.Bench != null ? "\r\nMesswerte aus dem Benchmark vom " + FormatRunDate(gz.Bench.Datum) : "")
-                : FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Läufen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
+                ? Mehrzahl(gz.Anzahl, "Prüfung", "Prüfungen") + "  ·  zuletzt " + FormatRunDate((gz.Neu ?? e).Datum) + (gz.Bench != null ? "\r\nMesswerte aus dem Benchmark vom " + FormatRunDate(gz.Bench.Datum) : "")
+                : FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Prüfungen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
             Size zs = TextRenderer.MeasureText(zeile, ZeilenListe.FKlein, new Size(w, int.MaxValue), um);
             int zh = Math.Min(zs.Height, ZeilenListe.FKlein.Height * 4 + UI.S(2));
             if (g != null) TextRenderer.DrawText(g, zeile, ZeilenListe.FKlein, new Rectangle(x, y, w, zh), UI.Muted, um);
@@ -15038,7 +15038,7 @@ public partial class DiagGui
             string refName; Dictionary<string, double> gruppen = GruppenGegen(e, out refName);
             if (gruppen.Count > 0 && (gz == null || gz.Bench != null))
             {
-                if (g != null) ZeilenListe.Schreibe(g, "gegen " + (refName.Length > 0 ? refName : "die Referenz des Laufs"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
+                if (g != null) ZeilenListe.Schreibe(g, "gegen " + (refName.Length > 0 ? refName : "die Referenz der Prüfung"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
                 y += UI.S(20);
                 List<string> keys = new List<string>(); foreach (string k in dbGruppen) if (gruppen.ContainsKey(k)) keys.Add(k);
                 foreach (string k in gruppen.Keys) if (!keys.Contains(k)) keys.Add(k);
@@ -15060,7 +15060,7 @@ public partial class DiagGui
             }
             else if (e.OverallScore > 0 && !e.IsReference && (gz == null || gz.Bench != null))
             {
-                string t = "Vergleich mit der Referenz: nicht gespeichert (Lauf vor Version 4.08 oder Import). Der Bericht nennt ihn.";
+                string t = "Vergleich mit der Referenz: nicht gespeichert (Prüfung vor Version 4.08 oder Import). Die Werte stehen im Bericht.";
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
                 if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
                 y += th + UI.S(2);
@@ -15071,7 +15071,7 @@ public partial class DiagGui
             string[] kn = new string[] { "Prozessor", "Grafik", "Speicher", "Laufwerke", "Befunde" };
             DbEntry hw = z != null && (z.Gruppe || z.Geraet) && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
             string befunde = e.IsReference ? "" : DbBefundText(e);
-            if (gz != null) befunde = gz.Befund == null ? "" : DbBefundText(gz.Befund) + (gz.Befund != gz.Bench ? " (Lauf vom " + FormatRunDate(gz.Befund.Datum) + ")" : "");
+            if (gz != null) befunde = gz.Befund == null ? "" : DbBefundText(gz.Befund) + (gz.Befund != gz.Bench ? " (Prüfung vom " + FormatRunDate(gz.Befund.Datum) + ")" : "");
             string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, befunde };
             int kl = UI.S(74);
             for (int i = 0; i < kn.Length; i++)
@@ -15088,7 +15088,7 @@ public partial class DiagGui
             }
             if (gz != null)
             {
-                string t = "Aufgeklappt stehen darunter alle Läufe des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.";
+                string t = "Aufgeklappt stehen darunter alle Prüfungen des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.";
                 y += UI.S(6);
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
                 if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
@@ -15217,7 +15217,7 @@ public partial class DiagGui
     void ShowSetRefMenu()
     {
         ContextMenu m = new ContextMenu();
-        m.MenuItems.Add("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
+        m.MenuItems.Add("Als Referenz festlegen", delegate { SetSelectedAsReference(); });
         m.MenuItems.Add("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
         m.Show(btnSetRef, new Point(0, btnSetRef.Height));
     }
@@ -15345,16 +15345,16 @@ public partial class DiagGui
         StringBuilder sb = new StringBuilder();
         foreach (DbEntry e in sel) sb.AppendLine("·  " + e.DisplayName + "  " + e.Datum);
         string nas, ben; bool mitNas = NasAblage.LeseKonfig(dataDir, out nas, out ben);
-        string msg = (sel.Count > 1 ? "Diese " + sel.Count + " Läufe entfernen?" : "Diesen Lauf entfernen?") + "\r\n\r\n" + sb.ToString() + "\r\nDatenbankeintrag und Berichtsordner werden nach Minibench-Daten\\Archiv\\Entfernt verschoben und lassen sich von dort zurückholen."
+        string msg = (sel.Count > 1 ? "Diese " + sel.Count + " Prüfungen entfernen?" : "Diese Prüfung entfernen?") + "\r\n\r\n" + sb.ToString() + "\r\nDatenbankeintrag und Berichtsordner werden nach Minibench-Daten\\Archiv\\Entfernt verschoben und lassen sich von dort zurückholen."
             + (mitNas ? " Auf dem Netzlaufwerk verschwinden sie beim nächsten Aktualisieren (dort ebenfalls ins Archiv)." : "");
-        if (!UI.Ask(msg, "Läufe entfernen", this)) return;
+        if (!UI.Ask(msg, "Prüfungen entfernen", this)) return;
         List<string> paths = new List<string>();
         foreach (DbEntry e in sel) paths.Add(e.Path);
         List<string> lines;
         string res = RunHelperPumped("-Entfernen " + Q(String.Join("|", paths.ToArray())), out lines, 300);
         ReloadDb();
         string[] r = res.Split('|');
-        if (r.Length < 2 || r[1] != "0") UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Keine Rückmeldung vom Arbeitsprozess.", "Läufe entfernen", this);
+        if (r.Length < 2 || r[1] != "0") UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Keine Rückmeldung vom Arbeitsprozess.", "Prüfungen entfernen", this);
     }
     bool abgleichLaeuft = false;
     void RefreshAndSync()
@@ -15369,7 +15369,7 @@ public partial class DiagGui
         string pfad, benutzer;
         if (dataDir.Length == 0 || !NasAblage.LeseKonfig(dataDir, out pfad, out benutzer)) { ReloadDb(); return; }
         string fehler = NasAblage.PfadFehler(pfad);
-        if (fehler.Length > 0) { ReloadDb(); UI.Hinweis("Der gespeicherte Pfad des Netzlaufwerks ist nicht verwendbar: " + fehler + "\r\n\r\nBitte unter \"Netzlaufwerk ...\" korrigieren.", "Aktualisieren", this); return; }
+        if (fehler.Length > 0) { ReloadDb(); UI.Hinweis("Der gespeicherte Pfad des Netzlaufwerks ist nicht verwendbar: " + fehler + "\r\n\r\nDer Pfad lässt sich unter \"Netzlaufwerk ...\" korrigieren.", "Aktualisieren", this); return; }
         SetText(lblDbPath, "Netzlaufwerk " + pfad + " wird geprüft ...");
         bool warAn = Enabled; Enabled = false;
         bool da;
@@ -15430,7 +15430,7 @@ public partial class DiagGui
     void CleanData()
     {
         if (dataDir.Length == 0) return;
-        if (!UI.Ask("Nicht vergleichbare, abgebrochene und unvollständige Läufe nach Minibench-Daten\\Archiv verschieben?\r\n\r\nGelöscht wird nichts außer älteren Übersetzungen im Cache. Das Protokoll steht in Archiv\\Datenpflege.log.", "Daten aufräumen", this)) return;
+        if (!UI.Ask("Nicht vergleichbare, abgebrochene und unvollständige Prüfungen nach Minibench-Daten\\Archiv verschieben?\r\n\r\nGelöscht wird nichts außer älteren Übersetzungen im Cache. Das Protokoll steht in Archiv\\Datenpflege.log.", "Daten aufräumen", this)) return;
         Cursor = Cursors.WaitCursor;
         List<string> lines = new List<string>(); string res = "";
         try { res = RunHelper("-Datenpflege", out lines); }
@@ -15450,10 +15450,10 @@ public partial class DiagGui
 
         using (SaveFileDialog sfd = new SaveFileDialog())
         {
-            sfd.Title = "Lauf als Minibench-Paket exportieren";
+            sfd.Title = "Prüfung als Minibench-Paket exportieren";
             sfd.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip|Alle Dateien (*.*)|*.*";
             sfd.FilterIndex = 1;
-            string safeDate = target.Datum != null ? target.Datum.Replace("-", "").Replace(":", "").Replace(" ", "_") : "Lauf";
+            string safeDate = target.Datum != null ? target.Datum.Replace("-", "").Replace(":", "").Replace(" ", "_") : "Prüfung";
             sfd.FileName = (target.Computer ?? "System") + "_" + safeDate + ".minibench";
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
@@ -15461,7 +15461,7 @@ public partial class DiagGui
             List<string> lines;
             string res = RunHelper("-ExportLauf " + Q(target.Path) + " -ExportZiel " + Q(sfd.FileName), out lines);
             Cursor = Cursors.Default;
-            UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Lauf exportieren", this);
+            UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Als Paket exportieren", this);
         }
     }
 
@@ -15469,7 +15469,7 @@ public partial class DiagGui
     {
         if (dbDir.Length == 0) { UI.Hinweis("Kein Datenordner verfügbar.", "Leos Minibench", this); return; }
         Form dlg = new Form();
-        dlg.Text = "Durchläufe importieren";
+        dlg.Text = "Prüfungen importieren";
         dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
         dlg.MaximizeBox = false; dlg.MinimizeBox = false;
         dlg.StartPosition = FormStartPosition.CenterParent;
@@ -15477,7 +15477,7 @@ public partial class DiagGui
         dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
 
         Label lbl = new Label();
-        lbl.Text = "Möchten Sie einzelne Laufdateien (Lauf_*.txt), Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
+        lbl.Text = "Einzelne Dateien oder einen ganzen Berichtsordner importieren?\r\n\r\nUnterstützt werden Ergebnisdateien (Lauf_*.txt), Pakete (.minibench, .zip) und Datenbankdateien (.json).";
         lbl.Location = new Point(UI.S(16), UI.S(14));
         lbl.Size = new Size(UI.S(448), TextRenderer.MeasureText(lbl.Text, dlg.Font, new Size(UI.S(448), int.MaxValue), TextFormatFlags.WordBreak).Height + UI.S(4));
         lbl.ForeColor = UI.Text;
@@ -15505,8 +15505,8 @@ public partial class DiagGui
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = "Laufdateien zum Importieren wählen";
-                ofd.Filter = "Unterstützte Dateien (*.txt;*.minibench;*.zip;*.json)|Lauf_*.txt;*.minibench;*.zip;*.json|Laufdateien (*.txt)|*.txt|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
+                ofd.Title = "Ergebnisdateien zum Importieren wählen";
+                ofd.Filter = "Unterstützte Dateien (*.txt;*.minibench;*.zip;*.json)|Lauf_*.txt;*.minibench;*.zip;*.json|Ergebnisdateien (*.txt)|*.txt|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) != DialogResult.OK || ofd.FileNames.Length == 0) return;
                 targetPaths = String.Join("|", ofd.FileNames);
@@ -15516,7 +15516,7 @@ public partial class DiagGui
         {
             using (FolderBrowserDialog fb = new FolderBrowserDialog())
             {
-                fb.Description = "Ausgabeordner eines früheren Laufs (oder einen Ordner mit mehreren davon) wählen";
+                fb.Description = "Berichtsordner einer früheren Prüfung oder einen übergeordneten Ordner wählen";
                 if (fb.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(fb.SelectedPath)) return;
                 targetPaths = fb.SelectedPath.TrimEnd('\\');
             }
@@ -15762,7 +15762,7 @@ public partial class DiagGui
 
     Control BuildUmzugPage()
     {
-        FlowLayoutPanel f = Page("System-Umzug & Neuinstallation", "Sichert pers\u00F6nliche Dateien, Desktop-Layout und Programme vor einer Neuinstallation und stellt sie mit 1 Klick wieder her.", -1);
+        FlowLayoutPanel f = Page("System-Umzug & Neuinstallation", "Sichert persönliche Dateien, Desktop-Layout und Programmprofile vor einer Neuinstallation und erstellt ein Skript zur Wiederherstellung.", -1);
         umzugSeite = NeueModulSeite(f);
 
         // 1. Umfang, links: Benutzer-Bibliotheken (Größe je Ordner nach dem Schnell-Scan)
@@ -15823,9 +15823,9 @@ public partial class DiagGui
             if (!zWlanClear.Checked) return;
             DialogResult dr = MessageBox.Show(this,
                 "Sicherheits-Warnung:\r\n\r\n" +
-                "Wenn Sie diese Option aktivieren, werden alle gespeicherten WLAN-Passw\u00F6rter unverschl\u00FCsselt im Klartext in den exportierten XML-Dateien auf dem Zielmedium gespeichert.\r\n\r\n" +
+                "Mit dieser Option werden alle gespeicherten WLAN-Passwörter unverschlüsselt im Klartext in den exportierten XML-Dateien auf dem Zielmedium gespeichert.\r\n\r\n" +
                 "Jeder mit Zugriff auf das Zielmedium kann diese Passw\u00F6rter einsehen.\r\n\r\n" +
-                "M\u00F6chten Sie WLAN-Passw\u00F6rter wirklich im Klartext sichern?",
+                "WLAN-Passwörter im Klartext sichern?",
                 "WLAN-Passw\u00F6rter im Klartext sichern",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
@@ -15842,7 +15842,7 @@ public partial class DiagGui
         ZeilenKarte kZiel = umzugSeite.Karte("Zielmedium", false);
         DarkComboBox cmbDest = new DarkComboBox();
         cmbDest.Margin = new Padding(0, 0, 0, UI.S(8));
-        Tip(cmbDest, "W\u00E4hlen Sie das Ziellaufwerk oder die Netzwerkfreigabe f\u00FCr die Sicherung aus.");
+        Tip(cmbDest, "Ziellaufwerk oder Netzwerkfreigabe für die Sicherung wählen.");
         kZiel.Zeile(cmbDest);
 
         Button btnBrowse = UI.Secondary("Durchsuchen \u2026");
@@ -15876,7 +15876,7 @@ public partial class DiagGui
         btnStartUmzug.Font = new Font("Segoe UI Semibold", 10f);
         btnStartUmzug.Padding = new Padding(UI.S(14), UI.S(4), UI.S(14), UI.S(4));
         btnStartUmzug.Margin = new Padding(0, 0, UI.S(8), 0);
-        Tip(btnStartUmzug, "Startet die Erstellung der System-Umzug-Sicherung und des autarken Wiederherstellungsskripts auf dem gew\u00E4hlten Zielmedium.");
+        Tip(btnStartUmzug, "Erstellt die Sicherung und das Wiederherstellungsskript auf dem gewählten Zielmedium.");
         Button btnStartScan = UI.Secondary("Schnell-Scan");
         btnStartScan.Margin = new Padding(0);
         btnStartScan.Padding = new Padding(UI.S(12), UI.S(4), UI.S(12), UI.S(4));
@@ -15889,7 +15889,7 @@ public partial class DiagGui
         lblScanInfo.Margin = new Padding(0, 0, 0, UI.S(4));
         Tip(lblScanInfo, "Status des Vorab-Scans der installierten Anwendungen und Verzeichnisse.");
         kSich.Frei(lblScanInfo);
-        Label hSich = Lbl("Alle gew\u00E4hlten Daten und Profile werden in ein autarkes 1-Klick-Wiederherstellungspaket gespiegelt.", 8.5f, false, UI.Muted);
+        Label hSich = Lbl("Alle gewählten Daten und Profile werden in ein eigenständiges Wiederherstellungspaket kopiert.", 8.5f, false, UI.Muted);
         hSich.Margin = new Padding(0, 0, 0, UI.S(2));
         kSich.Frei(hSich);
 
@@ -15996,7 +15996,7 @@ public partial class DiagGui
             if (cmbDest.Items.Count > 0) cmbDest.SelectedIndex = 0;
             else
             {
-                cmbDest.Items.Add("Kein Wechsellaufwerk gefunden (bitte USB-Stick einstecken oder Durchsuchen)");
+                cmbDest.Items.Add("Kein Wechsellaufwerk gefunden (USB-Stick anschließen oder Durchsuchen wählen)");
                 destPaths.Add("");
                 destFs.Add("");
                 destFree.Add(0);
@@ -16171,7 +16171,7 @@ public partial class DiagGui
                 lblScanInfo.Text = "Scan wird abgebrochen ...";
                 return;
             }
-            if (running) { UI.Hinweis("W\u00E4hrend eines Laufs startet kein Schnell-Scan.", "System-Umzug", this); return; }
+            if (running) { UI.Hinweis("W\u00E4hrend einer Prüfung startet kein Schnell-Scan.", "System-Umzug", this); return; }
             if (HintergrundBelegt("Der Schnell-Scan")) return;
             HintergrundArbeit arbeit = HintergrundBeginnen("Der Schnell-Scan des System-Umzugs");
             if (arbeit == null) return;
@@ -16211,7 +16211,7 @@ public partial class DiagGui
         btnBrowse.Click += delegate {
             using (FolderBrowserDialog fbd = new FolderBrowserDialog())
             {
-                fbd.Description = "W\u00E4hlen Sie das Zielverzeichnis f\u00FCr die System-Umzug-Sicherung:";
+                fbd.Description = "Zielverzeichnis für die Sicherung des System-Umzugs wählen:";
                 if (fbd.ShowDialog(this) == DialogResult.OK && !String.IsNullOrEmpty(fbd.SelectedPath))
                 {
                     string p = fbd.SelectedPath;
@@ -16244,12 +16244,12 @@ public partial class DiagGui
         };
 
         btnStartUmzug.Click += delegate {
-            if (running) { UI.Hinweis("Während eines Laufs startet keine Sicherung.", "System-Umzug", this); return; }
+            if (running) { UI.Hinweis("Während einer Prüfung startet keine Sicherung.", "System-Umzug", this); return; }
             if (HintergrundBelegt("Die Sicherung")) return;
             int selIdx = cmbDest.SelectedIndex;
             if (selIdx < 0 || selIdx >= destPaths.Count || String.IsNullOrEmpty(destPaths[selIdx]))
             {
-                MessageBox.Show(this, "Bitte w\u00E4hlen Sie ein g\u00FCltiges Zielmedium aus.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Ein gültiges Zielmedium auswählen.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             string targetPath = destPaths[selIdx];
@@ -16284,18 +16284,18 @@ public partial class DiagGui
             // Sicherung startete dann auch ganz ohne Auswahl)
             if (scopes.Count == 0 && chosenCustom.Count == 0)
             {
-                MessageBox.Show(this, "Bitte w\u00E4hlen Sie mindestens eine Sicherungskomponente aus.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Mindestens eine Sicherungskomponente auswählen.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             string scopeStr = String.Join(",", scopes.ToArray());
             string customStr = String.Join(";", chosenCustom.ToArray());
 
-            string prompt = "Soll die Sicherung auf das folgende Zielmedium gestartet werden?\r\n\r\n" +
+            string prompt = "Sicherung auf das folgende Zielmedium starten?\r\n\r\n" +
                             "Ziel: " + targetPath + "\r\n" +
                             "Umfang: " + (scopes.Count > 0 ? String.Join(", ", scopes.ToArray()) : "keine") + "\r\n" +
                             (chosenCustom.Count > 0 ? "Zusatzordner: " + chosenCustom.Count + " Ordner\r\n" : "") +
-                            "\r\nEs wird ein autarkes Wiederherstellungspaket (Wiederherstellen.cmd) erzeugt.";
+                            "\r\nEs wird ein eigenständiges Wiederherstellungspaket (Wiederherstellen.cmd) erstellt.";
 
             if (MessageBox.Show(this, prompt, "System-Umzug starten", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             if (running || HintergrundBelegt("Die Sicherung")) return;
@@ -16447,8 +16447,8 @@ public partial class DiagGui
 
                             string okMsg = "Die System-Umzug-Sicherung wurde erfolgreich erstellt:\r\n\r\n" +
                                            createdPath + "\r\n\r\n" +
-                                           "Auf dem neu installierten Windows-PC einfach die Datei\r\n'Wiederherstellen.cmd' im Sicherungsordner als Administrator starten.\r\n\r\n" +
-                                           "M\u00F6chten Sie den Sicherungsordner jetzt im Explorer \u00F6ffnen?";
+                                           "Zur Wiederherstellung auf dem neu installierten PC die Datei\r\n'Wiederherstellen.cmd' im Sicherungsordner als Administrator starten.\r\n\r\n" +
+                                           "Sicherungsordner jetzt im Explorer öffnen?";
                             if (MessageBox.Show(this, okMsg, "System-Umzug abgeschlossen", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                             {
                                 if (!String.IsNullOrEmpty(createdPath) && Directory.Exists(createdPath))
@@ -16505,14 +16505,14 @@ public partial class DiagGui
         listenSeiten.Add(chgSeite);
         btnUndo = chgSeite.BandKnopf;
         btnUndo.Click += delegate { UndoSelected(); };
-        Tip(btnUndo, "Nimmt die angehakten Änderungen auf diesem PC zurück (mit Rückfrage).");
+        Tip(btnUndo, "Nimmt die ausgewählten Änderungen auf diesem PC zurück (mit Rückfrage).");
         chgSeite.BandVerweis.LinkClicked += delegate { chgHaken.Clear(); FillChangeList(); };
         Tip(chgSeite.BandVerweis, "Entfernt alle Haken.");
 
         chgUmfang = new FeldAuswahl(new string[] { "Dieser PC", "Alle PCs" }, new string[] { "", "" });
         chgUmfang.Size = new Size(UI.S(300), UI.S(46)); chgUmfang.Margin = new Padding(0);
         chgUmfang.SelectedChanged += delegate { chgAllePcs = chgUmfang.Selected == 1; FillChangeList(); };
-        Tip(chgUmfang, "Dieser PC: nur Läufe, die hier entstanden sind und sich hier zurücknehmen lassen. Alle PCs: zusätzlich die Protokolle anderer PCs aus dem Datenordner, nur zur Ansicht.");
+        Tip(chgUmfang, "Dieser PC: nur Änderungen, die auf diesem PC vorgenommen wurden und sich hier zurücknehmen lassen. Alle PCs: zusätzlich die Protokolle anderer PCs aus dem Datenordner, nur zur Ansicht.");
         chgSeite.Links.Controls.Add(chgUmfang);
 
         Button rel = UI.Secondary("Aktualisieren"); rel.Margin = new Padding(0); rel.Click += delegate { ReloadDb(); };
@@ -16520,7 +16520,7 @@ public partial class DiagGui
         btnChgClean = UI.Secondary("Aufräumen …"); btnChgClean.Click += delegate { ChangeAufraeumen(); }; btnChgClean.Enabled = dataDir.Length > 0;
         Tip(rel, "Liest das Änderungsprotokoll neu ein.");
         Tip(open, "Öffnet den Protokollordner" + (changeDir.Length > 0 ? " (" + changeDir + ")." : "."));
-        Tip(btnChgClean, "Verschiebt erledigte Läufe und auf Wunsch die Protokolle anderer PCs ins Archiv des Datenordners. Gelöscht wird nichts, aktive Änderungen dieses PCs bleiben immer.");
+        Tip(btnChgClean, "Verschiebt erledigte Prüfungen und auf Wunsch die Protokolle anderer PCs ins Archiv des Datenordners. Gelöscht wird nichts, aktive Änderungen dieses PCs bleiben immer.");
         chgSeite.Rechts.Controls.Add(rel); chgSeite.Rechts.Controls.Add(open); chgSeite.Rechts.Controls.Add(btnChgClean);
 
         lvChg = new ZeilenListe(); lvChg.Tipp = tip; lvChg.Zeichner = ZeichneChgZeile; lvChg.ZeilenHoehe = UI.S(32);
@@ -16529,9 +16529,9 @@ public partial class DiagGui
         lvChg.AufklappGeklickt += delegate(ListenZeile z) { ChgKlappe((ChgZeile)z); };
         lvChg.Geoeffnet += delegate(ListenZeile z) { if (z.Aufklappbar) ChgKlappe((ChgZeile)z); };
         lvChg.VerweisGeklickt += delegate(ListenZeile z) { ChgVerweis((ChgZeile)z); };
-        Tip(lvChg, "Änderungsprotokoll, nach Lauf und Maßnahme gebündelt. Ein Haken an einem Lauf oder einer Maßnahme wählt alle zurücknehmbaren Einträge darunter.");
+        Tip(lvChg, "Änderungsprotokoll, nach Prüfung und Maßnahme gruppiert. Ein Haken bei einer Prüfung oder Maßnahme wählt alle zurücknehmbaren Einträge darunter.");
 
-        Label hint = Lbl("Anhaken lassen sich nur aktive Einträge dieses PCs. Hinweise, bereits Zurückgenommenes und Einträge anderer PCs sind gesperrt.", UI.SchriftHinweis, false, UI.Muted);
+        Label hint = Lbl("Auswählen lassen sich nur aktive Einträge dieses PCs. Hinweise, bereits Zurückgenommenes und Einträge anderer PCs sind gesperrt.", UI.SchriftHinweis, false, UI.Muted);
         hint.AutoSize = false;
         chgSeite.Fuege(lvChg, null, hint);
         FillChangeList();
@@ -16598,7 +16598,7 @@ public partial class DiagGui
         {
             bool gesperrt; ChgZeile zl = new ChgZeile(); zl.Art = "lauf"; zl.Lauf = l; zl.Tag = l; zl.Grund = 1; zl.Hoehe = UI.S(38); zl.Aufklappbar = true; zl.Offen = chgOffen.Contains(l.FilePath);
             zl.Haken = ChgHakenStand(l.Eintraege, out gesperrt); zl.Gesperrt = gesperrt;
-            zl.Hinweis = WrapTip("Lauf vom " + FormatRunDate(l.Zeit) + " auf " + l.Computer + (l.DieserPc ? "" : " (anderer PC, hier nicht zurücknehmbar)") + "\r\nProtokoll: " + l.FilePath);
+            zl.Hinweis = WrapTip("Prüfung vom " + FormatRunDate(l.Zeit) + " auf " + l.Computer + (l.DieserPc ? "" : " (anderer PC, hier nicht zurücknehmbar)") + "\r\nProtokoll: " + l.FilePath);
             lvChg.Zeilen.Add(zl);
             if (!zl.Offen) continue;
             bool alles = chgAlles.Contains(l.FilePath) || l.Massnahmen.Count <= ChgMassnahmenZuerst + 2;
@@ -16629,7 +16629,7 @@ public partial class DiagGui
         if (!chgAllePcs && andereLaeufe > 0)
         {
             ChgZeile za = new ChgZeile(); za.Art = "andere"; za.Verweis = true; za.Waehlbar = false; za.Hoehe = UI.S(38);
-            za.Tag = Mehrzahl(anderePcs.Count, "Gerät", "Geräte") + ", " + Mehrzahl(andereLaeufe, "Lauf", "Läufe") + ", " + Mehrzahl(andereEintraege, "Eintrag", "Einträge") + " · nur zur Ansicht, Rückgängig geht nur auf dem jeweiligen PC";
+            za.Tag = Mehrzahl(anderePcs.Count, "Gerät", "Geräte") + ", " + Mehrzahl(andereLaeufe, "Prüfung", "Prüfungen") + ", " + Mehrzahl(andereEintraege, "Eintrag", "Einträge") + " · nur zur Ansicht, Rückgängig geht nur auf dem jeweiligen PC";
             za.Hinweis = "Zeigt auch die Protokolle anderer PCs aus dem Datenordner.";
             lvChg.Zeilen.Add(za);
         }
@@ -16639,9 +16639,9 @@ public partial class DiagGui
 
         chgUmfang.SetUnterzeile(0, Mehrzahl(hier, "Eintrag", "Einträge"));
         chgUmfang.SetUnterzeile(1, Mehrzahl(changes.Count, "Eintrag", "Einträge"));
-        SetText(chgSeite.Anzahl, open == 0 ? "Nichts rückgängig zu machen" : open == 1 ? "1 Änderung auf diesem PC rückgängig machbar" : open + " Änderungen auf diesem PC rückgängig machbar");
+        SetText(chgSeite.Anzahl, open == 0 ? "Keine Änderungen zurückzunehmen" : open == 1 ? "1 Änderung auf diesem PC zurücknehmbar" : open + " Änderungen auf diesem PC zurücknehmbar");
         SetText(chgSeite.Unter, Mehrzahl(changes.Count, "Eintrag", "Einträge") + " im Protokoll");
-        if (navChg != null) { navChg.Desc = open == 1 ? "1 Änderung rückgängig machbar" : open > 1 ? open + " Änderungen rückgängig machbar" : changes.Count + (changes.Count == 1 ? " Eintrag" : " Einträge") + " im Protokoll"; navChg.Invalidate(); }
+        if (navChg != null) { navChg.Desc = open == 1 ? "1 Änderung zurücknehmbar" : open > 1 ? open + " Änderungen zurücknehmbar" : changes.Count + (changes.Count == 1 ? " Eintrag" : " Einträge") + " im Protokoll"; navChg.Invalidate(); }
         UpdateChangeButtons();
         chgAufbauMs = sw.ElapsedMilliseconds;
     }
@@ -16742,7 +16742,7 @@ public partial class DiagGui
         HashSet<string> mass = new HashSet<string>(); foreach (ChangeEntry c in sel) mass.Add(c.FilePath + "|" + c.Schritt + "\n" + c.Titel);
         btnUndo.Enabled = n > 0;
         btnUndo.Text = n > 1 ? n + " Änderungen rückgängig machen" : "Rückgängig machen";
-        SetText(chgSeite.BandText, n == 1 ? "1 Änderung angehakt" : n + " Änderungen angehakt");
+        SetText(chgSeite.BandText, n == 1 ? "1 Änderung ausgewählt" : n + " Änderungen ausgewählt");
         SetText(chgSeite.BandUnter, "aus " + Mehrzahl(mass.Count, "Maßnahme", "Maßnahmen"));
         chgSeite.BandSichtbar = n > 0;
     }
@@ -16792,13 +16792,13 @@ public partial class DiagGui
     void ChangeAufraeumen()
     {
         if (dataDir.Length == 0) return;
-        if (running || liveRunning) { UI.Hinweis("Aufräumen ist erst möglich, wenn der Lauf oder die Live-Ansicht beendet ist: Beide schreiben in das Änderungsprotokoll.", "Protokoll aufräumen", this); return; }
+        if (running || liveRunning) { UI.Hinweis("Aufräumen ist erst möglich, wenn die Prüfung oder die Live-Ansicht beendet ist: Beide schreiben in das Änderungsprotokoll.", "Protokoll aufräumen", this); return; }
         Form dlg = new Form();
         dlg.Text = "Protokoll aufräumen"; dlg.FormBorderStyle = FormBorderStyle.FixedDialog; dlg.MaximizeBox = false; dlg.MinimizeBox = false;
         dlg.StartPosition = FormStartPosition.CenterParent; dlg.ClientSize = new Size(UI.S(560), UI.S(372)); dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
         int x = UI.S(18), w = UI.S(524), y = UI.S(14);
         Label kopf = new Label(); kopf.Text = "Verschiebt Protokolldateien nach Minibench-Daten\\Archiv\\Änderungen. Gelöscht wird nichts; zurücklegen lässt sich eine Datei von Hand in den Ordner Änderungen."; kopf.SetBounds(x, y, w, UI.S(40)); y += UI.S(48);
-        CheckBox cbErl = new CheckBox(); cbErl.Text = "Erledigte Läufe aller PCs, älter als"; cbErl.Checked = true; cbErl.AutoSize = true; cbErl.Location = new Point(x, y + UI.S(2));
+        CheckBox cbErl = new CheckBox(); cbErl.Text = "Erledigte Prüfungen aller PCs, älter als"; cbErl.Checked = true; cbErl.AutoSize = true; cbErl.Location = new Point(x, y + UI.S(2));
         ComboBox cmbAlter = Combo(120, new string[] { "30 Tage", "90 Tage", "180 Tage", "jedes Alter" }, 0);
         Label lErl = new Label(); lErl.SetBounds(x + UI.S(20), y + UI.S(30), w - UI.S(20), UI.S(38)); lErl.ForeColor = UI.Muted;
         y += UI.S(76);
@@ -16820,14 +16820,14 @@ public partial class DiagGui
             List<ChangeLauf> erl = ChangeLauf.Aufzuraeumen(changeLaeufe, true, tage, false, DateTime.Now), and = ChangeLauf.Aufzuraeumen(changeLaeufe, false, 0, true, DateTime.Now);
             List<ChangeLauf> alle = ChangeLauf.Aufzuraeumen(changeLaeufe, cbErl.Checked, tage, cbAnd.Checked, DateTime.Now);
             int ee = 0, ae = 0, aa = 0, ge = 0; foreach (ChangeLauf l in erl) ee += l.Eintraege.Count; foreach (ChangeLauf l in and) { ae += l.Eintraege.Count; aa += l.Aktiv; } foreach (ChangeLauf l in alle) ge += l.Eintraege.Count;
-            lErl.Text = "Läufe ohne aktive Einträge (nur Hinweise, Zurückgenommenes oder leer): " + Mehrzahl(erl.Count, "Datei", "Dateien") + ", " + Mehrzahl(ee, "Eintrag", "Einträge") + ".";
+            lErl.Text = "Prüfungen ohne aktive Einträge (nur Hinweise, Zurückgenommenes oder leer): " + Mehrzahl(erl.Count, "Datei", "Dateien") + ", " + Mehrzahl(ee, "Eintrag", "Einträge") + ".";
             lAnd.Text = Mehrzahl(and.Count, "Datei", "Dateien") + ", " + Mehrzahl(ae, "Eintrag", "Einträge") + ", davon " + aa + " aktiv. Rückgängig ist auf jenem PC danach erst wieder möglich, wenn die Datei aus dem Archiv zurückgelegt wird.";
             summe.Text = alle.Count == 0 ? "Nichts zu verschieben." : Mehrzahl(alle.Count, "Datei", "Dateien") + " mit " + Mehrzahl(ge, "Eintrag", "Einträgen") + " werden verschoben.";
             ok.Enabled = alle.Count > 0; cmbAlter.Enabled = cbErl.Checked;
         };
         cbErl.CheckedChanged += rechne; cbAnd.CheckedChanged += rechne; cmbAlter.SelectedIndexChanged += rechne;
-        Tip(cbErl, "Läufe, in denen nichts mehr zurückzunehmen ist. Sie dienen nur noch dem Nachlesen.");
-        Tip(cmbAlter, "Mindestalter eines erledigten Laufs.");
+        Tip(cbErl, "Prüfungen ohne zurücknehmbare Änderungen. Sie dienen nur noch der Dokumentation.");
+        Tip(cmbAlter, "Mindestalter einer erledigten Prüfung.");
         Tip(cbAnd, "Protokolle, die auf anderen PCs entstanden sind. Auf diesem PC lassen sie sich nicht zurücknehmen, auf dem jeweiligen PC aber schon, solange die Datei im Ordner Änderungen liegt.");
         UI.ThemeDialog(dlg);
         lErl.ForeColor = UI.Muted; lAnd.ForeColor = UI.Muted; fest.ForeColor = UI.Muted;
@@ -16980,11 +16980,11 @@ public partial class DiagGui
         if (m.Count == 0)
         {
             lblSel.Text = "Noch kein Ablauf gewählt"; lblSel.ForeColor = UI.Muted; btnStart.Enabled = false;
-            Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul anhaken.");
+            Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul auswählen.");
             return;
         }
         // ab v4.14: Hintergrundarbeit (System-Umzug, winget, Update) sperrt den Start sichtbar, nicht erst nach dem Klick
-        string sperre = HintergrundSperre("Der Lauf");
+        string sperre = HintergrundSperre("Die Prüfung");
         if (sperre.Length > 0)
         {
             lblSel.Text = HintergrundKurz(); lblSel.ForeColor = UI.Muted; btnStart.Enabled = false;
@@ -17007,7 +17007,7 @@ public partial class DiagGui
     internal void StartRun()
     {
         // ab v4.11: nicht neben System-Umzug, winget oder Update-Download (Vorgabe 7)
-        if (HintergrundBelegt("Der Lauf")) return;
+        if (HintergrundBelegt("Die Prüfung")) return;
         List<string> mods = SelectedModules();
         if (mods.Count == 0) return;
         // Live-Ansicht und Lauf greifen auf dieselben Sensoren und denselben Treiber zu
@@ -17130,7 +17130,7 @@ public partial class DiagGui
         {
             if (runOutDir.Length == 0 || !Directory.Exists(runOutDir)) return "";
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("LEOS MINIBENCH " + version + ": LAUF OHNE BERICHT");
+            sb.AppendLine("LEOS MINIBENCH " + version + ": PRÜFUNG OHNE BERICHT");
             sb.AppendLine("Computer   : " + Environment.MachineName + ", Benutzer " + Environment.UserName);
             sb.AppendLine("Gestartet  : " + runStarted.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("Beendet    : " + DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) + (cancelled ? " (abgebrochen)" : ", Rückgabecode " + code));
@@ -17351,7 +17351,7 @@ public partial class DiagGui
             f.StartPosition = FormStartPosition.CenterParent; f.Font = new Font("Segoe UI", 9.5f); f.BackColor = UI.Bg; f.AutoSize = true; f.AutoSizeMode = AutoSizeMode.GrowAndShrink; f.Padding = new Padding(UI.S(16));
             FlowLayoutPanel p = new FlowLayoutPanel(); p.FlowDirection = FlowDirection.TopDown; p.AutoSize = true; p.WrapContents = false; p.Dock = DockStyle.Fill;
             Label l = new Label(); l.AutoSize = true; l.MaximumSize = new Size(UI.S(460), 0); l.Margin = new Padding(0, 0, 0, UI.S(8));
-            l.Text = "Speichert die Auswahl aller Seiten (Module, Prüfungen, Messungen, Lasttest, Reparaturen, Sensortreiber) im Datenordner. Laufwerke und Vergleichssysteme bleiben je PC frei.";
+            l.Text = "Speichert die Auswahl aller Seiten (Module, Prüfpunkte, Messungen, Lasttest, Wartungsaufgaben, Sensortreiber) im Datenordner. Laufwerke und Vergleichssysteme werden nicht gespeichert.";
             p.Controls.Add(l);
             TextBox tb = new TextBox(); tb.Width = UI.S(320); tb.Text = presetActive.Length > 0 ? presetActive : "Standardprüfung"; p.Controls.Add(tb);
             CheckBox cs = new CheckBox(); cs.AutoSize = true; cs.Margin = new Padding(UI.S(3), UI.S(10), UI.S(3), UI.S(3)); cs.Text = "Beim Start automatisch laden (dann genügt ein Klick auf Start)"; cs.Checked = start.Length == 0 || start == tb.Text; p.Controls.Add(cs);
@@ -17583,8 +17583,8 @@ public partial class DiagGui
         lblResult = Lbl("", 10.5f, true, UI.Text); lblResult.Anchor = AnchorStyles.Left; lblResult.AutoEllipsis = true;
         FlowLayoutPanel btns = new FlowLayoutPanel(); btns.AutoSize = true; btns.WrapContents = false; btns.BackColor = UI.Bg; btns.Anchor = AnchorStyles.Right;
         btnStopWait = UI.Secondary("Test beenden"); btnSkipStep = UI.SkipStepButton(); btnCancel = UI.Secondary("Abbrechen");
-        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("Laufdatei zeigen");
-        btnExportRun = UI.Secondary("Lauf exportieren …"); btnHtml = UI.Primary("Bericht öffnen");
+        btnFolder = UI.Secondary("Ordner öffnen"); btnNew = UI.Secondary("Zurück"); btnKi = UI.Secondary("Ergebnisdatei zeigen");
+        btnExportRun = UI.Secondary("Als Paket exportieren …"); btnHtml = UI.Primary("Bericht öffnen");
         btnHtml.Margin = new Padding(UI.S(UI.Abstand5), 0, 0, 0); btnHtml.MinimumSize = new Size(UI.S(150), UI.S(44));
         foreach (Button sb in new Button[] { btnStopWait, btnSkipStep, btnCancel, btnFolder, btnNew, btnKi, btnExportRun }) { sb.Margin = new Padding(UI.S(8), UI.S(6), 0, 0); sb.MinimumSize = new Size(0, UI.S(32)); }
         btns.Controls.Add(btnStopWait); btns.Controls.Add(btnSkipStep); btns.Controls.Add(btnCancel); btns.Controls.Add(btnNew); btns.Controls.Add(btnFolder); btns.Controls.Add(btnExportRun); btns.Controls.Add(btnKi); btns.Controls.Add(btnHtml);
@@ -18057,7 +18057,7 @@ public partial class DiagGui
         if (String.IsNullOrEmpty(outDir) || !Directory.Exists(outDir)) return;
         using (SaveFileDialog sfd = new SaveFileDialog())
         {
-            sfd.Title = "Lauf als Minibench-Paket exportieren";
+            sfd.Title = "Prüfung als Minibench-Paket exportieren";
             sfd.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip|Alle Dateien (*.*)|*.*";
             sfd.FilterIndex = 1;
             string dirName = Path.GetFileName(outDir);
@@ -18068,14 +18068,14 @@ public partial class DiagGui
             List<string> lines;
             string res = RunHelper("-ExportLauf " + Q(outDir) + " -ExportZiel " + Q(sfd.FileName), out lines);
             Cursor = Cursors.Default;
-            MessageBox.Show(this, lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Lauf exportieren", MessageBoxButtons.OK, res.StartsWith("1") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            MessageBox.Show(this, lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Als Paket exportieren", MessageBoxButtons.OK, res.StartsWith("1") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
     }
 
     void AskCancel()
     {
         if (!running) return;
-        if (MessageBox.Show(this, "Lauf wirklich abbrechen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (MessageBox.Show(this, "Die laufende Prüfung abbrechen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         cancelled = true;
         KillTree();
     }
@@ -18180,7 +18180,7 @@ public partial class DiagGui
         StopSoftwareStateCheck();
         StopOptStateCheck();
         if (!running) { CleanupDriver(); return; }
-        if (MessageBox.Show(this, "Der Lauf ist noch aktiv. Abbrechen und schließen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) { e.Cancel = true; return; }
+        if (MessageBox.Show(this, "Es läuft noch eine Prüfung. Prüfung abbrechen und Programm schließen?", "Leos Minibench", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) { e.Cancel = true; return; }
         cancelled = true; KillTree();
         try { if (proc != null) proc.WaitForExit(10000); } catch { }
         CleanupDriver();
@@ -18209,7 +18209,7 @@ public partial class DiagGui
     // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
     internal ReiterLeiste ergReiter;
     internal Leinwand ergFlaeche;
-    internal Button btnErgLauf, btnErgWeiter;
+    internal Button btnErgLauf, btnErgWeiter, btnErgZurueck;
     Button btnDashAgain;
     internal TextBox txtErgRoh;                                              // Rohtext der Ansicht Details, liegt auf der Leinwand
     Rectangle ergRohPlatz = Rectangle.Empty;
@@ -18273,38 +18273,43 @@ public partial class DiagGui
 
         lblDashTitle = Lbl("Ergebnis", UI.SchriftTitel, true, UI.Text);
         lblDashMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblDashMeta.AutoSize = false; lblDashMeta.AutoEllipsis = true; lblDashMeta.TextAlign = ContentAlignment.MiddleLeft;
-        btnErgLauf = UI.Secondary("Lauf");
+        btnErgZurueck = UI.Secondary("\u2190 Zurück"); btnErgZurueck.AccessibleName = "Zurück";
+        btnErgZurueck.Click += delegate { ErgZurueck(); };
+        Tip(btnErgZurueck, "Zurück zur vorher gezeigten Prüfung.");
+        btnErgLauf = UI.Secondary("Prüfung");
         btnErgLauf.Click += delegate { ZeigeLaufwahl(); };
-        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Andere Geräte stehen links in der Geräteliste.");
+        Tip(btnErgLauf, "Zeigt eine andere Prüfung dieses Geräts. Andere Geräte stehen links in der Geräteliste.");
         btnDashAgain = UI.Secondary("Erneut messen");
         btnDashAgain.Click += delegate { ErneutMessen(); };
-        Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
-        btnErgWeiter = UI.Secondary("Weitergeben ...");
+        Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul ausgewählt, werden die messenden Module dieser Prüfung ausgewählt (Diagnose, Benchmark, Lasttest).");
+        btnErgWeiter = UI.Secondary("Exportieren ...");
         btnErgWeiter.Click += delegate { ZeigeWeitergeben(); };
-        Tip(btnErgWeiter, "Speichert diesen Lauf als Laufdatei (auch für eine KI), Bericht (HTML oder Text) oder Minibench-Paket, oder öffnet ihn im Browser.");
+        Tip(btnErgWeiter, "Exportiert diese Prüfung als Bericht (HTML oder Text), Ergebnisdatei oder Minibench-Paket oder öffnet den Bericht im Browser.");
         btnErgRef = UI.Secondary("Referenz");
         btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
-        Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
+        Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diese Prüfung als eigene Referenz fest.");
         // Mit GrowOnly (Vorgabe) blieb der Knopf in v4.21 so breit wie der längste Text, den er einmal trug
         btnErgRef.AutoSizeMode = AutoSizeMode.GrowAndShrink; btnErgLauf.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
+        foreach (Control c in new Control[] { btnErgZurueck, lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
+
+        ErgZeige(btnErgZurueck, false);
 
         ergReiter = new ReiterLeiste(); ergReiter.BackColor = UI.Bg; ergReiter.Tipp = tip;
         string[][] r = new string[][] {
             new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Komponenten im Vergleich zur Referenz, wichtigste Befunde und Temperatur." },
-            new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieses Laufs mit Zeitpunkten und den nächsten Schritten." },
-            new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzten Lauf und andere Geräte." },
+            new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieser Prüfung mit Zeitpunkten und den nächsten Schritten." },
+            new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzte Prüfung und andere Geräte." },
             new string[] { "Sensoren", UI.IcoSens, "Temperatur, Takt und Leistung während Benchmark und Lasttest." },
             new string[] { "Energie", UI.IcoBlitz, "Geschätzter Verbrauch, Netzteil, Stromkosten im Jahr, Effizienz und Akku." },
-            new string[] { "Verlauf", UI.IcoRefresh, "Alle Läufe dieses Geräts im zeitlichen Verlauf." },
+            new string[] { "Verlauf", UI.IcoRefresh, "Alle Prüfungen dieses Geräts im zeitlichen Verlauf." },
             new string[] { "Details", UI.IcoDokument, "Alle Abschnitte des Berichts." } };
         foreach (string[] x in r) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; ergReiter.Alle.Add(t); }
-        Tip(ergReiter, "Ansichten dieses Laufs. Mit den Pfeiltasten wechseln.");
+        Tip(ergReiter, "Ansichten dieser Prüfung. Mit den Pfeiltasten wechseln.");
         ergReiter.Gewaehlt += delegate { if (ergFlaeche != null) { ergFlaeche.Anteil = 1; Bewegung.Stoppe(resultDashboard); } if (curPage == ergebnisPage) content.AutoScrollPosition = new Point(0, 0); OrdneErgebnis(true); };
         p.Controls.Add(ergReiter);
 
         ergFlaeche = new Leinwand(); ergFlaeche.BackColor = UI.Bg; ergFlaeche.Tipp = tip; ergFlaeche.AccessibleName = "Ergebnis"; ergFlaeche.Zeichner = MaleErgebnis;
-        Tip(ergFlaeche, "Werte des gezeigten Laufs. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
+        Tip(ergFlaeche, "Werte der gezeigten Prüfung. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
         txtErgRoh = new TextBox(); txtErgRoh.Multiline = true; txtErgRoh.ReadOnly = true; txtErgRoh.WordWrap = false; txtErgRoh.ScrollBars = ScrollBars.Both; txtErgRoh.BorderStyle = BorderStyle.None; txtErgRoh.Font = new Font("Consolas", 9f); txtErgRoh.Visible = false;
         Tip(txtErgRoh, "Text dieses Abschnitts, wie er im Bericht steht. Markieren und kopieren ist möglich.");
         ergFlaeche.Controls.Add(txtErgRoh); BaueEnergieFelder();
@@ -18355,15 +18360,18 @@ public partial class DiagGui
                 int w = SeitenBreite(), gap = UI.S(UI.Abstand3);
                 Size st = lblDashTitle.PreferredSize, sl = btnErgLauf.PreferredSize, sa = btnDashAgain.PreferredSize, sw = btnErgWeiter.PreferredSize;
                 int h = Math.Max(UI.S(36), Math.Max(st.Height, sl.Height)), rx = w;
-                lblDashTitle.Location = new Point(0, (h - st.Height) / 2);
+                int lx = 0; if (ErgSoll(btnErgZurueck)) { Size sz = btnErgZurueck.PreferredSize; btnErgZurueck.SetBounds(0, (h - sz.Height) / 2, sz.Width, sz.Height); lx = sz.Width + UI.S(12); }
+                lblDashTitle.Location = new Point(lx, (h - st.Height) / 2);
                 btnErgWeiter.SetBounds(rx - sw.Width, (h - sw.Height) / 2, sw.Width, sw.Height); rx -= sw.Width + UI.S(8);
                 if (ErgSoll(btnDashAgain)) { btnDashAgain.SetBounds(rx - sa.Width, (h - sa.Height) / 2, sa.Width, sa.Height); rx -= sa.Width + UI.S(8); }
-                btnErgLauf.SetBounds(st.Width + UI.S(12), (h - sl.Height) / 2, sl.Width, sl.Height);
+                btnErgLauf.SetBounds(lx + st.Width + UI.S(12), (h - sl.Height) / 2, sl.Width, sl.Height);
                 // Im schmalen Fenster nennt der Knopf nur "Referenz"; der Name steht im Hinweis beim Überfahren
                 SetzeReferenzKnopf(false); if (rx - btnErgRef.PreferredSize.Width - btnErgLauf.Right < UI.S(190)) SetzeReferenzKnopf(true);
                 Size sr = btnErgRef.PreferredSize; btnErgRef.SetBounds(rx - sr.Width, (h - sr.Height) / 2, sr.Width, sr.Height); rx -= sr.Width + UI.S(8);
-                int mx = btnErgLauf.Right + UI.S(12); lblDashMeta.SetBounds(mx, 0, Math.Max(10, rx - mx - UI.S(4)), h);
-                int y = h + UI.S(10);
+                int mx = btnErgLauf.Right + UI.S(12); int mb = rx - mx - UI.S(4);
+                // Bleibt neben den Knöpfen zu wenig Platz (ab v4.26 mit Zurück), steht die Angabe zu Gerät und Modulen in einer eigenen Zeile
+                bool darunter = mb < UI.S(170); if (darunter) lblDashMeta.SetBounds(0, h + UI.S(4), w, UI.S(22)); else lblDashMeta.SetBounds(mx, 0, mb, h);
+                int y = h + UI.S(darunter ? 32 : 10);
                 ergReiter.SetBounds(0, y, w, UI.S(46)); y += ergReiter.Height + gap;
                 bool breiter = ergFlaeche.Width != w; ergFlaeche.Location = new Point(0, y); if (breiter) ergFlaeche.Width = w;
                 if (neu || breiter) ergFlaeche.Neu();
@@ -18382,7 +18390,7 @@ public partial class DiagGui
     // auch im Hintergrund geordnet (nach einem Lauf, vor dem ersten Öffnen).
     Dictionary<Control, bool> ergSoll = new Dictionary<Control, bool>();
     void ErgZeige(Control c, bool v) { ergSoll[c] = v; c.Visible = v; }
-    bool ErgSoll(Control c) { bool v; return !ergSoll.TryGetValue(c, out v) || v; }
+    internal bool ErgSoll(Control c) { bool v; return !ergSoll.TryGetValue(c, out v) || v; }
 
     // Grund hinter den Karten: Ergebnis und Vergleich liegen auf der Fensterfarbe, alle anderen Seiten auf einer Karte
     void SetzeSeitengrund()
@@ -18391,7 +18399,7 @@ public partial class DiagGui
         bool frei = curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage);
         content.BackColor = frei ? UI.Bg : UI.Panel; contentHost.BackColor = frei ? UI.Bg : UI.Line;
         foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglReiter, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
-        foreach (Button b in new Button[] { btnErgLauf, btnErgRef, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
+        foreach (Button b in new Button[] { btnErgZurueck, btnErgLauf, btnErgRef, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
         if (txtErgRoh != null) { txtErgRoh.BackColor = Mal.Grund; txtErgRoh.ForeColor = UI.Text; }
         foreach (TextBox t in new TextBox[] { txtWatt, txtStdLeer, txtStdVoll, txtPreis }) if (t != null) { t.BackColor = Mal.Grund; t.ForeColor = UI.Text; }
         if (cmbKlasse != null) { cmbKlasse.BackColor = UI.Panel; cmbKlasse.ForeColor = UI.Text; }
@@ -18612,7 +18620,7 @@ public partial class DiagGui
         ErgebnisDaten d = ergEigen; bool da = d != null;
         string h = da && d.Score > 0 ? d.Score.ToString("N0", Mal.De) : "";
         if (navErgebnis.Hint != h) { navErgebnis.Hint = h; navErgebnis.Invalidate(); }
-        Tip(navErgebnis, !da ? "Ergebnisse aller gespeicherten Geräte ansehen, vergleichen und verwalten. Von diesem PC gibt es noch keinen Lauf." : "Ergebnisse aller Geräte ansehen und vergleichen. Zuerst erscheint " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ").");
+        Tip(navErgebnis, !da ? "Ergebnisse aller gespeicherten Geräte ansehen, vergleichen und verwalten. Von diesem PC gibt es noch keine Prüfung." : "Ergebnisse aller Geräte ansehen und vergleichen. Zuerst erscheint " + (d.VomLauf ? "die soeben abgeschlossene Prüfung" : "die letzte Prüfung dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ").");
     }
 
     // Letzter Lauf dieses PCs aus der Datenbank als Ergebnis (nach dem Programmstart, nach Änderungen an der Datenbank
@@ -18649,8 +18657,9 @@ public partial class DiagGui
         if (running) return;
         if (ergEigen == null) LadeErgebnisAusDatenbank();
         if (ergEigen == null || ergebnisPage < 0) return;
+        ergWeg.Clear();
         if (!Object.ReferenceEquals(erg, ergEigen)) { WechsleLauf(ergEigen); ergReiter.Setze(ANS_UEBERSICHT); }
-        ShowPage(ergebnisPage);
+        SetzeZurueck(); ShowPage(ergebnisPage);
     }
 
     void WechsleLauf(ErgebnisDaten d)
@@ -18662,11 +18671,61 @@ public partial class DiagGui
     internal void ZeigeLauf(DbEntry e, int ansicht)
     {
         if (running || e == null || ergebnisPage < 0) return;
+        if (erg == null || erg.Eintrag == null || erg.Eintrag.Path != e.Path || curPage != ergebnisPage) MerkeWeg();
         if (erg == null || erg.Eintrag == null || erg.Eintrag.Path != e.Path)
             WechsleLauf(ergEigen != null && ergEigen.Eintrag != null && ergEigen.Eintrag.Path == e.Path ? ergEigen : ErgebnisAusEintrag(e));
+        ZeigeGewaehlten(ansicht);
+    }
+
+    void ZeigeGewaehlten(int ansicht)
+    {
         if (ansicht >= 0) { ergReiter.Setze(ansicht); ergVeraltet = true; }
+        SetzeZurueck();
         if (curPage == ergebnisPage) { content.AutoScrollPosition = new Point(0, 0); FuelleErgebnis(); SetzeNavWahl(); }
         else ShowPage(ergebnisPage);
+    }
+
+    // Weg zurück (ab v4.26): Wer aus einem Diagramm, der Liste oder dem Vergleich einen anderen Lauf öffnet, kommt mit dem Knopf
+    // Zurück an dieselbe Stelle. Von anderen Seiten (Start, Alle Geräte) und über den Eintrag Ergebnisse beginnt der Weg neu.
+    class ErgStation { public string Pfad = ""; public int Ansicht, Bildlauf; public bool Vergleich; }
+    List<ErgStation> ergWeg = new List<ErgStation>();
+    void MerkeWeg()
+    {
+        ErgStation s = new ErgStation();
+        if (curPage == vergleichPage && vergleichPage >= 0 && dbHaken.Count > 1) s.Vergleich = true;
+        else if (curPage == ergebnisPage && erg != null) { s.Pfad = erg.Eintrag != null ? erg.Eintrag.Path : ""; s.Ansicht = ergReiter.Wahl; s.Bildlauf = -content.AutoScrollPosition.Y; }
+        else { ergWeg.Clear(); return; }
+        ergWeg.Add(s); if (ergWeg.Count > 30) ergWeg.RemoveAt(0);
+    }
+
+    // Lauf einer Station; leerer Pfad = Lauf dieses PCs, der nicht in der Datenbank steht. null, wenn es ihn nicht mehr gibt
+    ErgebnisDaten StationDaten(ErgStation s)
+    {
+        if (ergEigen != null && (ergEigen.Eintrag != null ? ergEigen.Eintrag.Path : "") == s.Pfad) return ergEigen;
+        foreach (DbEntry e in db) if (e.Path == s.Pfad) return ErgebnisAusEintrag(e);
+        return null;
+    }
+
+    internal void ErgZurueck()
+    {
+        if (running || ergebnisPage < 0) return;
+        while (ergWeg.Count > 0)
+        {
+            ErgStation s = ergWeg[ergWeg.Count - 1]; ergWeg.RemoveAt(ergWeg.Count - 1);
+            if (s.Vergleich) { if (AktuelleEintraege(vglLaeufe).Count < 2) continue; SetzeVergleich(new List<DbEntry>(vglLaeufe), false); return; }
+            ErgebnisDaten d = StationDaten(s); if (d == null) continue;      // inzwischen entfernt: die Station davor
+            WechsleLauf(d); ZeigeGewaehlten(s.Ansicht); content.AutoScrollPosition = new Point(0, s.Bildlauf); return;
+        }
+        SetzeZurueck(); OrdneErgebnis();
+    }
+
+    void SetzeZurueck()
+    {
+        if (btnErgZurueck == null) return;
+        bool da = ergWeg.Count > 0; ErgZeige(btnErgZurueck, da); if (!da) return;
+        ErgStation s = ergWeg[ergWeg.Count - 1]; string ziel = "zur vorher gezeigten Prüfung";
+        if (s.Vergleich) ziel = "zum Vergleich"; else foreach (DbEntry e in db) if (e.Path == s.Pfad) ziel = "zur Prüfung vom " + DatumKurz(e.Datum) + " (" + e.DisplayName + ")";
+        Tip(btnErgZurueck, "Zurück " + ziel + ".");
     }
 
     // Lauf eines anderen Geräts: ohne "Erneut messen" und ohne das Netzteil dieses PCs
@@ -18693,7 +18752,7 @@ public partial class DiagGui
         }
         if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere in der Geräteliste ...", l.Count - n), delegate { OeffneGeraete(DbKey(erg.Eintrag)); }));
         if (n > 0) m.MenuItems.Add(new MenuItem("-"));
-        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { OeffneGeraete(); }));
+        m.MenuItems.Add(new MenuItem("Prüfung eines anderen Geräts wählen ...", delegate { OeffneGeraete(); }));
         return m;
     }
     void ZeigeLaufwahl() { if (erg != null) LaufMenue().Show(btnErgLauf, new Point(0, btnErgLauf.Height + UI.S(2))); }
@@ -18744,7 +18803,7 @@ public partial class DiagGui
         DbEntry e = null;
         if (!String.IsNullOrEmpty(outDir))
             foreach (DbEntry dbe in db) { if (ErgebnisOrdnerPasst(outDir, dbe.Ordner)) { e = dbe; break; } }
-        ergEigen = ErgebnisAusLauf(e);
+        ergEigen = ErgebnisAusLauf(e); ergWeg.Clear(); SetzeZurueck();
         WechsleLauf(ergEigen); ergReiter.Setze(ANS_UEBERSICHT);
         FuelleErgebnis();
         ergBewegung = true;
@@ -18879,10 +18938,11 @@ public partial class DiagGui
         {
             double alt = erg.VorBench.OverallScore, d = alt > 0 ? (erg.Score - alt) / alt * 100 : 0; string t = Mal.Abstand(erg.Score, alt); Size m = Mal.PilleMass(g, t);
             Rectangle p = Mal.Pille(g, t, d >= 1 ? "ok" : d <= -5 ? "warn" : "skip", r.Right - UI.S(18) - m.Width, r.Y + UI.S(13));
-            l.Treffer(p, "Veränderung", "Veränderung der Punktzahl gegenüber dem Lauf vom " + DatumKurz(erg.VorBench.Datum) + " (" + Mal.Zahl(alt, 0) + " Punkte).", delegate { ergReiter.Waehle(ANS_VERLAUF); });
+            l.Treffer(p, "Veränderung", "Veränderung der Punktzahl gegenüber der Prüfung vom " + DatumKurz(erg.VorBench.Datum) + " (" + Mal.Zahl(alt, 0) + " Punkte).", delegate { ergReiter.Waehle(ANS_VERLAUF); });
         }
         List<double> xs = new List<double>(), ys = new List<double>(); DateTime erster = DateTime.MinValue;
-        foreach (DbEntry e in erg.Laeufe) { DateTime t = DatumVon(e.Datum); if (e.OverallScore <= 0 || t == DateTime.MinValue) continue; if (xs.Count == 0) erster = t; xs.Add((t - erster).TotalDays); ys.Add(e.OverallScore); if (erg.Eintrag != null && e.Path == erg.Eintrag.Path) break; }
+        // Immer alle Läufe (ab v4.26): Bis v4.25 endete die Linie beim gezeigten Lauf, beim ältesten fehlte sie und mit ihr der Weg zum Verlauf
+        int gezeigt = -1; foreach (DbEntry e in erg.Laeufe) { DateTime t = DatumVon(e.Datum); if (e.OverallScore <= 0 || t == DateTime.MinValue) continue; if (xs.Count == 0) erster = t; if (erg.Eintrag != null && e.Path == erg.Eintrag.Path) gezeigt = xs.Count; xs.Add((t - erster).TotalDays); ys.Add(e.OverallScore); }
         bool mini = xs.Count >= 2; int unten = mini ? UI.S(88) : 0;
         int d0 = Math.Min(i.Width, i.Height - unten - UI.S(4)); d0 = Math.Min(d0, UI.S(200));
         RectangleF b = new RectangleF(i.X + (i.Width - d0) / 2f, i.Y, d0, d0);
@@ -18897,15 +18957,15 @@ public partial class DiagGui
         int ty = (int)(b.Y + d0 * 0.78f);
         if (!double.IsNaN(ganz)) { Mal.Zeile(g, Mal.Zahl(ganz * l.Anteil, 0) + " %", Mal.F(11f, true), UI.Accent, new Rectangle((int)b.X, ty, d0, UI.S(22)), 0); Mal.Zeile(g, "der Referenz", Mal.F(9f, false), UI.Muted, new Rectangle((int)b.X, ty + UI.S(21), d0, hk), 0); }
         else Mal.Zeile(g, punkte ? "ohne Vergleich" : "kein Benchmark", Mal.F(9f, false), UI.Muted, new Rectangle((int)b.X, ty + UI.S(6), d0, hk), 0);
-        string erkl = punkte ? "Punktzahl aus Prozessor (alle Kerne), Grafik (Rendertest) und Arbeitsspeicher (Lesen); Prozessor und Grafik zählen doppelt." : "Dieser Lauf enthält keinen Benchmark, deshalb gibt es keine Punktzahl.";
+        string erkl = punkte ? "Punktzahl aus Prozessor (alle Kerne), Grafik (Rendertest) und Arbeitsspeicher (Lesen); Prozessor und Grafik zählen doppelt." : "Diese Prüfung enthält keinen Benchmark, deshalb gibt es keine Punktzahl.";
         if (!double.IsNaN(ganz)) erkl += " Der Bogen zeigt den Abstand zur Referenz, der Strich steht bei 100 %" + (erg.RefName.Length > 0 ? " = " + erg.RefName : "") + ". Unter 100 % heißt langsamer als die Referenz, nicht defekt. Ein Klick wählt eine andere Referenz.";
         l.Treffer(Rectangle.Round(b), double.IsNaN(ganz) ? "" : "Referenz wählen", erkl, double.IsNaN(ganz) ? null : (Action)delegate { ZeigeReferenzMenue(); });
         if (mini)
         {
             int zy = i.Bottom - unten + UI.S(6); Rectangle f = new Rectangle(i.X - UI.S(6), zy - UI.S(2), i.Width + UI.S(12), unten);
-            Mal.Text(g, String.Format("{0} Läufe seit {1}", xs.Count, TagText(erster)), Mal.F(9f, false), UI.Muted, i.X, zy);
-            Diagramm.Mini(g, new Rectangle(i.X, zy + UI.S(18), i.Width, unten - UI.S(26)), xs, ys, UI.Accent, double.NaN);
-            l.Treffer(f, "Miniverlauf", "Öffnet den Verlauf aller Läufe dieses Geräts.", delegate { ergReiter.Waehle(ANS_VERLAUF); });
+            Mal.Text(g, String.Format("{0} Prüfungen seit {1}", xs.Count, TagText(erster)), Mal.F(9f, false), UI.Muted, i.X, zy);
+            Diagramm.Mini(g, new Rectangle(i.X, zy + UI.S(18), i.Width, unten - UI.S(26)), xs, ys, UI.Accent, double.NaN, gezeigt);
+            l.Treffer(f, "Miniverlauf", "Öffnet den Verlauf aller Prüfungen dieses Geräts." + (gezeigt >= 0 ? " Der Punkt markiert die gezeigte Prüfung." : ""), delegate { ergReiter.Waehle(ANS_VERLAUF); });
         }
     }
 
@@ -18935,7 +18995,7 @@ public partial class DiagGui
         foreach (string s in g4)
         {
             string gruppe = s; Hauptwert v = h[s]; Rectangle t = k[s]; MaleHauptkachel(g, t, v, l.Anteil);
-            string tipp = (v.Geraet.Length > 0 ? v.Geraet + ". " : "") + (double.IsNaN(v.Pct) ? "" : Mal.Zahl(v.Pct, 0) + " % der Referenz, " + RatingWord(v.Pct) + ". ") + (v.Da ? "Öffnet alle Messwerte dieser Komponente." : "In diesem Lauf nicht gemessen.");
+            string tipp = (v.Geraet.Length > 0 ? v.Geraet + ". " : "") + (double.IsNaN(v.Pct) ? "" : Mal.Zahl(v.Pct, 0) + " % der Referenz, " + RatingWord(v.Pct) + ". ") + (v.Da ? "Öffnet alle Messwerte dieser Komponente." : "In dieser Prüfung nicht gemessen.");
             l.Treffer(t, "Kachel " + s, tipp, v.Da ? (Action)delegate { ergKomponente = gruppe; ergReiter.Waehle(ANS_MESSWERTE); } : null);
         }
         MaleWarnzeichen(l, g, erg.Infos, lage, k, delegate(int ziel) { ergBefund = ziel; ergReiter.Waehle(ANS_BEFUNDE); });
@@ -19086,7 +19146,7 @@ public partial class DiagGui
         int y = i.Y;
         if (erg.Wichtig == 0)
         {
-            string t = erg.NK < 0 ? "Die Befunde dieses Laufs sind nicht gespeichert." : erg.NK + erg.NW > 0 ? "Die Texte der Befunde sind bei diesem Lauf nicht gespeichert." : erg.NI > 0 ? "Keine kritischen Befunde und keine Warnungen. " + (erg.NI == 1 ? "1 Hinweis steht" : erg.NI + " Hinweise stehen") + " unter Befunde." : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.";
+            string t = erg.NK < 0 ? "Die Befunde dieser Prüfung sind nicht gespeichert." : erg.NK + erg.NW > 0 ? "Die Texte der Befunde sind bei dieser Prüfung nicht gespeichert." : erg.NI > 0 ? "Keine kritischen Befunde und keine Warnungen. " + (erg.NI == 1 ? "1 Hinweis steht" : erg.NI + " Hinweise stehen") + " unter Befunde." : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.";
             bool gut = erg.NK == 0 && erg.NW == 0; Rectangle q = new Rectangle(i.X, y, UI.S(36), UI.S(36)); Mal.Marke(g, gut ? UI.IcoCheck : UI.IcoInfo, gut ? "ok" : "skip", q);
             Mal.Absatz(g, t, Mal.F(9.5f, false), UI.Text, q.Right + UI.S(12), y + UI.S(8), i.Right - q.Right - UI.S(12), 3); return;
         }
@@ -19139,7 +19199,7 @@ public partial class DiagGui
         if (erg.Infos.Count == 0)
         {
             Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Rectangle i = Mal.KarteMitTitel(g, k, "Befunde", "");
-            Diagramm.Leer(g, i, erg.NK < 0 ? "Zu diesem Lauf sind keine Befunde gespeichert: Er enthält keine Diagnose, oder der Berichtsordner fehlt." : erg.NK + erg.NW + erg.NI > 0 ? String.Format("Gemeldet wurden {0} kritische Befunde, {1} Warnungen und {2} Hinweise. Die Texte sind nicht gespeichert, weil der Berichtsordner dieses Laufs fehlt.", erg.NK, erg.NW, erg.NI) : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.");
+            Diagramm.Leer(g, i, erg.NK < 0 ? "Zu dieser Prüfung sind keine Befunde gespeichert: Sie enthält keine Diagnose, oder der Berichtsordner fehlt." : erg.NK + erg.NW + erg.NI > 0 ? String.Format("Gemeldet wurden {0} kritische Befunde, {1} Warnungen und {2} Hinweise. Die Texte sind nicht gespeichert, weil der Berichtsordner dieser Prüfung fehlt.", erg.NK, erg.NW, erg.NI) : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.");
             return k.Bottom;
         }
         y += MaleZeitstrahl(l, g, w, gap);
@@ -19242,7 +19302,7 @@ public partial class DiagGui
         List<string> spuren = new List<string>(); foreach (string s in new string[] { "Stabilität", "Hardware", "Datenträger", "Grafik", "Dienste", "Programme", "Updates" }) foreach (BerichtEreignis e in alle) if (e.Zeit >= von && e.Zeit < ende && EreignisSpur(e.Pruefung) == s) { spuren.Add(s); break; }
         if (spuren.Count == 0) return 0;
         int zh = UI.S(34), h = UI.S(54) + UI.S(18) + spuren.Count * zh + UI.S(36); Rectangle k = new Rectangle(0, 0, w, h);
-        Rectangle i = Mal.KarteMitTitel(g, k, "Wann ist etwas passiert?", "letzte " + tage + " Tage, aus den Windows-Protokollen");
+        Rectangle i = Mal.KarteMitTitel(g, k, "Zeitliche Einordnung", "letzte " + tage + " Tage, aus den Windows-Protokollen");
         int nw = UI.S(120), x0 = i.X + nw, bw = i.Width - nw - UI.S(12), y0 = i.Y + UI.S(18); double ganz = (ende - von).TotalDays; Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f);
         Func<DateTime, int> X = delegate(DateTime t) { return x0 + (int)Math.Round((t - von).TotalDays / ganz * bw); };
         for (int s = 0; s < spuren.Count; s++)
@@ -19268,7 +19328,7 @@ public partial class DiagGui
         if (vor >= von && vor < ende)
         {
             int x = X(vor); using (Pen n = new Pen(UI.Accent, UI.SF(1.2f))) { n.DashPattern = new float[] { 3f, 3f }; g.DrawLine(n, x, i.Y + UI.S(2), x, unten); }
-            string t = "voriger Lauf " + vor.ToString("dd.MM.", CultureInfo.InvariantCulture); int tw = Mal.Breite(g, t, f); Mal.Text(g, t, f, UI.Accent, x + UI.S(6) + tw > i.Right ? x - UI.S(6) - tw : x + UI.S(6), i.Y);
+            string t = "vorige Prüfung " + vor.ToString("dd.MM.", CultureInfo.InvariantCulture); int tw = Mal.Breite(g, t, f); Mal.Text(g, t, f, UI.Accent, x + UI.S(6) + tw > i.Right ? x - UI.S(6) - tw : x + UI.S(6), i.Y);
         }
         int teile = Math.Min(tage, bw >= UI.S(600) ? 4 : 2);
         for (int n = 0; n <= teile; n++) { DateTime t = von.AddDays(Math.Round((ganz - 1) * n / teile)); Mal.Zeile(g, t.ToString("dd.MM.", CultureInfo.InvariantCulture), f, UI.Muted, new Rectangle(X(t) - UI.S(30) + (n == 0 ? UI.S(14) : 0), unten + UI.S(4), UI.S(60), fh), 0); }
@@ -19287,7 +19347,7 @@ public partial class DiagGui
             Rectangle pi = Mal.Pille(gg, b.StufeWort, b.StufeFarbe, x, y);
             if (erg.VorBefunde != null)
             {
-                bool alt = erg.VorBefunde.ContainsKey(BefundHilfe.Schluessel(b.Bereich, b.Text)); string t = alt ? "schon beim Lauf vom " + DatumKurz(erg.VorDiagnose.Datum) : "neu seit dem Lauf vom " + DatumKurz(erg.VorDiagnose.Datum);
+                bool alt = erg.VorBefunde.ContainsKey(BefundHilfe.Schluessel(b.Bereich, b.Text)); string t = alt ? "schon bei der Prüfung vom " + DatumKurz(erg.VorDiagnose.Datum) : "neu seit der Prüfung vom " + DatumKurz(erg.VorDiagnose.Datum);
                 Mal.Zeile(gg, t, Mal.F(9f, false), UI.Muted, new Rectangle(pi.Right + UI.S(10), pi.Y, x + w - pi.Right - UI.S(10), pi.Height), -1);
             }
             y = pi.Bottom + UI.S(10);
@@ -19305,7 +19365,7 @@ public partial class DiagGui
                 }
                 y += UI.S(8);
             }
-            else if (!b.Wichtig) y += Mal.Absatz(gg, "Nur zur Information, es ist nichts zu tun.", Mal.F(9.5f, false), UI.Text, x, y, w, 0) + UI.S(12);
+            else if (!b.Wichtig) y += Mal.Absatz(gg, "Nur zur Information, kein Handlungsbedarf.", Mal.F(9.5f, false), UI.Text, x, y, w, 0) + UI.S(12);
             int kx = x, kh = 0; bool eigen = !ErgFremd;
             if (b.Seite >= 0 && eigen) { int s = b.Seite; Rectangle k = Diagramm.Knopf(z, gg, b.SeiteText, kx, y, true, "Seite", "Wechselt auf die Seite, die bei diesem Befund weiterhilft. Dort startet nichts von selbst.", delegate { ShowPage(s); }); kx = k.Right + UI.S(8); kh = k.Height; }
             int a = AbschnittIndex(b.Abschnitt);
@@ -19368,7 +19428,7 @@ public partial class DiagGui
         if (m.Success)
         {
             double ist = LaufBericht.ZahlDe(m.Groups[1].Value), soll = LaufBericht.ZahlDe(m.Groups[3].Value);
-            if (ist > 0 && soll > ist) return MaleZweiWerte(g, x, y, w, m.Groups[1].Value + " " + m.Groups[2].Value + " in diesem Lauf", Mal.Zahl(soll, 0) + " " + m.Groups[2].Value + " im Median früherer Läufe", ist / soll, b.Komponente.Length > 0 ? Mal.Komponente(b.Komponente) : UI.Accent);
+            if (ist > 0 && soll > ist) return MaleZweiWerte(g, x, y, w, m.Groups[1].Value + " " + m.Groups[2].Value + " in dieser Prüfung", Mal.Zahl(soll, 0) + " " + m.Groups[2].Value + " im Median früherer Prüfungen", ist / soll, b.Komponente.Length > 0 ? Mal.Komponente(b.Komponente) : UI.Accent);
         }
         // Freier Platz: Volume aus dem Bericht
         m = Finde(b.Text, @"Laufwerk ([A-Z]): nur ([\d.,]+) % frei \(([^)]+)\)");
@@ -19481,9 +19541,9 @@ public partial class DiagGui
         new string[] { "Einzelkern", "Rechenleistung eines einzelnen Kerns. Sie bestimmt, wie zügig Windows, Browser und die meisten Programme reagieren." },
         new string[] { "Mehrkern-Skalierung", "Verhältnis von Mehrkern zu Einzelkern. Liegt es klar unter dem erwarteten Wert, bremsen Temperatur, Leistungsgrenze oder andere Programme." },
         new string[] { "Mehrkern", "Rechenleistung aller Kerne zusammen. Sie zählt beim Rendern, Übersetzen, Umwandeln von Videos und bei vielen Programmen zugleich." },
-        new string[] { "AES-256", "Tempo beim Verschlüsseln, wie es BitLocker, VPN und HTTPS nutzen." },
-        new string[] { "SHA-256", "Tempo beim Berechnen von Prüfsummen, zum Beispiel beim Prüfen von Downloads und Sicherungen." },
-        new string[] { "Kompression", "Tempo beim Packen von Dateien." },
+        new string[] { "AES-256", "Geschwindigkeit beim Verschlüsseln, wie es BitLocker, VPN und HTTPS nutzen." },
+        new string[] { "SHA-256", "Geschwindigkeit beim Berechnen von Prüfsummen, zum Beispiel für Downloads und Sicherungen." },
+        new string[] { "Kompression", "Geschwindigkeit beim Komprimieren von Dateien." },
         new string[] { "Lesen am Stück", "Lesen großer, zusammenhängender Dateien: Videos, Abbilder, Laden von Spielen." },
         new string[] { "Schreiben am Stück", "Schreiben großer, zusammenhängender Dateien, zum Beispiel beim Kopieren und Sichern." },
         new string[] { "4K-Zufallszugriff, 8", "Viele kleine Zugriffe gleichzeitig, wie sie mehrere laufende Programme verursachen." },
@@ -19562,7 +19622,7 @@ public partial class DiagGui
         foreach (string s in resGruppen) { werte[s] = WerteFuer(s); etwas |= werte[s].Count > 0; }
         if (!etwas)
         {
-            Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), "Dieser Lauf enthält keinen Benchmark. Messwerte entstehen, wenn das Modul Benchmark im Ablauf ist."); return k.Bottom;
+            Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), "Diese Prüfung enthält keinen Benchmark. Messwerte entstehen, wenn das Modul Benchmark im Ablauf ist."); return k.Bottom;
         }
         if (!werte.ContainsKey(ergKomponente) || werte[ergKomponente].Count == 0) foreach (string s in resGruppen) if (werte[s].Count > 0) { ergKomponente = s; break; }
 
@@ -19580,7 +19640,7 @@ public partial class DiagGui
             Mal.Zeile(g, GruppenNameFuer(g, s, Mal.F(10f, true), tw), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1);
             Mal.Zeile(g, h.Geraet, Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + UI.S(2), tw, h2), -1);
             Mal.Zeile(g, !da ? "nicht gemessen" : platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : "", Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h1 + h2 + UI.S(4), tw, h2), -1);
-            Leinwand.Feld f = l.Treffer(r, "Komponente " + s, h.Geraet + (double.IsNaN(h.Pct) ? (da ? ". Ohne Vergleich mit der Referenz." : ". In diesem Lauf nicht gemessen.") : ". " + Mal.Zahl(h.Pct, 0) + " % der Referenz, der Strich steht bei 100 %."), da ? (Action)delegate { ergKomponente = s; ergMess = ""; OrdneErgebnis(true); } : null); f.Radius = 10;
+            Leinwand.Feld f = l.Treffer(r, "Komponente " + s, h.Geraet + (double.IsNaN(h.Pct) ? (da ? ". Ohne Vergleich mit der Referenz." : ". In dieser Prüfung nicht gemessen.") : ". " + Mal.Zahl(h.Pct, 0) + " % der Referenz, der Strich steht bei 100 %."), da ? (Action)delegate { ergKomponente = s; ergMess = ""; OrdneErgebnis(true); } : null); f.Radius = 10;
         }
         y += kh + gap;
 
@@ -19647,9 +19707,9 @@ public partial class DiagGui
         int wVor = vor ? UI.S(92) : 0, wTyp = typ && i.Width >= UI.S(560) ? UI.S(72) : 0, wRef = ref1 ? Math.Min(UI.S(breit ? 320 : 220), i.Width * (wTyp > 0 ? 30 : 36) / 100) : 0, wWert = UI.S(108), wName = i.Width - wPf - wVor - wPlatz - wRef - wWert - wTyp; int xW = i.X + wName, xR = xW + wWert + UI.S(16), xV = i.Right - wPf - wVor, xP = xV - wPlatz, xT = xP - wTyp;
         Font fk = Mal.F(9f, true); int hk = UI.S(26);
         Mal.Zeile(g, "Messgröße", fk, UI.Muted, new Rectangle(i.X, y, wName, hk), -1); Mal.Zeile(g, "Wert", fk, UI.Muted, new Rectangle(xW, y, wWert, hk), 1);
-        if (ref1) { Mal.Zeile(g, "Gegen Referenz  \u25BE", fk, UI.Muted, new Rectangle(xR, y, wRef, hk), -1); l.Treffer(new Rectangle(xR - UI.S(4), y, wRef - UI.S(12), hk), "Referenz wählen", "100 % = " + (erg.RefName.Length > 0 ? erg.RefName : "Referenz des Laufs") + ". Wählt eine andere Referenz.", delegate { ZeigeReferenzMenue(); }); }
+        if (ref1) { Mal.Zeile(g, "Gegen Referenz  \u25BE", fk, UI.Muted, new Rectangle(xR, y, wRef, hk), -1); l.Treffer(new Rectangle(xR - UI.S(4), y, wRef - UI.S(12), hk), "Referenz wählen", "100 % = " + (erg.RefName.Length > 0 ? erg.RefName : "Referenz der Prüfung") + ". Wählt eine andere Referenz.", delegate { ZeigeReferenzMenue(); }); }
         if (wTyp > 0) { Mal.Zeile(g, "Typisch", fk, UI.Muted, new Rectangle(xT, y, wTyp, hk), 1); l.Treffer(new Rectangle(xT, y, wTyp, hk), "", "100 % = typischer Wert für diese Hardwareklasse, unabhängig von der Referenz.", null); }
-        if (wPlatz > 0) { Mal.Zeile(g, "Platz", fk, UI.Muted, new Rectangle(xP, y, wPlatz, hk), 1); l.Treffer(new Rectangle(xP, y, wPlatz, hk), "", "Platz unter allen Geräten der Datenbank, die diesen Wert gemessen haben. Es zählt der neueste Lauf je Gerät.", null); }
+        if (wPlatz > 0) { Mal.Zeile(g, "Platz", fk, UI.Muted, new Rectangle(xP, y, wPlatz, hk), 1); l.Treffer(new Rectangle(xP, y, wPlatz, hk), "", "Platz unter allen Geräten der Datenbank, die diesen Wert gemessen haben. Es zählt die neueste Prüfung je Gerät.", null); }
         if (vor) Mal.Zeile(g, "Seit " + TagKurz(DatumVon(davor.Datum), DatumVon(erg.Datum)), fk, UI.Muted, new Rectangle(xV, y, wVor, hk), 1);
         y += hk;
         for (int nr = 0; nr < z.Count; nr++)
@@ -19680,9 +19740,9 @@ public partial class DiagGui
             if (platz[nr].Length > 0) Mal.Zeile(g, platz[nr], Mal.F(9.5f, false), UI.Text, new Rectangle(xP, y, wPlatz, zh), 1);
             Mal.Symbol(g, an ? "\uE70E" : "\uE70D", 7.5f, an ? UI.Accent : UI.Muted, new Rectangle(i.Right - UI.S(16), y, UI.S(16), zh));
             double alt = VorWert(davor, m); if (!double.IsNaN(alt)) Mal.Zeile(g, Mal.Abstand(m.Wert, alt), Mal.F(9.5f, false), UI.Text, new Rectangle(xV, y, wVor, zh), 1);
-            string tipp = m.Messung + ": " + MesswertText(m) + (m.Vergleich.Length > 0 ? ", " + m.Vergleich : "") + (m.Hinweis.Length > 0 ? ". " + Char.ToUpper(m.Hinweis[0], Mal.De) + m.Hinweis.Substring(1) : "") + (!double.IsNaN(alt) ? ". Lauf vom " + DatumKurz(davor.Datum) + ": " + Mal.Wert(alt, m.Einheit) : "");
+            string tipp = m.Messung + ": " + MesswertText(m) + (m.Vergleich.Length > 0 ? ", " + m.Vergleich : "") + (m.Hinweis.Length > 0 ? ". " + Char.ToUpper(m.Hinweis[0], Mal.De) + m.Hinweis.Substring(1) : "") + (!double.IsNaN(alt) ? ". Prüfung vom " + DatumKurz(davor.Datum) + ": " + Mal.Wert(alt, m.Einheit) : "");
             if (!double.IsNaN(m.Index)) tipp += ". " + Mal.Zahl(m.Index, 0) + " % des typischen Werts dieser Hardwareklasse";
-            tipp += an ? ". Ein Klick klappt die Einzelheiten zu." : ". Ein Klick zeigt Erläuterung, Rang und letzte Läufe dieses Werts.";
+            tipp += an ? ". Ein Klick klappt die Einzelheiten zu." : ". Ein Klick zeigt Erläuterung, Rang und letzte Prüfungen dieses Werts.";
             l.Treffer(new Rectangle(i.X - UI.S(8), y, i.Width + UI.S(16), zh), "Messwert " + id, tipp, delegate { ergMess = an ? "-" : id; OrdneUndHalte("Messwert " + id); }); y += zh;
             if (an) { MaleMessDetail(l, g, new Rectangle(i.X, y, i.Width, hAuf), gruppe, m, id, davor); y += hAuf; }
         }
@@ -19693,15 +19753,15 @@ public partial class DiagGui
     int MaleMessDetail(Leinwand l, Graphics g, Rectangle r, string gruppe, BerichtMesswert m, string id, DbEntry davor)
     {
         Font f = Mal.F(9.5f, false); string text = MessText(MessName(m)), hin = m.Hinweis; int y = r.Y + UI.S(4), y0 = r.Y, w = r.Width; bool verlauf = id[0] != '-'; MessWahl mw = MessWahlFuer(gruppe, verlauf ? id : "", m.Laufwerk);
-        if (hin.Length > 0) text += (text.Length > 0 ? " " : "") + "In diesem Lauf: " + hin.TrimEnd('.') + ".";
+        if (hin.Length > 0) text += (text.Length > 0 ? " " : "") + "In dieser Prüfung: " + hin.TrimEnd('.') + ".";
         if (!verlauf) text += (text.Length > 0 ? " " : "") + (gruppe == "Laufwerke" ? "Rang und Verlauf fehlen, weil die Klasse des Laufwerks nicht bekannt ist." : "Rang und Verlauf gibt es nicht: Die Datenbank speichert diesen Wert nicht.");
         int tb = Math.Min(w, UI.S(860)); if (l == null) y += Mal.AbsatzHoehe(g, text, f, tb, 0); else y += Mal.Absatz(g, text, f, UI.Text, r.X, y, tb, 0); y += UI.S(12);
         if (!verlauf) return y - y0;
         // Vergleichswerte: nur was gemessen oder gewählt ist
         List<string[]> k = new List<string[]>(); double rw = RefWert(gruppe, mw), alt = VorWert(davor, m), best = double.NaN; DbEntry bl = null; int zahl = 0;
         foreach (DbEntry e in erg.Laeufe) { double v = MessVon(e, gruppe, mw); if (double.IsNaN(v)) continue; zahl++; if (double.IsNaN(best) || (mw.Weniger ? v < best : v > best)) { best = v; bl = e; } }
-        k.Add(new string[] { "Dieser Lauf", MesswertText(m) }); if (!double.IsNaN(rw)) k.Add(new string[] { "Referenz", Mal.Wert(rw, mw.Einheit) + (double.IsNaN(m.Referenz) ? "" : ", hier " + Mal.Zahl(m.Referenz, 0) + " %") });
-        if (!double.IsNaN(alt)) k.Add(new string[] { "Lauf vom " + DatumKurz(davor.Datum), Mal.Wert(alt, mw.Einheit) }); if (zahl > 1) k.Add(new string[] { mw.Weniger ? "Niedrigster von " + zahl + " Läufen" : "Bester von " + zahl + " Läufen", Mal.Wert(best, mw.Einheit) + ", " + (erg.Eintrag != null && bl.Path == erg.Eintrag.Path ? "dieser" : TagKurz(DatumVon(bl.Datum), DatumVon(erg.Datum))) });
+        k.Add(new string[] { "Diese Prüfung", MesswertText(m) }); if (!double.IsNaN(rw)) k.Add(new string[] { "Referenz", Mal.Wert(rw, mw.Einheit) + (double.IsNaN(m.Referenz) ? "" : ", hier " + Mal.Zahl(m.Referenz, 0) + " %") });
+        if (!double.IsNaN(alt)) k.Add(new string[] { "Prüfung vom " + DatumKurz(davor.Datum), Mal.Wert(alt, mw.Einheit) }); if (zahl > 1) k.Add(new string[] { mw.Weniger ? "Niedrigster von " + zahl + " Prüfungen" : "Bester von " + zahl + " Prüfungen", Mal.Wert(best, mw.Einheit) + ", " + (erg.Eintrag != null && bl.Path == erg.Eintrag.Path ? "dieser" : TagKurz(DatumVon(bl.Datum), DatumVon(erg.Datum))) });
         if (!double.IsNaN(m.Index)) k.Add(new string[] { "Typisch für die Klasse", Mal.Zahl(m.Index, 0) + " % erreicht" });
         int gap = UI.S(12), mind = UI.S(165), sp = Math.Max(1, Math.Min(k.Count, (w + UI.S(10)) / (mind + UI.S(10)))), kz = (k.Count + sp - 1) / sp;
         if (l == null) y += kz * UI.S(58) + (kz - 1) * UI.S(10); else y += Diagramm.Kacheln(l, g, k, r.X, y, w, mind, UI.Panel); y += gap;
@@ -19733,7 +19793,7 @@ public partial class DiagGui
     {
         List<KeyValuePair<DbEntry, double>> rang = Rangliste(gruppe, mw); int platz = Platz(rang);
         Rectangle i = Mal.KarteMitTitel(g, r, "Unter allen Geräten", (mw.Zusatz.Length > 0 ? mw.Zusatz + ", " : mw.Weniger ? "weniger ist besser, " : "") + (platz > 0 ? String.Format("Platz {0} von {1}", platz, rang.Count) : ""));
-        if (platz == 0 || rang.Count < 2) { Diagramm.Leer(g, i, rang.Count < 2 ? "Für einen Vergleich braucht es mindestens zwei Geräte mit Benchmark in der Datenbank." : "Die Datenbank enthält diesen Messwert des Laufs nicht."); return r.Height; }
+        if (platz == 0 || rang.Count < 2) { Diagramm.Leer(g, i, rang.Count < 2 ? "Ein Vergleich erfordert mindestens zwei Geräte mit Benchmark in der Datenbank." : "Die Datenbank enthält diesen Messwert der Prüfung nicht."); return r.Height; }
         double eigen = rang[platz - 1].Value, refw = RefWert(gruppe, mw);
         double max = Math.Max(rang[0].Value, rang[rang.Count - 1].Value); if (!double.IsNaN(refw)) max = Math.Max(max, refw); max *= 1.04; int m = UI.S(10), x0 = i.X + m, bw = i.Width - 2 * m, y = i.Y + UI.S(56); Font f = Mal.F(9f, false);
         Func<double, int> X = delegate(double v) { return x0 + (int)Math.Round(v / max * bw); };
@@ -19742,7 +19802,7 @@ public partial class DiagGui
         {
             if (k.Key.Path == erg.Eintrag.Path) continue;
             DbEntry e = k.Key; int x = X(k.Value); Mal.Punkt(g, x, y, UI.SF(4.5f), UI.Mix(UI.Panel, UI.Text, 0.38), UI.Panel);
-            Leinwand.Feld fe = l.Treffer(new Rectangle(x - UI.S(6), y - UI.S(8), UI.S(12), UI.S(16)), "", e.DisplayName + ": " + Mal.Wert(k.Value, mw.Einheit) + ". " + (gruppe == "CPU" ? DbEntry.CleanCpuName(e.Cpu) : gruppe == "GPU" ? GpuKurz(e.Gpu) : gruppe == "RAM" ? e.Ram : "") + " Öffnet diesen Lauf.", delegate { ZeigeLauf(e, ANS_MESSWERTE); }); fe.Radius = 6;
+            Leinwand.Feld fe = l.Treffer(new Rectangle(x - UI.S(6), y - UI.S(8), UI.S(12), UI.S(16)), "", e.DisplayName + ": " + Mal.Wert(k.Value, mw.Einheit) + ". " + (gruppe == "CPU" ? DbEntry.CleanCpuName(e.Cpu) : gruppe == "GPU" ? GpuKurz(e.Gpu) : gruppe == "RAM" ? e.Ram : "") + " Öffnet diese Prüfung.", delegate { ZeigeLauf(e, ANS_MESSWERTE); }); fe.Radius = 6;
         }
         if (!double.IsNaN(refw)) { int x = X(refw); using (Pen n = new Pen(UI.Text, UI.SF(2f))) g.DrawLine(n, x, y - UI.S(14), x, y + UI.S(14)); int tw = Mal.Breite(g, "Referenz", f); Mal.Text(g, "Referenz", f, UI.Muted, Math.Max(x0 + UI.S(20), Math.Min(i.Right - tw, x - tw / 2)), y + UI.S(18)); }
         Mal.Text(g, "0", f, UI.Muted, x0, y + UI.S(18));
@@ -19760,20 +19820,30 @@ public partial class DiagGui
     }
     static string RangEinheit(string gruppe) { return gruppe == "CPU" ? "Punkte" : gruppe == "RAM" ? "GB/s" : gruppe == "GPU" ? "Bilder/s" : "MB/s"; }
 
+    // Erster gezeigter Lauf, wenn nicht alle Säulen Platz haben: die neuesten; liegt der gezeigte Lauf weiter zurück, steht er in
+    // der Mitte, damit ältere und neuere erreichbar bleiben.
+    internal static int SaeulenAb(int anzahl, int max, int gezeigt)
+    {
+        if (anzahl <= max) return 0; int ende = anzahl - max;
+        return gezeigt < 0 || gezeigt >= ende ? ende : Math.Max(0, gezeigt - max / 2);
+    }
+
     int MaleSaeulen(Leinwand l, Graphics g, Rectangle r, string gruppe, MessWahl mw, Color c)
     {
-        List<DbEntry> e = new List<DbEntry>(); foreach (DbEntry x in erg.Laeufe) { if (!double.IsNaN(MessVon(x, gruppe, mw))) e.Add(x); if (erg.Eintrag != null && x.Path == erg.Eintrag.Path) break; }
-        int max = r.Width >= UI.S(400) ? 6 : 4; if (e.Count > max) e.RemoveRange(0, e.Count - max);
-        Rectangle i = Mal.KarteMitTitel(g, r, e.Count > 1 ? "In den letzten " + e.Count + " Läufen" : "Letzte Läufe", mw.Einheit);
-        if (e.Count < 2) { Diagramm.Leer(g, i, "Es gibt noch keinen früheren Lauf dieses Geräts mit diesem Messwert."); return r.Height; }
+        // Alle Läufe mit diesem Wert, auch neuere als der gezeigte (ab v4.26): Bis v4.25 endete die Reihe beim gezeigten Lauf,
+        // nach dem Klick auf eine ältere Säule fehlten die neueren und damit der Weg zurück.
+        List<DbEntry> e = new List<DbEntry>(); int gez = -1; foreach (DbEntry x in erg.Laeufe) { if (double.IsNaN(MessVon(x, gruppe, mw))) continue; if (erg.Eintrag != null && x.Path == erg.Eintrag.Path) gez = e.Count; e.Add(x); }
+        int max = r.Width >= UI.S(400) ? 6 : 4, alle = e.Count, von = SaeulenAb(alle, max, gez); if (alle > max) e = e.GetRange(von, max); gez -= von;
+        Rectangle i = Mal.KarteMitTitel(g, r, e.Count < 2 ? "Letzte Prüfungen" : von + e.Count == alle ? "In den letzten " + e.Count + " Prüfungen" : e.Count + " von " + alle + " Prüfungen", mw.Einheit);
+        if (e.Count < 2) { Diagramm.Leer(g, i, "Dieser Messwert liegt bisher nur aus einer Prüfung dieses Geräts vor."); return r.Height; }
         double hoch = 0; foreach (DbEntry x in e) hoch = Math.Max(hoch, MessVon(x, gruppe, mw));
         int fh = Mal.Zeilenhoehe(g, Mal.F(9f, false)), unten = i.Bottom - fh - UI.S(4), platz = unten - i.Y - fh - UI.S(4), feld = i.Width / e.Count, sb = Math.Min(UI.S(48), feld - UI.S(10));
         for (int n = 0; n < e.Count; n++)
         {
-            DbEntry x = e[n]; double v = MessVon(x, gruppe, mw); int h = Math.Max(UI.S(3), (int)(platz * v / hoch)), sx = i.X + n * feld + (feld - sb) / 2; bool an = n == e.Count - 1; Rectangle s = new Rectangle(sx, unten - h, sb, h);
+            DbEntry x = e[n]; double v = MessVon(x, gruppe, mw); int h = Math.Max(UI.S(3), (int)(platz * v / hoch)), sx = i.X + n * feld + (feld - sb) / 2; bool an = n == gez; Rectangle s = new Rectangle(sx, unten - h, sb, h);
             Mal.Flaeche(g, s, an ? c : UI.Mix(UI.Panel, c, 0.45), 4); Mal.Zeile(g, Mal.Zahl(v, MessStellen(mw, v)), Mal.F(9f, true), UI.Text, new Rectangle(i.X + n * feld, s.Y - fh - UI.S(2), feld, fh), 0);
             Mal.Zeile(g, TagInReihe(e, n), Mal.F(9f, false), UI.Muted, new Rectangle(i.X + n * feld, unten + UI.S(4), feld, fh), 0);
-            l.Treffer(new Rectangle(i.X + n * feld, i.Y, feld, i.Height), an ? "" : "Säule " + n, "Lauf vom " + DatumKurz(x.Datum) + ": " + Mal.Wert(v, mw.Einheit) + (an ? "." : ". Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(x, ANS_MESSWERTE); });
+            l.Treffer(new Rectangle(i.X + n * feld, i.Y, feld, i.Height), an ? "" : "Säule " + n, "Prüfung vom " + DatumKurz(x.Datum) + ": " + Mal.Wert(v, mw.Einheit) + (an ? "." : ". Öffnet diese Prüfung."), an ? null : (Action)delegate { ZeigeLauf(x, ANS_MESSWERTE); });
         }
         using (Pen n = new Pen(Mal.Spur, UI.SF(1.5f))) g.DrawLine(n, i.X, unten, i.Right, unten);
         return r.Height;
@@ -19812,7 +19882,7 @@ public partial class DiagGui
         if (!hb && !hl)
         {
             Rectangle k = new Rectangle(0, 0, w, UI.S(120)); bool hatte = erg.Eintrag != null && (erg.Eintrag.Module.IndexOf("Benchmark", StringComparison.Ordinal) >= 0 || erg.Eintrag.Module.IndexOf("Lasttest", StringComparison.Ordinal) >= 0);
-            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu diesem Lauf fehlen die Sensorkurven: Die Rohdaten liegen nicht im Berichtsordner, oder der Lauf stammt aus einer Version, die sie noch nicht gespeichert hat." : "Dieser Lauf enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
+            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu dieser Prüfung fehlen die Sensorkurven: Die Rohdaten liegen nicht im Berichtsordner, oder die Prüfung stammt aus einer Version, die sie noch nicht gespeichert hat." : "Diese Prüfung enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
         }
         bool last = hl && (ergSensorLast || !hb); BerichtVerlauf v = last ? vl : vb;
         y += MaleSensorKacheln(l, g, w, gap, v, last) + gap;
@@ -19852,7 +19922,7 @@ public partial class DiagGui
             Rectangle i = Mal.KarteMitTitel(g, k, t, ""); Diagramm.Legende(g, re, i.X + Mal.Breite(g, t, Mal.F(11f, true)) + UI.S(14), i.Right, k.Y + UI.S(16)); Diagramm.Kurve(l, g, i, v.T, re, double.NaN, "", true, true, kopf, teile, false);
             if (n % 2 == 1 || allein) y += k.Height + gap;
         }
-        if (temp.Count == 0 && weitere.Count == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Keine Werte", ""), "Die Sensoren haben in diesem Lauf keine Werte geliefert."); y += k.Height + gap; }
+        if (temp.Count == 0 && weitere.Count == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Keine Werte", ""), "Die Sensoren haben in dieser Prüfung keine Werte geliefert."); y += k.Height + gap; }
         y += last ? MaleLastErgebnis(l, g, y, w, gap) : MaleSensorTabelle(l, g, y, w, gap, v);
         // Quelle der Werte
         string q = erg.Eintrag != null ? erg.Eintrag.FeldText(last ? "Sensoren.Last.Quelle" : "Sensoren.Benchmark.Quelle") : ""; if (q.Length > 0) y += Mal.Absatz(g, q, Mal.F(9f, false), UI.Muted, UI.S(4), y, w - UI.S(8), 0) + UI.S(8); else y -= gap;
@@ -20086,7 +20156,7 @@ public partial class DiagGui
         if (knapp) t = "Unter voller Last ist das Netzteil zu " + Mal.Zahl(voll.Last, 0) + " % ausgelastet. Für Lastspitzen bleibt wenig Reserve.";
         else if (engEigen && engWatt > 0 && voll.Da) t = "Unter voller Last ist das Netzteil zu " + Mal.Zahl(voll.Last, 0) + " % ausgelastet, das reicht mit Reserve für Lastspitzen.";
         else if (engEigen) t = "Ohne Nennleistung rechnet die Schätzung mit dem typischen Wirkungsgrad der Klasse.";
-        else t = v.Eingegeben ? "Gerechnet mit dem Netzteil, das bei diesem Lauf eingetragen war." : "Gerechnet wie im Bericht mit angenommenen 650 W und 80 PLUS Bronze. Mit den Angaben vom Aufkleber wird die Schätzung genauer.";
+        else t = v.Eingegeben ? "Gerechnet mit dem Netzteil, das bei dieser Prüfung eingetragen war." : "Gerechnet wie im Bericht mit angenommenen 650 W und 80 PLUS Bronze. Mit den Angaben vom Aufkleber wird die Schätzung genauer.";
         if (engEigen && engWatt > 0 && voll.Da) { Mal.Balken(g, new Rectangle(i.X, y + UI.S(4), i.Width, UI.S(8)), Math.Min(1, voll.Last / 100), knapp ? UI.Warn : UI.Accent, 0.85); y += UI.S(24); }
         Mal.Absatz(g, t, Mal.F(9f, false), knapp ? UI.Warn : UI.Muted, i.X, y, i.Width, 4);
         if (ErgFremd) Mal.Zeile(g, "Anderes Gerät: Die Angaben gelten nur für diese Anzeige.", Mal.F(9f, false), UI.Muted, new Rectangle(i.X, i.Bottom - UI.S(18), i.Width, UI.S(18)), -1);
@@ -20095,10 +20165,10 @@ public partial class DiagGui
     void MaleStromkosten(Leinwand l, Graphics g, Rectangle r, VerbrauchStufe leer, VerbrauchStufe voll)
     {
         Rectangle i = Mal.KarteMitTitel(g, r, "Stromkosten im Jahr", "bei täglicher Nutzung"); int ab = UI.S(12), bw = (i.Width - 2 * ab) / 3;
-        if (!leer.Da || !voll.Da) { Mal.Absatz(g, "Für die Kosten braucht es den Verbrauch im Leerlauf und unter Last. " + (leer.Da ? voll.Grund : leer.Grund), Mal.F(9.5f, false), UI.Muted, i.X, i.Y, i.Width, 3); return; }
+        if (!leer.Da || !voll.Da) { Mal.Absatz(g, "Die Kostenberechnung erfordert den Verbrauch im Leerlauf und unter Last. " + (leer.Da ? voll.Grund : leer.Grund), Mal.F(9.5f, false), UI.Muted, i.X, i.Y, i.Width, 3); return; }
         MaleEingabe(g, txtStdLeer, "Leerlauf, Büro", "h je Tag", i.X, i.Y, bw, Gueltig(txtStdLeer, 0, 24, false)); MaleEingabe(g, txtStdVoll, "Volle Last", "h je Tag", i.X + bw + ab, i.Y, bw, Gueltig(txtStdVoll, 0, 24, false)); MaleEingabe(g, txtPreis, "Strompreis", "ct je kWh", i.X + 2 * (bw + ab), i.Y, bw, Gueltig(txtPreis, 0, 500, false));
         int y = i.Y + UI.S(76); Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f);
-        if (stdLeer + stdVoll > 24) { Mal.Absatz(g, "Zusammen sind das mehr als 24 Stunden am Tag.", Mal.F(9.5f, false), UI.Warn, i.X, y, i.Width, 2); return; }
+        if (stdLeer + stdVoll > 24) { Mal.Absatz(g, "Die Angaben ergeben zusammen mehr als 24 Stunden je Tag.", Mal.F(9.5f, false), UI.Warn, i.X, y, i.Width, 2); return; }
         double kL = Verbrauch.KwhImJahr(leer.AC, stdLeer, 0, 0), kV = Verbrauch.KwhImJahr(0, 0, voll.AC, stdVoll), kwh = kL + kV, euro = kwh * preisCent / 100; Font fg = Mal.F(20f, true); int h = Mal.Zeilenhoehe(g, fg);
         string te = Mal.Zahl(euro, 2) + " €"; Mal.Text(g, te, fg, UI.Text, i.X - 1, y); int tx = i.X + Mal.Breite(g, te, fg) + UI.S(14); Mal.Zeile(g, Mal.Zahl(kwh, 0) + " kWh im Jahr, " + Mal.Zahl(euro / 12, 2) + " € im Monat", Mal.F(9.5f, false), UI.Muted, new Rectangle(tx, y + UI.S(2), i.Right - tx, h), -1); y += h + UI.S(8);
         if (kwh <= 0) return; int bl = (int)Math.Round(kL / kwh * (i.Width - UI.S(2))), bh = UI.S(12); Color cL = UI.Mix(UI.Panel, UI.Accent, 0.45);
@@ -20174,11 +20244,11 @@ public partial class DiagGui
     int MaleVerlauf(Leinwand l, Graphics g, int w)
     {
         int gap = UI.S(14), y = 0; List<DbEntry> alle = erg.Laeufe, bench = new List<DbEntry>(); foreach (DbEntry e in alle) if (e.OverallScore > 0 && DatumVon(e.Datum) != DateTime.MinValue) bench.Add(e);
-        if (alle.Count == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Verlauf", ""), "Dieser Lauf steht nicht in der Datenbank, deshalb gibt es keinen Verlauf."); return k.Bottom; }
+        if (alle.Count == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Verlauf", ""), "Diese Prüfung steht nicht in der Datenbank, deshalb gibt es keinen Verlauf."); return k.Bottom; }
         if (bench.Count >= 2) { y += MalePunkteVerlauf(l, g, new Rectangle(0, y, w, UI.S(352)), bench) + gap; y += MaleKleineVerlaeufe(l, g, y, w, gap, bench) + gap; y += MaleLastVerlaeufe(l, g, y, w, gap, alle); }
         else
         {
-            Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Punkte gesamt", ""), bench.Count == 1 ? "Bisher gibt es einen Lauf mit Benchmark. Ab dem zweiten zeigt diese Ansicht den Verlauf der Punktzahl." : "Es gibt noch keinen Lauf dieses Geräts mit Benchmark.");
+            Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Punkte gesamt", ""), bench.Count == 1 ? "Bisher gibt es eine Prüfung mit Benchmark. Ab der zweiten zeigt diese Ansicht den Verlauf der Punktzahl." : "Es gibt noch keine Prüfung dieses Geräts mit Benchmark.");
             y += k.Height + gap;
         }
         return y + MaleLaufliste(l, g, y, w, alle);
@@ -20187,7 +20257,7 @@ public partial class DiagGui
     int MalePunkteVerlauf(Leinwand l, Graphics g, Rectangle r, List<DbEntry> b)
     {
         DateTime t0 = DatumVon(b[0].Datum), t1 = DatumVon(b[b.Count - 1].Datum); int tage = (int)Math.Round((t1.Date - t0.Date).TotalDays);
-        Rectangle i = Mal.KarteMitTitel(g, r, "Punkte gesamt", String.Format("{0} Läufe {1}, Marken zeigen Änderungen am PC", b.Count, tage == 0 ? "an einem Tag" : tage == 1 ? "in 1 Tag" : "in " + Mal.Zahl(tage, 0) + " Tagen"));
+        Rectangle i = Mal.KarteMitTitel(g, r, "Punkte gesamt", String.Format("{0} Prüfungen {1}, Marken zeigen Änderungen am PC", b.Count, tage == 0 ? "an einem Tag" : tage == 1 ? "in 1 Tag" : "in " + Mal.Zahl(tage, 0) + " Tagen"));
         double lo = double.MaxValue, hi = 0; foreach (DbEntry e in b) { lo = Math.Min(lo, e.OverallScore); hi = Math.Max(hi, e.OverallScore); }
         double st = Mal.Schritt(Math.Max(hi - lo, hi * 0.06) / 3), y0 = Math.Max(0, Math.Floor((lo - st * 0.6) / st) * st), y1 = Math.Ceiling(hi / st) * st; if (y1 - hi < st * 0.3) y1 += st / 2;
         Font f = Mal.F(9f, false), fb = Mal.F(11f, true); int fh = Mal.Zeilenhoehe(g, f), bh = Mal.Zeilenhoehe(g, fb), links = Mal.Breite(g, Mal.Zahl(y1, 0), f) + UI.S(12); Rectangle p = new Rectangle(i.X + links, i.Y + bh, i.Width - links, i.Height - bh - fh - UI.S(8));
@@ -20207,7 +20277,7 @@ public partial class DiagGui
             frei[zeile] = px + tw; int py = p.Bottom - UI.S(26) - zeile * UI.S(28); float yk = (float)(p.Bottom - (b[k].OverallScore - y0) / (y1 - y0) * p.Height);
             using (Pen n = new Pen(mf, UI.SF(1.2f))) { n.DashPattern = new float[] { 3f, 3f }; if (yk < py) { g.DrawLine(n, (float)x[k], yk, (float)x[k], py); belegt.Add(new Rectangle((int)x[k] - 1, (int)yk, 3, py - (int)yk)); } }
             Rectangle m = new Rectangle(px, py, tw, UI.S(22)); Mal.Flaeche(g, m, mf, 20); Mal.Zeile(g, t, f, Diagramm.AufFarbe(mf), m, 0);
-            StringBuilder s = new StringBuilder("Geändert seit dem Lauf davor: "); for (int q = 0; q < a.Count; q++) s.Append(q > 0 ? ", " : "").Append(a[q][1]); l.Treffer(m, "", s.ToString() + ".", null);
+            StringBuilder s = new StringBuilder("Geändert seit der Prüfung davor: "); for (int q = 0; q < a.Count; q++) s.Append(q > 0 ? ", " : "").Append(a[q][1]); l.Treffer(m, "", s.ToString() + ".", null);
         }
         // Beschriftung: erst der gezeigte Lauf, dann von rechts nach links; überlappende entfallen
         List<int> folge = new List<int>(); int gez = -1; for (int k = 0; k < b.Count; k++) if (erg.Eintrag != null && b[k].Path == erg.Eintrag.Path) gez = k; if (gez >= 0) folge.Add(gez); for (int k = b.Count - 1; k >= 0; k--) if (k != gez) folge.Add(k);
@@ -20229,7 +20299,7 @@ public partial class DiagGui
         for (int k = 0; k < b.Count; k++)
         {
             DbEntry e = b[k]; float yk = (float)(p.Bottom - (e.OverallScore - y0) / (y1 - y0) * p.Height); bool an = k == gez; Mal.Punkt(g, (float)x[k], yk, UI.SF(an ? 7f : 5f), UI.Accent, UI.Panel); if (an) Mal.Punkt(g, (float)x[k], yk, UI.SF(3f), UI.Panel, Color.Empty);
-            Leinwand.Feld fe = l.Treffer(new Rectangle((int)x[k] - UI.S(9), (int)yk - UI.S(9), UI.S(18), UI.S(18)), "Punkt " + k, "Lauf vom " + DatumKurz(e.Datum) + ": " + Mal.Zahl(e.OverallScore, 0) + " Punkte" + (an ? ", wird gezeigt." : ". Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(e, ANS_VERLAUF); }); fe.Radius = 20;
+            Leinwand.Feld fe = l.Treffer(new Rectangle((int)x[k] - UI.S(9), (int)yk - UI.S(9), UI.S(18), UI.S(18)), "Punkt " + k, "Prüfung vom " + DatumKurz(e.Datum) + ": " + Mal.Zahl(e.OverallScore, 0) + " Punkte" + (an ? ", wird gezeigt." : ". Öffnet diese Prüfung."), an ? null : (Action)delegate { ZeigeLauf(e, ANS_VERLAUF); }); fe.Radius = 20;
         }
         return r.Height;
     }
@@ -20247,7 +20317,7 @@ public partial class DiagGui
             if (xs.Count > 0) Diagramm.Mini(g, new Rectangle(x, ty + h1 + UI.S(8), bw, UI.S(66)), xs, ys, c, double.NaN);
             string t = xs.Count == 0 ? "nicht gemessen" : xs.Count == 1 ? "ein Messwert" : Mal.Abstand(letzter, erster) == "0,0 %" ? "unverändert seit " + erstes : Mal.Abstand(letzter, erster) + " seit " + erstes;
             Mal.Zeile(g, t, Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1);
-            l.Treffer(r, "Verlauf " + s, GruppenName(s) + ": " + (s == "CPU" ? "Punkte mit allen Kernen" : s == "GPU" ? "Bilder je Sekunde im Rendertest" : s == "RAM" ? "Lesen in GB/s" : "Lesen am Stück, schnellstes Laufwerk") + " in allen Läufen. Öffnet die Messwerte.", xs.Count > 0 ? (Action)delegate { ergKomponente = s; ergReiter.Waehle(ANS_MESSWERTE); } : null);
+            l.Treffer(r, "Verlauf " + s, GruppenName(s) + ": " + (s == "CPU" ? "Punkte mit allen Kernen" : s == "GPU" ? "Bilder je Sekunde im Rendertest" : s == "RAM" ? "Lesen in GB/s" : "Lesen am Stück, schnellstes Laufwerk") + " in allen Prüfungen. Öffnet die Messwerte.", xs.Count > 0 ? (Action)delegate { ergKomponente = s; ergReiter.Waehle(ANS_MESSWERTE); } : null);
         }
         return kh;
     }
@@ -20263,7 +20333,7 @@ public partial class DiagGui
             int i = (int)k[q][0]; List<double> xs = (List<double>)k[q][1], ys = (List<double>)k[q][2]; Rectangle r = new Rectangle(q * (kw + gap), y, q == k.Count - 1 ? w - q * (kw + gap) : kw, kh); Mal.Karte(g, r); Color c = i == 0 ? Mal.Komponente("CPU") : i == 1 ? Mal.Komponente("GPU") : UI.Accent; double a = ys[0], z = ys[ys.Count - 1];
             int x = r.X + UI.S(16), bw = r.Width - UI.S(32), h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), ty = r.Y + UI.S(14); string t = (i == 2 ? "~" : "") + Mal.Zahl(z, 0) + " " + e[i]; int zw = Mal.Breite(g, t, Mal.F(10f, true)) + UI.S(2); Mal.Symbol(g, i == 2 ? UI.IcoBlitz : UI.IcoFlame, 10f, c, new Rectangle(x, ty, UI.S(16), h1));
             Mal.Zeile(g, n[i], Mal.F(9.5f, true), UI.Text, new Rectangle(x + UI.S(22), ty, bw - UI.S(26) - zw, h1), -1); Mal.Zeile(g, t, Mal.F(10f, true), UI.Text, new Rectangle(r.Right - UI.S(16) - zw, ty, zw, h1), 1); Diagramm.Mini(g, new Rectangle(x, ty + h1 + UI.S(8), bw, UI.S(58)), xs, ys, c, double.NaN);
-            double d = Math.Round(z - a); Mal.Zeile(g, (d == 0 ? "unverändert" : (d > 0 ? "+" : "\u2212") + Mal.Zahl(Math.Abs(d), 0) + " " + e[i]) + " seit " + DatumKurz(((DbEntry)k[q][3]).Datum).Split(' ')[0] + (i == 2 ? ", geschätzt" : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1); l.Treffer(r, "", n[i] + (i == 2 ? ", geschätzt an der Steckdose" : ", höchste Temperatur") + ", in allen Läufen mit diesem Wert.", null);
+            double d = Math.Round(z - a); Mal.Zeile(g, (d == 0 ? "unverändert" : (d > 0 ? "+" : "\u2212") + Mal.Zahl(Math.Abs(d), 0) + " " + e[i]) + " seit " + DatumKurz(((DbEntry)k[q][3]).Datum).Split(' ')[0] + (i == 2 ? ", geschätzt" : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, r.Bottom - UI.S(32), bw, UI.S(20)), -1); l.Treffer(r, "", n[i] + (i == 2 ? ", geschätzt an der Steckdose" : ", höchste Temperatur") + ", in allen Prüfungen mit diesem Wert.", null);
         }
         return kh + gap;
     }
@@ -20272,7 +20342,7 @@ public partial class DiagGui
     {
         const int MAX = 40; int n = Math.Min(MAX, alle.Count), zh = UI.S(42), p = UI.S(18), hk = UI.S(36); Rectangle r = new Rectangle(0, y, w, hk + n * zh + UI.S(12) + (alle.Count > MAX ? UI.S(26) : 0)); Mal.Karte(g, r);
         int b = w - 2 * p, wD = UI.S(130), wP = UI.S(76), wA = UI.S(80), wB = UI.S(120), wO = UI.S(80), x0 = r.X + p, xP = x0 + wD, xA = xP + wP, xB = xA + wA + UI.S(18), xG = xB + wB, wG = b - wD - wP - wA - UI.S(18) - wB - wO; Font f = Mal.F(9f, true); int ky = y + UI.S(4);
-        Mal.Zeile(g, "Lauf", f, UI.Muted, new Rectangle(x0, ky, wD, hk - UI.S(4)), -1); Mal.Zeile(g, "Punkte", f, UI.Muted, new Rectangle(xP, ky, wP, hk - UI.S(4)), 1); Mal.Zeile(g, "Abstand", f, UI.Muted, new Rectangle(xA, ky, wA, hk - UI.S(4)), 1); Mal.Zeile(g, "Befunde", f, UI.Muted, new Rectangle(xB, ky, wB, hk - UI.S(4)), -1); Mal.Zeile(g, "Geändert seit dem Lauf davor", f, UI.Muted, new Rectangle(xG, ky, wG, hk - UI.S(4)), -1);
+        Mal.Zeile(g, "Prüfung", f, UI.Muted, new Rectangle(x0, ky, wD, hk - UI.S(4)), -1); Mal.Zeile(g, "Punkte", f, UI.Muted, new Rectangle(xP, ky, wP, hk - UI.S(4)), 1); Mal.Zeile(g, "Abstand", f, UI.Muted, new Rectangle(xA, ky, wA, hk - UI.S(4)), 1); Mal.Zeile(g, "Befunde", f, UI.Muted, new Rectangle(xB, ky, wB, hk - UI.S(4)), -1); Mal.Zeile(g, "Geändert seit der Prüfung davor", f, UI.Muted, new Rectangle(xG, ky, wG, hk - UI.S(4)), -1);
         int zy = y + hk;
         for (int k = alle.Count - 1; k >= alle.Count - n; k--)
         {
@@ -20283,10 +20353,10 @@ public partial class DiagGui
             if (e.OverallScore > 0 && vorB != null) Mal.Zeile(g, Mal.Abstand(e.OverallScore, vorB.OverallScore), Mal.F(9.5f, false), UI.Muted, new Rectangle(xA, zy, wA, zh), 1);
             string bt = "", bs = ""; if (e.NK > 0) { bt = e.NK + " kritisch"; bs = "crit"; } else if (e.NW > 0) { bt = e.NW == 1 ? "1 Warnung" : e.NW + " Warnungen"; bs = "warn"; } else if (e.NK == 0) { bt = "keine"; bs = "ok"; }
             if (bt.Length > 0) { Size m = Mal.PilleMass(g, bt); Mal.Pille(g, bt, bs, xB, zy + (zh - m.Height) / 2); }
-            List<string[]> a = k > 0 ? LaufAenderungen(alle[k - 1], e) : new List<string[]>(); string gt = ""; foreach (string[] q in a) gt += (gt.Length > 0 ? ", " : "") + q[1]; if (gt.Length == 0) gt = k == 0 ? "erster Lauf" : "keine Änderung erfasst";
+            List<string[]> a = k > 0 ? LaufAenderungen(alle[k - 1], e) : new List<string[]>(); string gt = ""; foreach (string[] q in a) gt += (gt.Length > 0 ? ", " : "") + q[1]; if (gt.Length == 0) gt = k == 0 ? "erste Prüfung" : "keine Änderung erfasst";
             Mal.Zeile(g, gt, Mal.F(9.5f, false), a.Count > 0 ? UI.Text : UI.Muted, new Rectangle(xG, zy, wG, zh), -1);
             Mal.Zeile(g, an ? "gezeigt" : "Öffnen", Mal.F(9.5f, false), an ? UI.Muted : UI.Accent, new Rectangle(r.Right - p - wO, zy, wO, zh), 1);
-            l.Treffer(z, "Lauf " + k, ModuleKurz(e.Module) + ". " + gt + "." + (an ? "" : " Öffnet diesen Lauf."), an ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); }); zy += zh;
+            l.Treffer(z, "Prüfung " + k, ModuleKurz(e.Module) + ". " + gt + "." + (an ? "" : " Öffnet diese Prüfung."), an ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); }); zy += zh;
         }
         if (alle.Count > MAX) Mal.Zeile(g, String.Format("und {0} ältere, siehe Geräteliste", alle.Count - MAX), Mal.F(9f, false), UI.Muted, new Rectangle(x0, zy, b, UI.S(26)), -1);
         return r.Height;
@@ -20365,7 +20435,7 @@ public partial class DiagGui
     int MaleDetails(Leinwand l, Graphics g, int w)
     {
         int gap = UI.S(14), y = 0; LaufBericht b = erg.Bericht;
-        if (DetailAnzahl == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(120)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Details", ""), erg.Ordner.Length == 0 ? "Der Berichtsordner dieses Laufs ist auf diesem Datenträger nicht vorhanden. Gezeigt werden kann nur, was in der Datenbank steht (Übersicht, Messwerte, Verlauf)." : "Im Berichtsordner liegt kein Textbericht und keine KI-Datei. Der HTML-Bericht ist über Weitergeben erreichbar."); return k.Bottom; }
+        if (DetailAnzahl == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(120)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Details", ""), erg.Ordner.Length == 0 ? "Der Berichtsordner dieser Prüfung ist auf diesem Datenträger nicht vorhanden. Gezeigt werden kann nur, was in der Datenbank steht (Übersicht, Messwerte, Verlauf)." : "Im Berichtsordner liegen weder Textbericht noch KI-Datei. Der HTML-Bericht ist über Exportieren erreichbar."); return k.Bottom; }
         List<KeyValuePair<string, int>> mz = ModulZeiten(b); if (b.Zeiten.Count > 0 && mz.Count > 0) y += MaleAblauf(l, g, w, mz) + gap;
 
         List<int> folge = DetailFolge(); int n = folge.Count; if (ergAbschnitt < 0) ergAbschnitt = folge[0]; ergAbschnitt = Math.Min(n - 1, ergAbschnitt); int a = ergAbschnitt; string titel = DetailTitel(a);
@@ -20394,7 +20464,7 @@ public partial class DiagGui
         int ty = y + UI.S(16), kb = 0;
         if (roh.Length > 0) { string t = ergRohtext ? "Aufbereitet anzeigen" : "Rohtext anzeigen"; kb = Mal.Breite(g, t, Mal.F(9.75f, false)) + UI.S(30); Diagramm.Knopf(l, g, t, rechts.Right - p - kb, y + UI.S(12), false, "Rohtext", ergRohtext ? "Zeigt den Abschnitt wieder als Tabellen und Kacheln." : "Zeigt den Abschnitt als Text, wie er im Bericht steht, zum Markieren und Kopieren.", delegate { ergRohtext = !ergRohtext; OrdneErgebnis(true); }); }
         Mal.Zeile(g, titel, Mal.F(12f, true), UI.Text, new Rectangle(x0 + p, ty, rw - 2 * p - kb - UI.S(10), UI.S(26)), -1);
-        if (b.Anonym) Mal.Zeile(g, "Namen und Seriennummern stehen als Platzhalter, weil die Zuordnung zu diesem Lauf fehlt.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
+        if (b.Anonym) Mal.Zeile(g, "Namen und Seriennummern stehen als Platzhalter, weil die Zuordnung zu dieser Prüfung fehlt.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
         if (ergRohtext)
         {
             ergRohPlatz = new Rectangle(x0 + p + UI.S(8), y + kopf + UI.S(8), rw - 2 * p - UI.S(16), h - kopf - p - UI.S(16)); Mal.Flaeche(g, new Rectangle(x0 + p, y + kopf, rw - 2 * p, h - kopf - p), Mal.Grund, 6);
@@ -20499,7 +20569,7 @@ public partial class DiagGui
     static readonly string[][] steckGruppen = new string[][] {
         new string[] { "Gerät", "Computer", "System", "Mainboard", "BIOS/UEFI", "Prozessor", "Arbeitsspeicher", "Grafik", "Datenträger", "Akku" },
         new string[] { "Windows", "Betriebssystem", "Windows installiert", "Aktivierung", "Sicherheit", "Laufzeit", "Systemstart", "Zuverlässigkeit" },
-        new string[] { "Messung", "Erstellt", "Module", "Risikostufe", "Ergebnis", "Stromverbrauch (Peak)", "Ablauf", "Prüfungen", "Standby", "Standby-Sperre" } };
+        new string[] { "Messung", "Erstellt", "Module", "Risikostufe", "Ergebnis", "Stromverbrauch (Peak)", "Ablauf", "Prüfungen", "Prüfpunkte", "Standby", "Standby-Sperre" } };
     int MaleSteckbrief(Leinwand l, Graphics g, int x, int y, int w)
     {
         int y0 = y; List<string[]> alle = new List<string[]>();
@@ -20599,7 +20669,7 @@ public partial class DiagGui
     int MaleTests(Leinwand l, Graphics g, int x, int y, int w)
     {
         int y0 = y, zh = UI.S(34); List<string[]> t = erg.Bericht.Tests; int ok = 0; foreach (string[] z in t) if (z[1] == "OK" || z[1].StartsWith("Bestanden", StringComparison.OrdinalIgnoreCase)) ok++;
-        y += Mal.Absatz(g, String.Format("{0} Prüfungen, davon {1} ohne Beanstandung.", t.Count, ok), Mal.F(9.5f, false), UI.Muted, x, y, w, 0) + UI.S(8); int wn = w * 34 / 100, wp = UI.S(130);
+        y += Mal.Absatz(g, String.Format("{0} Prüfpunkte, davon {1} ohne Beanstandung.", t.Count, ok), Mal.F(9.5f, false), UI.Muted, x, y, w, 0) + UI.S(8); int wn = w * 34 / 100, wp = UI.S(130);
         foreach (string[] z in t)
         {
             using (Pen p = new Pen(UI.Line)) g.DrawLine(p, x, y, x + w, y); string s = z[1].ToUpperInvariant(), st = s == "OK" || s.StartsWith("BESTANDEN", StringComparison.Ordinal) ? "ok" : s.StartsWith("FEHL", StringComparison.Ordinal) || s.StartsWith("KRIT", StringComparison.Ordinal) ? "crit" : s.StartsWith("WARN", StringComparison.Ordinal) || s.StartsWith("AUFF", StringComparison.Ordinal) ? "warn" : "skip";
@@ -20656,15 +20726,15 @@ public partial class DiagGui
     {
         vglSeite = new Panel(); vglSeite.BackColor = UI.Bg; vglSeite.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
         lblVglTitel = Lbl("Vergleich", UI.SchriftTitel, true, UI.Text); lblVglMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblVglMeta.AutoSize = false; lblVglMeta.AutoEllipsis = true; lblVglMeta.TextAlign = ContentAlignment.MiddleLeft;
-        btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt den neuesten Lauf eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
-        btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { OeffneGeraete(); }; Tip(btnVglWahl, "Öffnet die Geräteliste: Jeder angehakte Lauf steht im Vergleich.");
+        btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt die neueste Prüfung eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
+        btnVglWahl = UI.Secondary("Prüfungen wählen ..."); btnVglWahl.Click += delegate { OeffneGeraete(); }; Tip(btnVglWahl, "Öffnet die Geräteliste: Jede ausgewählte Prüfung steht im Vergleich.");
         btnVglWeiter = UI.Secondary("HTML-Dashboard"); btnVglWeiter.Click += delegate { List<string> p = new List<string>(); foreach (DbEntry e in vglLaeufe) p.Add(e.Path); HtmlDashboard(p, false); };
-        Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Weitergeben oder für mehr als sechs Läufe.");
+        Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Speichern oder für mehr als sechs Prüfungen.");
         foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglPlus, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
         vglReiter = new ReiterLeiste(); vglReiter.BackColor = UI.Bg; vglReiter.Tipp = tip;
-        foreach (string[] x in new string[][] { new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Hauptwerte und Eignung nach Einsatz." }, new string[] { "Messwerte", UI.IcoSpeed, "Alle Messwerte nebeneinander, mit Abstand zur Basis und Bestwert." }, new string[] { "Sensoren", UI.IcoSens, "Temperatur, Leistung und Takt aller Läufe in gemeinsamen Diagrammen." }, new string[] { "Hardware", UI.IcoDiag, "Ausstattung und Windows im direkten Vergleich." }, new string[] { "Befunde", UI.IcoWarnung, "Welcher Befund bei welchem Lauf vorkommt." } }) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; vglReiter.Alle.Add(t); }
+        foreach (string[] x in new string[][] { new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Hauptwerte und Eignung nach Einsatz." }, new string[] { "Messwerte", UI.IcoSpeed, "Alle Messwerte nebeneinander, mit Abstand zur Basis und Bestwert." }, new string[] { "Sensoren", UI.IcoSens, "Temperatur, Leistung und Takt aller Prüfungen in gemeinsamen Diagrammen." }, new string[] { "Hardware", UI.IcoDiag, "Ausstattung und Windows im direkten Vergleich." }, new string[] { "Befunde", UI.IcoWarnung, "Welcher Befund bei welcher Prüfung vorkommt." } }) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; vglReiter.Alle.Add(t); }
         Tip(vglReiter, "Ansichten des Vergleichs. Mit den Pfeiltasten wechseln."); vglReiter.Gewaehlt += delegate { if (curPage == vergleichPage) content.AutoScrollPosition = new Point(0, 0); OrdneVergleich(true); }; vglSeite.Controls.Add(vglReiter);
-        vglFlaeche = new Leinwand(); vglFlaeche.BackColor = UI.Bg; vglFlaeche.Tipp = tip; vglFlaeche.AccessibleName = "Vergleich"; vglFlaeche.Zeichner = MaleVergleich; Tip(vglFlaeche, "Vergleich der gewählten Läufe."); vglSeite.Controls.Add(vglFlaeche);
+        vglFlaeche = new Leinwand(); vglFlaeche.BackColor = UI.Bg; vglFlaeche.Tipp = tip; vglFlaeche.AccessibleName = "Vergleich"; vglFlaeche.Zeichner = MaleVergleich; Tip(vglFlaeche, "Vergleich der gewählten Prüfungen."); vglSeite.Controls.Add(vglFlaeche);
         if (content != null) content.ClientSizeChanged += delegate { if (curPage == vergleichPage) OrdneVergleich(false); };
         return vglSeite;
     }
@@ -20695,7 +20765,7 @@ public partial class DiagGui
         List<DbEntry> r = new List<DbEntry>(); foreach (DbEntry e in l) if (e != null && e.HasBench && !r.Contains(e)) r.Add(e);
         if (r.Count < 2) { DbEntry eigen = null; foreach (DbEntry e in LaeufeVon(GetCurrentPcLastRun())) if (e.HasBench) eigen = e; if (eigen != null && !r.Contains(eigen)) r.Insert(0, eigen); }
         if (r.Count < 2) foreach (DbEntry e in NeuesteJeGeraet()) { if (r.Count >= 4) break; bool da = false; foreach (DbEntry x in r) if (x.GeraetKey == e.GeraetKey) da = true; if (!da) r.Add(e); }
-        if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keinen Lauf mit Benchmark.", "Vergleich", this); return; }
+        if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keine Prüfung mit Benchmark.", "Vergleich", this); return; }
         SetzeVergleich(r, true);
     }
 
@@ -20726,7 +20796,7 @@ public partial class DiagGui
     {
         List<string> weg = new List<string>(); foreach (string k in vglFarben.Keys) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.Path == k; if (!da) weg.Add(k); } foreach (string k in weg) vglFarben.Remove(k);
         foreach (DbEntry x in vglLaeufe) if (!vglFarben.ContainsKey(x.Path)) { int f = 0; while (vglFarben.ContainsValue(f)) f++; vglFarben[x.Path] = f; }
-        int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Lauf, weitere über Hinzufügen" : n + " Läufe, 100 % = " + VglName(0));
+        int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Prüfungen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Prüfung, weitere über Hinzufügen" : n + " Prüfungen, 100 % = " + VglName(0));
         // Haken der Geräteliste und Läufe des Vergleichs sind dasselbe; nur über die Grenze hinaus angehakte bleiben zusätzlich stehen
         if (vglGewaehlt <= n) dbHaken.Clear(); foreach (DbEntry x in vglLaeufe) dbHaken.Add(x.Path);
         btnVglPlus.Enabled = n < Mal.ReihenMax; if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
@@ -20745,7 +20815,7 @@ public partial class DiagGui
         foreach (DbEntry e in NeuesteJeGeraet()) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.GeraetKey == e.GeraetKey; if (da || n >= 25) continue; DbEntry ziel = e; m.MenuItems.Add(new MenuItem(e.DisplayName + "   " + DbEntry.CleanCpuName(e.Cpu) + "   " + DatumKurz(e.Datum), delegate { VglDazu(ziel); })); n++; }
         MenuItem r = new MenuItem("Referenz"); foreach (DbEntry e in db) if (e.IsReference && e.HasBench && !vglLaeufe.Contains(e)) { DbEntry ziel = e; r.MenuItems.Add(new MenuItem(e.DisplayName, delegate { VglDazu(ziel); })); }
         if (r.MenuItems.Count > 0) { if (n > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(r); }
-        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Geräteliste wählen ...", delegate { OeffneGeraete(); })); return m;
+        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmte Prüfung in der Geräteliste wählen ...", delegate { OeffneGeraete(); })); return m;
     }
 
     // Neuester Lauf mit Benchmark je Gerät, zuletzt gemessene zuerst
@@ -20783,9 +20853,9 @@ public partial class DiagGui
             int x = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + UI.S(4) + (kh - fuss - h1 - h2 - 2 * h3) / 2;
             Mal.Zeile(g, VglName(i), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1); ty += h1; string z = e.OverallScore > 0 ? Mal.Zahl(e.OverallScore, 0) : "ohne"; int zw = Mal.Text(g, z, Mal.F(14f, true), UI.Text, x, ty); Mal.Text(g, "Punkte", Mal.F(9f, false), UI.Muted, x + zw + UI.S(6), ty + h2 - h3 - UI.S(2)); ty += h2;
             Mal.Zeile(g, DbEntry.CleanCpuName(e.Cpu) + (e.Gpu.Length > 0 ? ", " + GpuKurz(e.Gpu) : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, tw, h3), -1); Mal.Zeile(g, e.IsReference ? "Referenz" : DatumKurz(e.Datum), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h3, tw, h3), -1);
-            l.Treffer(new Rectangle(r.X, r.Y, r.Width, kh - fuss), "Lauf " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diesen Lauf."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
-            int nr = i, fy = r.Bottom - fuss + UI.S(4); if (i == 0) Mal.Text(g, "Basis, 100 %", Mal.F(9f, true), UI.Text, x, fy); else { int bw0 = Mal.Breite(g, "Als Basis", Mal.F(9f, false)); Diagramm.Verweis(l, g, "Als Basis", x + bw0, fy, "Basis " + i, "Rechnet alle Prozentwerte gegenüber diesem Lauf.", delegate { VglBasis(nr); }); }
-            if (n > 1) Diagramm.Verweis(l, g, "Entfernen", r.Right - UI.S(14), fy, "Entfernen " + i, "Nimmt den Lauf aus dem Vergleich. In der Datenbank bleibt er erhalten.", delegate { VglEntfernen(nr); });
+            l.Treffer(new Rectangle(r.X, r.Y, r.Width, kh - fuss), "Prüfung " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diese Prüfung."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
+            int nr = i, fy = r.Bottom - fuss + UI.S(4); if (i == 0) Mal.Text(g, "Basis, 100 %", Mal.F(9f, true), UI.Text, x, fy); else { int bw0 = Mal.Breite(g, "Als Basis", Mal.F(9f, false)); Diagramm.Verweis(l, g, "Als Basis", x + bw0, fy, "Basis " + i, "Rechnet alle Prozentwerte gegenüber dieser Prüfung.", delegate { VglBasis(nr); }); }
+            if (n > 1) Diagramm.Verweis(l, g, "Entfernen", r.Right - UI.S(14), fy, "Entfernen " + i, "Entfernt die Prüfung aus dem Vergleich. In der Datenbank bleibt sie erhalten.", delegate { VglEntfernen(nr); });
         }
         y += ((n + sp - 1) / sp) * (kh + gap);
 
@@ -20886,7 +20956,7 @@ public partial class DiagGui
 
     int MaleVglMesswerte(Leinwand l, Graphics g, int w)
     {
-        int n = vglLaeufe.Count, gap = UI.S(14), y = 0, zh = UI.S(46), kopf = UI.S(30); Rectangle a = Diagramm.Wahl(l, g, "Alle Messwerte", !vglNurAbweichung, 0, 0, "Alle Messwerte", "Zeigt jeden Messwert.", delegate { vglNurAbweichung = false; OrdneVergleich(true); }); a = Diagramm.Wahl(l, g, "Nur Unterschiede ab 10 %", vglNurAbweichung, a.Right + UI.S(8), 0, "Nur Unterschiede", "Blendet Zeilen aus, in denen alle Läufe weniger als 10 % auseinanderliegen.", delegate { vglNurAbweichung = true; OrdneVergleich(true); });
+        int n = vglLaeufe.Count, gap = UI.S(14), y = 0, zh = UI.S(46), kopf = UI.S(30); Rectangle a = Diagramm.Wahl(l, g, "Alle Messwerte", !vglNurAbweichung, 0, 0, "Alle Messwerte", "Zeigt jeden Messwert.", delegate { vglNurAbweichung = false; OrdneVergleich(true); }); a = Diagramm.Wahl(l, g, "Nur Unterschiede ab 10 %", vglNurAbweichung, a.Right + UI.S(8), 0, "Nur Unterschiede", "Blendet Zeilen aus, in denen alle Prüfungen weniger als 10 % auseinanderliegen.", delegate { vglNurAbweichung = true; OrdneVergleich(true); });
         Mal.Zeile(g, w > UI.S(820) ? "Balken: Anteil am besten Wert. Grün hinterlegt: bester Wert. Prozent: Abstand zur Basis" : "Grün hinterlegt: bester Wert", Mal.F(9f, false), UI.Muted, new Rectangle(a.Right + UI.S(12), 0, w - a.Right - UI.S(12), a.Height), 1); y = a.Height + gap; int gezeigt = 0;
         foreach (KeyValuePair<string, List<object>> gr in VglTabelle())
         {
@@ -20916,7 +20986,7 @@ public partial class DiagGui
             }
             y += k.Height + gap;
         }
-        if (gezeigt == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), vglNurAbweichung ? "Kein Messwert liegt 10 % oder mehr auseinander." : "Diese Läufe enthalten keine Messwerte."); y += k.Height + gap; }
+        if (gezeigt == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), vglNurAbweichung ? "Kein Messwert liegt 10 % oder mehr auseinander." : "Diese Prüfungen enthalten keine Messwerte."); y += k.Height + gap; }
         return y - gap;
     }
 
@@ -20931,9 +21001,9 @@ public partial class DiagGui
     int MaleVglSensoren(Leinwand l, Graphics g, int w)
     {
         int n = vglLaeufe.Count, gap = UI.S(14); BerichtVerlauf[] vl = new BerichtVerlauf[n], vb = new BerichtVerlauf[n]; bool hl = false, hb = false; for (int i = 0; i < n; i++) { LaufBericht b = VglDaten(i).Bericht; vl[i] = b.VerlaufLasttest; vb[i] = b.VerlaufBenchmark; hl |= vl[i].Anzahl > 1; hb |= vb[i].Anzahl > 1; }
-        if (!hl && !hb) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), "Zu keinem dieser Läufe sind Sensorkurven gespeichert."); return k.Bottom; }
+        if (!hl && !hb) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), "Zu keiner dieser Prüfungen sind Sensorkurven gespeichert."); return k.Bottom; }
         bool last = hl && (vglSensorLast || !hb); BerichtVerlauf[] v = last ? vl : vb; int x = 0, y = 0; Rectangle kn = Rectangle.Empty;
-        if (hl) { kn = Diagramm.Wahl(l, g, "Lasttest", last, x, 0, "Lasttest", "Kurven während des Lasttests.", delegate { vglSensorLast = true; OrdneVergleich(true); }); x = kn.Right + UI.S(8); } if (hb) kn = Diagramm.Wahl(l, g, "Benchmark", !last, x, 0, "Benchmark", "Kurven während des Benchmarks. Die Abschnitte sind je Lauf verschieden lang.", delegate { vglSensorLast = false; OrdneVergleich(true); });
+        if (hl) { kn = Diagramm.Wahl(l, g, "Lasttest", last, x, 0, "Lasttest", "Kurven während des Lasttests.", delegate { vglSensorLast = true; OrdneVergleich(true); }); x = kn.Right + UI.S(8); } if (hb) kn = Diagramm.Wahl(l, g, "Benchmark", !last, x, 0, "Benchmark", "Kurven während des Benchmarks. Die Abschnitte sind je Prüfung verschieden lang.", delegate { vglSensorLast = false; OrdneVergleich(true); });
         string ohne = ""; double ende = 0; for (int i = 0; i < n; i++) if (v[i].Anzahl > 1) ende = Math.Max(ende, v[i].T[v[i].Anzahl - 1] - v[i].T[0]); else ohne += (ohne.Length > 0 ? ", " : "") + VglName(i);
         Mal.Zeile(g, ohne.Length > 0 ? "Ohne Kurven: " + ohne : "Zeit ab Beginn der Messung", Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), 0, w - kn.Right - UI.S(12), kn.Height), 1); y = kn.Height + gap;
         // Farben der Läufe einmal oben, damit die Diagramme ohne eigene Legende auskommen
@@ -20989,9 +21059,9 @@ public partial class DiagGui
         }
         List<object[]> z = new List<object[]>(); foreach (string s in folge) { BefundInfo erster = null; int zahl = 0, rang = 9; foreach (BefundInfo b in alle[s]) if (b != null) { zahl++; int r = b.Stufe == "KRITISCH" ? 0 : b.Stufe == "WARNUNG" ? 1 : 2; if (r < rang) { rang = r; erster = b; } } if (rang == 2) hinweise++; if (rang < 2 || vglMitHinweisen) z.Add(new object[] { rang * 100 - zahl, z.Count, erster, alle[s] }); }
         z.Sort(delegate(object[] a, object[] b) { int c = ((int)a[0]).CompareTo((int)b[0]); return c != 0 ? c : ((int)a[1]).CompareTo((int)b[1]); });
-        Rectangle kn = Diagramm.Wahl(l, g, "Kritisch und Warnungen", !vglMitHinweisen, 0, 0, "Ohne Hinweise", "Zeigt nur Befunde, bei denen etwas zu tun ist.", delegate { vglMitHinweisen = false; OrdneVergleich(true); }); if (hinweise > 0) kn = Diagramm.Wahl(l, g, "Mit " + hinweise + " Hinweisen", vglMitHinweisen, kn.Right + UI.S(8), 0, "Mit Hinweisen", "Zeigt auch reine Hinweise.", delegate { vglMitHinweisen = true; OrdneVergleich(true); });
+        Rectangle kn = Diagramm.Wahl(l, g, "Kritisch und Warnungen", !vglMitHinweisen, 0, 0, "Ohne Hinweise", "Zeigt nur Befunde mit Handlungsbedarf.", delegate { vglMitHinweisen = false; OrdneVergleich(true); }); if (hinweise > 0) kn = Diagramm.Wahl(l, g, "Mit " + hinweise + " Hinweisen", vglMitHinweisen, kn.Right + UI.S(8), 0, "Mit Hinweisen", "Zeigt auch reine Hinweise.", delegate { vglMitHinweisen = true; OrdneVergleich(true); });
         if (ohne.Length > 0) Mal.Zeile(g, "Ohne gespeicherte Befunde: " + ohne, Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), 0, w - kn.Right - UI.S(12), kn.Height), 1); int y = kn.Height + gap;
-        if (z.Count == 0) { Rectangle k0 = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k0, "Befunde", ""), alle.Count > 0 ? "Keine kritischen Befunde und keine Warnungen." : "Zu diesen Läufen sind keine Befunde gespeichert."); return k0.Bottom; }
+        if (z.Count == 0) { Rectangle k0 = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k0, "Befunde", ""), alle.Count > 0 ? "Keine kritischen Befunde und keine Warnungen." : "Zu diesen Prüfungen sind keine Befunde gespeichert."); return k0.Bottom; }
         int p = UI.S(18), ws = Math.Min(UI.S(130), (w - 2 * p) * 60 / 100 / n), w0 = w - 2 * p - n * ws, zh = UI.S(46), kopf = UI.S(34); Rectangle k = new Rectangle(0, y, w, UI.S(8) + kopf + z.Count * zh + UI.S(8)); Mal.Karte(g, k); int zy = y + UI.S(8); MaleVglKopf(l, g, "Befund", p, zy, w0, ws, kopf, false); zy += kopf;
         foreach (object[] o in z)
         {
@@ -21018,10 +21088,10 @@ public partial class DiagGui
     {
         List<WeitergabeArt> r = new List<WeitergabeArt>(); if (erg == null) return r; string txt = erg.Ordner.Length > 0 ? System.IO.Path.Combine(erg.Ordner, "Diagnosebericht.txt") : "", stamm = System.Text.RegularExpressions.Regex.Replace(erg.Name, @"[^\w\-]+", "_").Trim('_') + "_" + DatumVon(erg.Datum).ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
         string offen = "Enthält Namen von PC und Benutzer sowie Seriennummern."; WeitergabeArt a;
-        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zum Mitgeben und Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; string n = erg.Name; a.Erzeuge = delegate { return BerichtHtml.Erzeuge(b, n); }; } a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zur Weitergabe und zum Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; string n = erg.Name; a.Erzeuge = delegate { return BerichtHtml.Erzeuge(b, n); }; } a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
         a = new WeitergabeArt(); a.Titel = "Bericht (Text)"; a.Kurz = "Für Ticket oder E-Mail"; a.Symbol = "\uE8E4"; a.Datei = File.Exists(txt) ? txt : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; a.Erzeuge = delegate { return b.Rohtext.Replace("\r\n", "\n").Replace("\n", "\r\n"); }; } a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".txt"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "Laufdatei"; a.Kurz = "Alles, auch für eine KI"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Eine Datei mit Bericht, Rohdaten und Auftrag für ein KI-Modell. Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, außer die Einstellung dafür war beim Lauf ausgeschaltet."; a.Vorschlag = erg.Ki.Length > 0 && System.IO.Path.GetFileName(erg.Ki).StartsWith("Lauf_", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(erg.Ki) : "KI-Analyse_" + stamm + ".txt"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "Lauf als Paket"; a.Kurz = "Für ein anderes Minibench"; a.Symbol = "\uE7B8"; a.Datei = erg.Eintrag != null && File.Exists(erg.Eintrag.Path) ? erg.Eintrag.Path : Directory.Exists(erg.Ordner) ? erg.Ordner : ""; a.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip"; a.Privat = "Datenbankeintrag und Berichtsordner. " + offen; a.Vorschlag = stamm + ".minibench"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Ergebnisdatei"; a.Kurz = "Vollständig, für KI-Auswertung"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Eine Datei mit Bericht, Rohdaten und Auftrag für ein KI-Modell. Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, sofern die Anonymisierung bei der Prüfung eingeschaltet war."; a.Vorschlag = erg.Ki.Length > 0 && System.IO.Path.GetFileName(erg.Ki).StartsWith("Lauf_", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(erg.Ki) : "KI-Analyse_" + stamm + ".txt"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Minibench-Paket"; a.Kurz = "Import in eine andere Installation"; a.Symbol = "\uE7B8"; a.Datei = erg.Eintrag != null && File.Exists(erg.Eintrag.Path) ? erg.Eintrag.Path : Directory.Exists(erg.Ordner) ? erg.Ordner : ""; a.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip"; a.Privat = "Datenbankeintrag und Berichtsordner. " + offen; a.Vorschlag = stamm + ".minibench"; r.Add(a);
         return r;
     }
 
@@ -21030,12 +21100,12 @@ public partial class DiagGui
     internal Form BaueWeitergeben()
     {
         List<WeitergabeArt> arten = Weitergaben(); int wahl = 0; for (int i = arten.Count - 1; i >= 0; i--) if (arten[i].Da) wahl = i;
-        Form f = new Form(); f.Text = "Lauf weitergeben"; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.CenterParent; f.Font = new Font("Segoe UI", UI.SchriftText); f.ClientSize = new Size(UI.S(800), UI.S(448));
-        Leinwand l = new Leinwand(); l.Name = "Weitergeben"; l.BackColor = UI.Bg; l.Tipp = tip; l.AccessibleName = "Art der Weitergabe"; l.Bounds = new Rectangle(0, 0, f.ClientSize.Width, UI.S(384));
+        Form f = new Form(); f.Text = "Prüfung exportieren"; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.CenterParent; f.Font = new Font("Segoe UI", UI.SchriftText); f.ClientSize = new Size(UI.S(800), UI.S(448));
+        Leinwand l = new Leinwand(); l.Name = "Weitergeben"; l.BackColor = UI.Bg; l.Tipp = tip; l.AccessibleName = "Exportformat"; l.Bounds = new Rectangle(0, 0, f.ClientSize.Width, UI.S(384));
         Panel rand = new Panel(); rand.Bounds = new Rectangle(0, l.Bottom, UI.S(270), f.ClientSize.Height - l.Bottom);     // linke Spalte neben den Knöpfen
-        Tip(l, "Art der Weitergabe wählen.");
+        Tip(l, "Exportformat wählen.");
         Button zu = UI.Secondary("Abbrechen"), auf = UI.Secondary("Im Browser öffnen"), sp = UI.Primary("Speichern unter ..."); zu.DialogResult = DialogResult.Cancel; f.CancelButton = zu;
-        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert die gewählte Fassung an einem Ort deiner Wahl. Die Laufdatei bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
+        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert das gewählte Format an einem frei wählbaren Ort. Die Ergebnisdatei bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
         Action knoepfe = delegate
         {
             WeitergabeArt a = arten[wahl]; auf.Text = wahl == 0 ? "Im Browser öffnen" : wahl == 3 ? "Ordner öffnen" : "Öffnen"; auf.Enabled = a.Da && (wahl != 3 || Directory.Exists(erg.Ordner)); sp.Enabled = a.Da; int x = f.ClientSize.Width - UI.S(24), y = UI.S(396);
@@ -21044,12 +21114,12 @@ public partial class DiagGui
         l.Zeichner = delegate(Leinwand z, Graphics g, int w)
         {
             int vw = UI.S(270), h = UI.S(384); Mal.Flaeche(g, new Rectangle(0, 0, vw, h), Mal.Grund, 0); MaleVorschau(g, new Rectangle(UI.S(36), UI.S(30), vw - UI.S(72), UI.S(270)), wahl); Mal.Zeile(g, "Schema: " + arten[wahl].Titel, Mal.F(9f, false), UI.Muted, new Rectangle(0, UI.S(312), vw, UI.S(20)), 0);
-            int x = vw + UI.S(26), b = w - x - UI.S(26), y = UI.S(22); y += Mal.Absatz(g, "Lauf weitergeben", Mal.F(14f, true), UI.Text, x, y, b, 1); Mal.Zeile(g, erg.Name + ", " + DatumKurz(erg.Datum), Mal.F(9.5f, false), UI.Muted, new Rectangle(x, y, b, UI.S(22)), -1); y += UI.S(34); int gap = UI.S(12), kw = (b - gap) / 2, kh = UI.S(104);
+            int x = vw + UI.S(26), b = w - x - UI.S(26), y = UI.S(22); y += Mal.Absatz(g, "Prüfung exportieren", Mal.F(14f, true), UI.Text, x, y, b, 1); Mal.Zeile(g, erg.Name + ", " + DatumKurz(erg.Datum), Mal.F(9.5f, false), UI.Muted, new Rectangle(x, y, b, UI.S(22)), -1); y += UI.S(34); int gap = UI.S(12), kw = (b - gap) / 2, kh = UI.S(104);
             for (int i = 0; i < arten.Count; i++)
             {
                 WeitergabeArt a = arten[i]; Rectangle r = new Rectangle(x + (i % 2) * (kw + gap), y + (i / 2) * (kh + gap), kw, kh); bool an = i == wahl; Mal.Flaeche(g, r, an ? UI.AccentSoft : UI.Panel, 10); Mal.Rand(g, r, an ? UI.Accent : UI.Line, 10, an ? UI.SF(2f) : 1f); Color c = a.Da ? UI.Accent : UI.Muted;
                 Mal.Symbol(g, a.Symbol, 15f, c, new Rectangle(r.X + UI.S(14), r.Y + UI.S(12), UI.S(26), UI.S(26))); Rectangle k = new Rectangle(r.Right - UI.S(30), r.Y + UI.S(14), UI.S(16), UI.S(16)); using (Pen p = new Pen(an ? UI.Accent : UI.Muted, UI.SF(1.5f))) g.DrawEllipse(p, k); if (an) Mal.Flaeche(g, Rectangle.Inflate(k, -UI.S(4), -UI.S(4)), UI.Accent, 20);
-                Mal.Zeile(g, a.Titel, Mal.F(10f, true), a.Da ? UI.Text : UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(46), kw - UI.S(28), UI.S(22)), -1); Mal.Zeile(g, a.Da ? a.Kurz : "für diesen Lauf nicht vorhanden", Mal.F(9f, false), UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(68), kw - UI.S(28), UI.S(20)), -1);
+                Mal.Zeile(g, a.Titel, Mal.F(10f, true), a.Da ? UI.Text : UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(46), kw - UI.S(28), UI.S(22)), -1); Mal.Zeile(g, a.Da ? a.Kurz : "für diese Prüfung nicht vorhanden", Mal.F(9f, false), UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(68), kw - UI.S(28), UI.S(20)), -1);
                 int ziel = i; Leinwand.Feld t = z.Treffer(r, "Art " + i, a.Titel + ". " + a.Privat, a.Da ? (Action)delegate { wahl = ziel; z.Neu(); knoepfe(); } : null); t.Radius = 10;
             }
             y += 2 * kh + gap + UI.S(14); Mal.Absatz(g, arten[wahl].Privat, Mal.F(9f, false), UI.Text, x, y, b, 3); return h;
@@ -21068,13 +21138,13 @@ public partial class DiagGui
             if (paket)
             {
                 f.Cursor = Cursors.WaitCursor; List<string> zeilen; string res = ""; try { res = RunHelper("-ExportLauf " + Q(a.Datei) + " -ExportZiel " + Q(d.FileName), out zeilen); } finally { f.Cursor = Cursors.Default; }
-                UI.Hinweis(zeilen.Count > 0 ? String.Join("\r\n", zeilen.ToArray()) : res.StartsWith("1") ? "Paket gespeichert." : "Das Paket konnte nicht gespeichert werden.", "Lauf weitergeben", f); return res.StartsWith("1");
+                UI.Hinweis(zeilen.Count > 0 ? String.Join("\r\n", zeilen.ToArray()) : res.StartsWith("1") ? "Paket gespeichert." : "Das Paket konnte nicht gespeichert werden.", "Prüfung exportieren", f); return res.StartsWith("1");
             }
-            if (a.Datei.Length == 0) { try { File.WriteAllText(d.FileName, a.Erzeuge(), new UTF8Encoding(true)); return true; } catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; } }
+            if (a.Datei.Length == 0) { try { File.WriteAllText(d.FileName, a.Erzeuge(), new UTF8Encoding(true)); return true; } catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Prüfung exportieren", f); return false; } }
             // Speichern über das Original im Berichtsordner würde es nur mit sich selbst überschreiben
             if (String.Equals(System.IO.Path.GetFullPath(d.FileName), System.IO.Path.GetFullPath(a.Datei), StringComparison.OrdinalIgnoreCase)) return true;
             try { File.Copy(a.Datei, d.FileName, true); return true; }
-            catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; }
+            catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Prüfung exportieren", f); return false; }
         }
     }
 
@@ -21082,7 +21152,7 @@ public partial class DiagGui
     string SchreibeAnsicht(string name, string inhalt)
     {
         try { string o = System.IO.Path.Combine(System.IO.Path.Combine(dataDir, "Cache"), "Ansicht"); Directory.CreateDirectory(o); string f = System.IO.Path.Combine(o, name); File.WriteAllText(f, inhalt, new UTF8Encoding(true)); return f; }
-        catch (Exception ex) { UI.Hinweis("Die Ansicht konnte nicht erstellt werden: " + ex.Message, "Lauf weitergeben", this); return ""; }
+        catch (Exception ex) { UI.Hinweis("Die Ansicht konnte nicht erstellt werden: " + ex.Message, "Prüfung exportieren", this); return ""; }
     }
 
     // Schematische Vorschau der Datei (kein Inhalt des Laufs)
@@ -21092,7 +21162,7 @@ public partial class DiagGui
         if (art == 3)
         {
             Rectangle k = new Rectangle(r.X + r.Width / 4, r.Y + r.Height / 4, r.Width / 2, r.Height * 2 / 5); Mal.Flaeche(g, k, Color.FromArgb(214, 178, 122), 4); Mal.Flaeche(g, new Rectangle(k.X, k.Y, k.Width, k.Height / 4), Color.FromArgb(190, 150, 92), 4); Mal.Flaeche(g, new Rectangle(k.X + k.Width / 2 - k.Width / 14, k.Y, k.Width / 7, k.Height / 2), Color.FromArgb(240, 226, 196), 2);
-            Mal.Zeile(g, "Laufdatei und", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Datenbankeintrag", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
+            Mal.Zeile(g, "Ergebnisdatei und", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Datenbankeintrag", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
         }
         double[] zl = new double[] { 1, 0.82, 0.93, 0.66, 1, 0.76, 0.9, 0.58, 0.97, 0.7, 0.88, 0.8, 0.95, 0.62 }; int zh = UI.S(5), za = UI.S(14);
         if (art == 0)
@@ -21729,7 +21799,7 @@ public class LaufBericht
             }
             catch { }
             // Angaben zum Lauf stehen nur im Kopf des Textberichts
-            string[] k = Rohtext.Replace("\r\n", "\n").Split('\n'); string[] nur = new string[] { "Erstellt", "Module", "Risikostufe", "Standby", "Ablauf", "Prüfungen" };
+            string[] k = Rohtext.Replace("\r\n", "\n").Split('\n'); string[] nur = new string[] { "Erstellt", "Module", "Risikostufe", "Standby", "Ablauf", "Prüfungen", "Prüfpunkte" };
             for (int i = 0; i < k.Length && i < 40 && !IstDoppelstrich(k[i]) && k[i].IndexOf("ERGEBNIS:", StringComparison.Ordinal) < 0; i++)
             {
                 List<string[]> x = new List<string[]>(); Zeile(x, k[i]); if (x.Count == 0 || Array.IndexOf(nur, x[0][0]) < 0) continue;
@@ -21839,7 +21909,7 @@ dl{display:grid;grid-template-columns:minmax(140px,240px) 1fr;gap:4px 18px;margi
     {
         StringBuilder s = new StringBuilder();
         s.Append("<!DOCTYPE html>\n<html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").Append(H("Leos Minibench: " + name + ", " + b.Start)).Append("</title><style>").Append(Stil).Append("</style></head><body><main>");
-        s.Append("<h1>").Append(H(name)).Append("</h1><div class=\"leise\">").Append(H("Lauf vom " + b.Start + (b.Ende.Length > 0 ? " bis " + b.Ende + " Uhr" : "") + (b.Module.Length > 0 ? ", " + b.Module : "") + (b.Version.Length > 0 ? ", Leos Minibench " + b.Version : ""))).Append("</div>");
+        s.Append("<h1>").Append(H(name)).Append("</h1><div class=\"leise\">").Append(H("Prüfung vom " + b.Start + (b.Ende.Length > 0 ? " bis " + b.Ende + " Uhr" : "") + (b.Module.Length > 0 ? ", " + b.Module : "") + (b.Version.Length > 0 ? ", Leos Minibench " + b.Version : ""))).Append("</div>");
         s.Append("<div class=\"zahlen\">");
         if (b.NK >= 0) { Zahl(s, b.NK.ToString(Inv), "kritisch"); Zahl(s, b.NW.ToString(Inv), b.NW == 1 ? "Warnung" : "Warnungen"); Zahl(s, b.NI.ToString(Inv), b.NI == 1 ? "Hinweis" : "Hinweise"); }
         foreach (string g in new string[] { "CPU", "GPU", "RAM", "Laufwerke" }) { double p; if (b.Gruppen.TryGetValue(g, out p)) Zahl(s, Mal.Zahl(p, 0) + " %", (g == "CPU" ? "Prozessor" : g == "GPU" ? "Grafik" : g == "RAM" ? "Arbeitsspeicher" : g) + " zur Referenz"); }
@@ -22018,8 +22088,8 @@ public class Verbrauch
         else { int riegel = Riegel(e.Ram); if (cpuLeer > 0) v.Schaetze(e, v.Leer, cpuLeer, Null(gpuLeer), gpu, riegel, true); if (cpuVoll > 0) v.Schaetze(e, v.Voll, cpuVoll, Null(gpuVoll), gpu, riegel, false); }
         // Nur mit eigenen Messwerten: Leerlauf braucht Prozessor und, falls vorhanden, Grafikkarte
         if (double.IsNaN(cpuLeer)) Fehlt(v.Leer, "Die Leistung des Prozessors im Leerlauf wurde nicht gemessen."); else if (karte && double.IsNaN(gpuLeer)) Fehlt(v.Leer, "Die Leistung der Grafikkarte im Leerlauf wurde nicht gemessen.");
-        if (double.IsNaN(cpuVoll)) Fehlt(v.Voll, "Die Leistung des Prozessors unter Last wurde nicht gemessen."); else if (!v.Voll.Da) Fehlt(v.Voll, "Zu diesem Lauf ist kein Verbrauch unter Last gespeichert.");
-        if (!v.Leer.Da && v.Leer.Grund.Length == 0) Fehlt(v.Leer, "Zu diesem Lauf ist kein Verbrauch im Leerlauf gespeichert.");
+        if (double.IsNaN(cpuVoll)) Fehlt(v.Voll, "Die Leistung des Prozessors unter Last wurde nicht gemessen."); else if (!v.Voll.Da) Fehlt(v.Voll, "Zu dieser Prüfung ist kein Verbrauch unter Last gespeichert.");
+        if (!v.Leer.Da && v.Leer.Grund.Length == 0) Fehlt(v.Leer, "Zu dieser Prüfung ist kein Verbrauch im Leerlauf gespeichert.");
         double mt = e.Get("CPU|MT"), fps = e.Get("GPU|REND"), s;
         if (mt > 0 && cpuVoll > 0) { s = e.FeldZahl("Sensoren.Verbrauch.Effizienz.CpuMT_PerWatt"); v.EffCpu = s > 0 ? s : Math.Round(mt / cpuVoll, 1); }
         // Bis v3.6x stand hier ein Wert in Punkten je Watt (über 10); er passt nicht zu Bildern je Watt
@@ -22249,7 +22319,7 @@ public partial class DiagGui
     {
         string n = erg != null && erg.HatVergleich ? erg.RefName : ""; int k = n.IndexOf(" (", StringComparison.Ordinal); if (k > 0) n = n.Substring(0, k); if (n.Length > 26) n = n.Substring(0, 25).TrimEnd() + "\u2026";
         string t = eng || n.Length == 0 ? (n.Length == 0 && !eng ? "Referenz wählen" : "Referenz") : "Referenz: " + n; SetText(btnErgRef, t + "  \u25BE");
-        Tip(btnErgRef, (erg != null && erg.HatVergleich && erg.RefName.Length > 0 ? "100 % = " + erg.RefName + ". " : "") + "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest. Gilt sofort und auch für die nächste Messung.");
+        Tip(btnErgRef, (erg != null && erg.HatVergleich && erg.RefName.Length > 0 ? "100 % = " + erg.RefName + ". " : "") + "Wählt, womit alle Prozentwerte verglichen werden, oder legt diese Prüfung als eigene Referenz fest. Gilt sofort und auch für die nächste Messung.");
     }
 
     internal ContextMenu ReferenzMenue()
@@ -22257,16 +22327,16 @@ public partial class DiagGui
         ContextMenu m = new ContextMenu(); if (erg == null) return m; DbEntry hier = erg.Eintrag;
         Action<Menu.MenuItemCollection, string, string, bool> wahl = delegate(Menu.MenuItemCollection ziel, string text, string w, bool da) { MenuItem i = new MenuItem(text, delegate { SetzeReferenz(w); }); i.RadioCheck = true; i.Checked = refWahl == w; i.Enabled = da; ziel.Add(i); };
         bool lauf = erg.PctLauf != null && erg.PctLauf.Count > 0;
-        wahl(m.MenuItems, lauf ? "Referenz der Messung: " + (erg.RefLauf.Length > 0 ? erg.RefLauf : "Name nicht gespeichert") : "Referenz der Messung: dieser Lauf wurde ohne Vergleich gemessen", REF_LAUF, true);
+        wahl(m.MenuItems, lauf ? "Referenz der Messung: " + (erg.RefLauf.Length > 0 ? erg.RefLauf : "Name nicht gespeichert") : "Referenz der Messung: diese Prüfung wurde ohne Vergleich gemessen", REF_LAUF, true);
         Referenz g = GespeicherteReferenz(IstNotebook(hier)), eigen = EigeneReferenz();
         wahl(m.MenuItems, eigen != null ? "Eigene Referenz: " + eigen.Name : g != null ? "Automatisch nach Gerät: " + g.Name : "Eigene Referenz: noch keine festgelegt", REF_GESPEICHERT, g != null);
         foreach (string[] x in refMediane) { Referenz r = LadeReferenz(x[1]); wahl(m.MenuItems, r != null ? r.Name + (r.Datum.Length >= 10 ? ", Stand " + DatumKurz(r.Datum) : "") : x[2] + ": noch nicht berechnet", x[0], r != null); }
-        MenuItem andere = new MenuItem("Anderes Gerät"), frueher = new MenuItem("Anderer Lauf dieses Geräts"); string key = hier != null ? hier.GeraetKey : "";
+        MenuItem andere = new MenuItem("Anderes Gerät"), frueher = new MenuItem("Andere Prüfung dieses Geräts"); string key = hier != null ? hier.GeraetKey : "";
         foreach (DbEntry e in NeuesteJeGeraet()) if (e.HasBench && e.GeraetKey != key && andere.MenuItems.Count < 40) wahl(andere.MenuItems, e.DisplayName + ", " + DbEntry.CleanCpuName(e.Cpu), e.Path, true);
         for (int i = erg.Laeufe.Count - 1; i >= 0 && frueher.MenuItems.Count < 25; i--) { DbEntry e = erg.Laeufe[i]; if (e.HasBench && (hier == null || e.Path != hier.Path)) wahl(frueher.MenuItems, DatumKurz(e.Datum) + (e.OverallScore > 0 ? "   " + e.OverallScore.ToString("N0", Mal.De) + " Punkte" : ""), e.Path, true); }
         foreach (MenuItem u in new MenuItem[] { andere, frueher }) { u.Enabled = u.MenuItems.Count > 0; foreach (MenuItem i in u.MenuItems) if (i.Checked) { u.Checked = true; u.RadioCheck = true; } m.MenuItems.Add(u); }
         m.MenuItems.Add("-");
-        MenuItem f = new MenuItem("Diesen Lauf als eigene Referenz festlegen ...", delegate { LegeReferenzFest(hier); }); f.Enabled = hier != null && hier.HasBench; m.MenuItems.Add(f);
+        MenuItem f = new MenuItem("Diese Prüfung als eigene Referenz festlegen ...", delegate { LegeReferenzFest(hier); }); f.Enabled = hier != null && hier.HasBench; m.MenuItems.Add(f);
         MenuItem a = new MenuItem("Eigene Referenz aufheben ...", delegate { HebeReferenzAuf(); }); a.Enabled = eigen != null; m.MenuItems.Add(a);
         m.MenuItems.Add(new MenuItem("Mediane neu berechnen ...", delegate { AktualisiereMedian(); }));
         return m;
@@ -22275,9 +22345,9 @@ public partial class DiagGui
 
     void LegeReferenzFest(DbEntry e)
     {
-        if (e == null || !e.HasBench) { UI.Hinweis("Dieser Lauf enthält keine Benchmarkwerte.", "Referenz festlegen", this); return; }
+        if (e == null || !e.HasBench) { UI.Hinweis("Diese Prüfung enthält keine Benchmarkwerte.", "Referenz festlegen", this); return; }
         Referenz alt = EigeneReferenz();
-        if (!UI.Ask(String.Format("{0} vom {1} als eigene Referenz (100 %) festlegen?\r\n\r\nAlle Prozentwerte beziehen sich danach auf diesen Lauf, auch bei der nächsten Messung.{2}", e.DisplayName, DatumKurz(e.Datum), alt != null ? "\r\nDie bisherige Referenz " + alt.Name + " kommt ins Archiv des Datenordners." : ""), "Referenz festlegen", this)) return;
+        if (!UI.Ask(String.Format("{0} vom {1} als eigene Referenz (100 %) festlegen?\r\n\r\nAlle Prozentwerte beziehen sich danach auf diese Prüfung, auch bei der nächsten Messung.{2}", e.DisplayName, DatumKurz(e.Datum), alt != null ? "\r\nDie bisherige Referenz " + alt.Name + " kommt ins Archiv des Datenordners." : ""), "Referenz festlegen", this)) return;
         string f = SpeichereReferenz(e); if (f.Length > 0) UI.Hinweis("Die Referenz konnte nicht gespeichert werden: " + f, "Referenz festlegen", this);
     }
     void HebeReferenzAuf()
@@ -22377,23 +22447,23 @@ public partial class DiagGui
         gerLeiste = new CardPanel(); gerLeiste.Padding = new Padding(0); gerLeiste.Width = UI.S(GerBreite); gerLeiste.Visible = false;
         gerStreifen = new GeraeteStreifen(); gerStreifen.Width = UI.S(GerStreifenBreite); gerStreifen.Dock = DockStyle.Left; gerStreifen.Visible = false;
         gerStreifen.Click += delegate { if (gerStand == GER_DARUEBER) { gerOffen = false; OrdneGeraete(); } else OeffneGeraete(); };
-        Tip(gerStreifen, "Öffnet die Liste aller Geräte und Läufe.");
+        Tip(gerStreifen, "Öffnet die Liste aller Geräte und Prüfungen.");
 
         lblGerTitel = Lbl("Geräte", 11.5f, true, UI.Text); lblGerAnzahl = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblGerAnzahl.AutoSize = false; lblGerAnzahl.AutoEllipsis = true; lblGerAnzahl.TextAlign = ContentAlignment.MiddleLeft;
         btnGerZu = UI.Secondary("\uE76B"); btnGerZu.Font = new Font(UI.SymbolFontFamily, 8.5f); btnGerZu.AutoSize = false; btnGerZu.Padding = new Padding(0); btnGerZu.AccessibleName = "Geräteliste einklappen";
         btnGerZu.Click += delegate { KlappeGeraeteZu(); }; Tip(btnGerZu, "Klappt die Geräteliste ein. Der Streifen am Rand öffnet sie wieder.");
         btnGerTabelle = UI.Secondary("Tabelle"); btnGerTabelle.Click += delegate { ShowPage(9); };
-        Tip(btnGerTabelle, "Zeigt alle Geräte und Läufe als breite Tabelle mit Messwerten, nach jeder Spalte sortierbar.");
+        Tip(btnGerTabelle, "Zeigt alle Geräte und Prüfungen als breite Tabelle mit Messwerten, nach jeder Spalte sortierbar.");
         btnGerVerwalten = UI.Secondary("Verwalten  \u25BE"); btnGerVerwalten.Click += delegate { VerwaltenMenue().Show(btnGerVerwalten, new Point(0, btnGerVerwalten.Height + UI.S(2))); };
-        Tip(btnGerVerwalten, "Läufe importieren, mit dem Netzlaufwerk abgleichen und aufräumen, Liste sortieren. Was einem Lauf gilt, steht im Kontextmenü der Liste (rechte Maustaste).");
+        Tip(btnGerVerwalten, "Prüfungen importieren, mit dem Netzlaufwerk abgleichen, aufräumen und die Liste sortieren. Aktionen für eine einzelne Prüfung stehen im Kontextmenü der Liste (rechte Maustaste).");
         foreach (Button b in new Button[] { btnGerTabelle, btnGerVerwalten }) { b.Font = new Font("Segoe UI", 9f); b.Padding = new Padding(UI.S(4), UI.S(1), UI.S(4), UI.S(1)); }
         txtGerSuche = new TextBox(); txtGerSuche.BorderStyle = BorderStyle.FixedSingle; txtGerSuche.BackColor = UI.Panel; txtGerSuche.ForeColor = UI.Text; txtGerSuche.Font = new Font("Segoe UI", 9.5f); txtGerSuche.AccessibleName = "Geräte suchen";
         txtGerSuche.TextChanged += delegate { FillGeraete(); };
         txtGerSuche.HandleCreated += delegate { try { SendeText(txtGerSuche.Handle, 0x1501, (IntPtr)1, "Gerät oder Bauteil suchen"); } catch { } };
-        Tip(txtGerSuche, "Zeigt nur Geräte und Läufe, die alle eingegebenen Wörter enthalten: Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke oder Datum (31.12.2026).");
+        Tip(txtGerSuche, "Zeigt nur Geräte und Prüfungen, die alle eingegebenen Wörter enthalten: Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke oder Datum (31.12.2026).");
 
-        lvGer = new ZeilenListe(); lvGer.Tipp = tip; lvGer.Rahmen = false; lvGer.Zeichner = ZeichneGeraetezeile; lvGer.ZeilenHoehe = UI.S(48); lvGer.AccessibleName = "Geräte und Läufe";
-        Tip(lvGer, "Klick auf ein Gerät zeigt den Lauf, dessen Punkte in der Zeile stehen, der Pfeil klappt alle Läufe auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten wählen, Enter öffnet, Leertaste hakt an, F2 benennt um, Entf entfernt einen Lauf (mit Rückfrage).");
+        lvGer = new ZeilenListe(); lvGer.Tipp = tip; lvGer.Rahmen = false; lvGer.Zeichner = ZeichneGeraetezeile; lvGer.ZeilenHoehe = UI.S(48); lvGer.AccessibleName = "Geräte und Prüfungen";
+        Tip(lvGer, "Ein Klick auf ein Gerät zeigt die Prüfung, deren Punkte in der Zeile stehen, der Pfeil klappt alle Prüfungen auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten markieren, Enter öffnet, Leertaste setzt den Haken, F2 benennt um, Entf entfernt eine Prüfung (mit Rückfrage).");
         lvGer.HakenGeklickt += delegate(ListenZeile z) { if (SchalteHaken((DbZeile)z)) WendeHakenAn(); };
         lvGer.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
         // Die linke Maustaste öffnet, die rechte markiert nur für das Kontextmenü; mit den Pfeiltasten öffnet erst Enter
@@ -22403,9 +22473,9 @@ public partial class DiagGui
         lvGer.ContextMenu = DbMenue(true);
 
         lblGerBand = Lbl("", UI.SchriftHinweis, true, UI.Accent); lblGerBand.Tag = "accent"; lblGerBand.AutoSize = false; lblGerBand.AutoEllipsis = true; lblGerBand.TextAlign = ContentAlignment.MiddleLeft;
-        lnkGerAuf = KartenVerweis("Aufheben"); lnkGerAuf.Margin = new Padding(0); lnkGerAuf.LinkClicked += delegate { HebeHakenAuf(); }; Tip(lnkGerAuf, "Entfernt alle Haken. Ein gezeigter Vergleich endet, rechts steht wieder ein einzelner Lauf.");
+        lnkGerAuf = KartenVerweis("Aufheben"); lnkGerAuf.Margin = new Padding(0); lnkGerAuf.LinkClicked += delegate { HebeHakenAuf(); }; Tip(lnkGerAuf, "Entfernt alle Haken. Ein gezeigter Vergleich endet, rechts steht wieder eine einzelne Prüfung.");
         btnGerVergleich = UI.Primary("Vergleich zeigen"); btnGerVergleich.AutoSize = false; btnGerVergleich.Font = new Font("Segoe UI Semibold", 9f); btnGerVergleich.Padding = new Padding(0); btnGerVergleich.Click += delegate { VergleicheAusListe(); };
-        Tip(btnGerVergleich, "Zeigt die angehakten Läufe nebeneinander, höchstens sechs. Ist nur einer angehakt, kommt der gezeigte Lauf dazu.");
+        Tip(btnGerVergleich, "Zeigt die ausgewählten Prüfungen nebeneinander, höchstens sechs. Ist nur eine ausgewählt, wird die gezeigte Prüfung ergänzt.");
         lblGerMeldung = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblGerMeldung.AutoSize = false;
         if (lblDbPath != null) lblDbPath.TextChanged += delegate { OrdneGerInhalt(); };
 
@@ -22534,8 +22604,8 @@ public partial class DiagGui
                     if (k.Offen) foreach (DbEntry e in refs) { DbZeile l = NeueDbZeile(e, e.DisplayName, "REF", false, 1); l.Hoehe = UI.S(44); SperreOhneWerte(l); lvGer.Zeilen.Add(l); }
                 }
             }
-            lvGer.Leer = woerter.Length > 0 ? "Kein Gerät passt zur Suche." : "Noch keine Läufe gespeichert.";
-            SetText(lblGerAnzahl, woerter.Length > 0 ? treffer + " von " + geraete : geraete + "  \u00B7  " + Mehrzahl(laeufe, "Lauf", "Läufe"));
+            lvGer.Leer = woerter.Length > 0 ? "Kein Gerät passt zur Suche." : "Noch keine Prüfungen gespeichert.";
+            SetText(lblGerAnzahl, woerter.Length > 0 ? treffer + " von " + geraete : geraete + "  \u00B7  " + Mehrzahl(laeufe, "Prüfung", "Prüfungen"));
             lvGer.Aktualisiere();
         }
         finally { fuelltGeraete = false; }
@@ -22568,9 +22638,9 @@ public partial class DiagGui
 
         List<DbEntry> an = VergleichbareHaken(); int n = an.Count; bool vergleich = curPage == vergleichPage;
         gerBandDa = dbHaken.Count > 0;
-        SetText(lblGerBand, vergleich ? Mehrzahl(vglLaeufe.Count, "Lauf", "Läufe") + " im Vergleich" : dbHaken.Count == 1 ? "1 Lauf angehakt" : dbHaken.Count + " Läufe angehakt");
+        SetText(lblGerBand, vergleich ? Mehrzahl(vglLaeufe.Count, "Prüfung", "Prüfungen") + " im Vergleich" : dbHaken.Count == 1 ? "1 Prüfung ausgewählt" : dbHaken.Count + " Prüfungen ausgewählt");
         bool dazu = n == 1 && erg != null && erg.Eintrag != null && erg.Eintrag.HasBench && erg.Eintrag.Path != an[0].Path;
-        SetText(btnGerVergleich, n == 1 ? "Mit gezeigtem Lauf vergleichen" : "Vergleich zeigen");
+        SetText(btnGerVergleich, n == 1 ? "Mit gezeigter Prüfung vergleichen" : "Vergleich zeigen");
         ErgZeige(lblGerBand, gerBandDa); ErgZeige(lnkGerAuf, gerBandDa); ErgZeige(btnGerVergleich, gerBandDa && !vergleich && (n > 1 || dazu));
         OrdneGerInhalt(); lvGer.Invalidate();
     }
@@ -22664,12 +22734,12 @@ public partial class DiagGui
     internal ContextMenu VerwaltenMenue()
     {
         ContextMenu m = new ContextMenu();
-        m.MenuItems.Add(new MenuItem("Läufe importieren ...", delegate { ImportRuns(); }));
+        m.MenuItems.Add(new MenuItem("Prüfungen importieren ...", delegate { ImportRuns(); }));
         m.MenuItems.Add(new MenuItem("Aktualisieren und abgleichen", delegate { RefreshAndSync(); }));
         MenuItem auf = new MenuItem("Aufräumen ...", delegate { CleanData(); }); auf.Enabled = dataDir.Length > 0; m.MenuItems.Add(auf);
         m.MenuItems.Add(new MenuItem("HTML-Dashboard aller Geräte im Browser", delegate { HtmlDashboard(new List<string>(), false); }));
         m.MenuItems.Add(new MenuItem("-"));
-        MenuItem s = new MenuItem("Sortieren nach"); foreach (string[] x in new string[][] { new string[] { "Datum", "Letztem Lauf" }, new string[] { "Punkte", "Punkten" }, new string[] { "Name", "Namen" } }) { string w = x[0]; MenuItem i = new MenuItem(x[1], delegate { gerSort = w; FillGeraete(); }); i.RadioCheck = true; i.Checked = gerSort == w; s.MenuItems.Add(i); } m.MenuItems.Add(s);
+        MenuItem s = new MenuItem("Sortieren nach"); foreach (string[] x in new string[][] { new string[] { "Datum", "Letzte Prüfung" }, new string[] { "Punkte", "Punkten" }, new string[] { "Name", "Namen" } }) { string w = x[0]; MenuItem i = new MenuItem(x[1], delegate { gerSort = w; FillGeraete(); }); i.RadioCheck = true; i.Checked = gerSort == w; s.MenuItems.Add(i); } m.MenuItems.Add(s);
         List<string> k = GetExpandableKeys(); MenuItem a = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); }), z = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); }); a.Enabled = k.Count > expandedGroups.Count; z.Enabled = expandedGroups.Count > 0; m.MenuItems.Add(a); m.MenuItems.Add(z);
         return m;
     }
@@ -22724,7 +22794,7 @@ public static class BefundHilfe
     // Reihenfolge zählt: Die erste passende Regel gilt. Bereich und Muster sind reguläre Ausdrücke ohne Groß- und Kleinschreibung.
     static readonly Regel[] regeln = new Regel[] {
         // Ohne Handlungsbedarf oder mit eigenem Rat; diese Fälle müssen vor den allgemeinen Regeln ihres Bereichs stehen
-        new Regel("Absturz", "von Hand beendet", "", "", -1, "", "Nichts zu tun: Der vorige Lauf wurde abgebrochen, das ist kein Absturz des PCs."),
+        new Regel("Absturz", "von Hand beendet", "", "", -1, "", "Kein Handlungsbedarf: Die vorige Prüfung wurde abgebrochen, es handelt sich nicht um einen Absturz des PCs."),
         new Regel("Leistung|Benchmark", "übersprungen|konnte nicht ausgeführt werden", "", "", BENCH, "Benchmark öffnen", "Der Schritt lief nicht, sein Messwert fehlt. Bei Bedarf den Benchmark wiederholen."),
         new Regel("Leistung|Benchmark", "Hintergrundlast|ohne Unterbrechung|Benchmark-Start lag|Grundlast", "", "Benchmark: Auswertung", BENCH, "Benchmark öffnen", "Andere Programme schließen und nach dem Windows-Start einige Minuten warten.", "Dann den Benchmark wiederholen."),
         new Regel("Leistung", "Laptop GPU.*angebunden|Max-Q.*angebunden", "GPU", "Benchmark: Grafik", -1, "", "Im Notebook ist der Grafikchip fest eingebaut, weniger Leitungen sind dort meist so vorgesehen. Es gibt keinen Steckplatz zu prüfen."),
@@ -22736,10 +22806,10 @@ public static class BefundHilfe
         new Regel("Datenträger", "\\(USB\\)|derzeit nicht vorhanden", "Laufwerke", "Ereignisprotokolle", -1, "", "Betroffen ist ein USB-Laufwerk oder eines, das nicht mehr angeschlossen ist. USB-Laufwerke immer über \u201EAuswerfen\u201C trennen.", "Fehlt ein eingebautes Laufwerk, Kabel und Anschluss prüfen."),
         new Regel("Grafik", "Grafiktreiber.*älter als", "GPU", "Grafik", -1, "", "Den aktuellen Treiber von der Seite des Grafikherstellers installieren, bei Notebooks zuerst auf der Seite des Geräteherstellers nachsehen."),
         new Regel("Systemdateien", "gefunden und repariert", "", "Test: Dateisystem", -1, "", "Windows neu starten, damit die Reparatur abgeschlossen wird."),
-        new Regel("Systemdateien", "meist folgenlos", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Ohne Beschwerden nichts zu tun.", "Sonst auf der Seite Wartung SFC ausführen."),
+        new Regel("Systemdateien", "meist folgenlos", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Ohne erkennbare Störungen besteht kein Handlungsbedarf.", "Sonst auf der Seite Wartung SFC ausführen."),
         new Regel("Optimierung", "nicht möglich|nicht autorisiert|kein Parameter|Fehlercode", "", "Optimierung", -1, "", "Diese eine Einstellung ließ sich auf dem PC nicht setzen, die übrigen gelten trotzdem."),
-        new Regel("Updates", "Nur Store-Apps", "", "Updates", -1, "", "Meist nichts zu tun: Windows holt App-Updates von selbst nach.", "Sonst im Microsoft Store unter Bibliothek die Updates abrufen."),
-        new Regel("Netzwerk", "per Firewall gesperrt", "", "Test: Netzwerk", -1, "", "Nichts zu tun, solange das Internet funktioniert: Viele Server beantworten kein Ping."),
+        new Regel("Updates", "Nur Store-Apps", "", "Updates", -1, "", "Meist kein Handlungsbedarf: Windows installiert App-Updates automatisch.", "Sonst im Microsoft Store unter Bibliothek die Updates abrufen."),
+        new Regel("Netzwerk", "per Firewall gesperrt", "", "Test: Netzwerk", -1, "", "Kein Handlungsbedarf, solange die Internetverbindung funktioniert: Viele Server beantworten keine Ping-Anfragen."),
         new Regel("Geräte", "Code 28", "", "Geräte", -1, "", "Chipsatz- und Gerätetreiber von der Seite des Mainboard- oder Geräteherstellers installieren.", "Danach neu starten und die Diagnose wiederholen."),
         new Regel("System", "frisch installiert", "", "System", -1, "", "Windows Update ausführen, bis nichts mehr aussteht.", "Chipsatz- und Grafiktreiber der Hersteller installieren."),
         // Arbeitsspeicher
@@ -22748,8 +22818,8 @@ public static class BefundHilfe
         new Regel("RAM|Lasttest", "Bitfehler|Hardwarefehler gemeldet", "RAM", "Test: Arbeitsspeicher", TOOLS, "Tools öffnen",
             "Wichtige Daten sichern, bis die Ursache klar ist.", "XMP oder EXPO im BIOS ausschalten und den Test wiederholen.", "Bleiben Fehler, jedes Modul einzeln mit MemTest86 prüfen und das fehlerhafte tauschen."),
         new Regel("RAM", "Nur ein Modul|Single-Channel", "RAM", "Arbeitsspeicher", -1, "", "Ein zweites, gleiches Modul verdoppelt den Durchsatz.", "Beide Module in die laut Handbuch zusammengehörenden Steckplätze setzen (meist A2 und B2)."),
-        new Regel("RAM", "Teilenummern|Nenntakt", "RAM", "Arbeitsspeicher", -1, "", "Gemischte Module laufen mit den Werten des langsameren.", "Bei Abstürzen die Module einzeln prüfen, sonst ist nichts zu tun."),
-        new Regel("RAM", "belegt|knapp", "RAM", "Autostart", -1, "", "Im Task-Manager die Programme mit dem größten Speicherbedarf prüfen.", "Autostart entschlacken; reicht das nicht, Arbeitsspeicher nachrüsten."),
+        new Regel("RAM", "Teilenummern|Nenntakt", "RAM", "Arbeitsspeicher", -1, "", "Gemischte Module laufen mit den Werten des langsameren.", "Bei Abstürzen die Module einzeln prüfen, andernfalls besteht kein Handlungsbedarf."),
+        new Regel("RAM", "belegt|knapp", "RAM", "Autostart", -1, "", "Im Task-Manager die Programme mit dem größten Speicherbedarf prüfen.", "Autostart-Programme reduzieren; reicht das nicht aus, Arbeitsspeicher nachrüsten."),
         new Regel("Leistung", "Speicherbandbreite", "RAM", "Arbeitsspeicher", -1, "", "Prüfen, ob beide Module in den richtigen Steckplätzen sitzen (meist A2 und B2).", "XMP oder EXPO im BIOS prüfen.", "Benchmark ohne laufende Programme wiederholen."),
         // Datenträger
         new Regel("SMART|Datenträger", "Ausfall|FAILED|schwebend|unkorrigierbar|Medienfehler|Critical Warning|Reservebl|FEHLGESCHLAGEN|unter Schwellwert|meldet Zustand", "Laufwerke", "SMART", TOOLS, "Tools öffnen",
@@ -22761,21 +22831,21 @@ public static class BefundHilfe
         new Regel("SMART", "Einschaltzyklen", "Laufwerke", "SMART", -1, "", "Kein Defekt: Das Laufwerk schaltet zwischen Zugriffen oft ab.", "Bei Bedarf in den Energieoptionen \u201EFestplatte ausschalten nach\u201C verlängern."),
         new Regel("SMART|Datenträger", "Temperatur", "Laufwerke", "SMART", LAST, "Lasttest öffnen", "Luftstrom am Laufwerk prüfen, bei NVMe einen Kühlkörper verwenden.", "Mit dem Lasttest Datenträger nachmessen."),
         new Regel("SMART", "Langtest|smartmontools|Fehlerprotokoll", "Laufwerke", "SMART", 1, "Diagnose öffnen", "Den SMART-Langtest auf der Seite Diagnose wählen und ohne andere Module laufen lassen."),
-        new Regel("Speicherplatz", ".", "Laufwerke", "Datenträger und Volumes", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung unter \u201EBereinigung und Speicherplatz\u201C aufräumen.", "Große Dateien auf ein anderes Laufwerk verschieben. Unter 10 % freiem Platz werden SSDs langsamer."),
+        new Regel("Speicherplatz", ".", "Laufwerke", "Datenträger und Volumes", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung die Gruppe \u201EBereinigung und Speicherplatz\u201C ausführen.", "Große Dateien auf ein anderes Laufwerk verschieben. Unter 10 % freiem Platz werden SSDs langsamer."),
         new Regel("Dateisystem", ".", "Laufwerke", "Datenträger und Volumes", WARTUNG, "Wartung öffnen", "Wichtige Daten sichern.", "Auf der Seite Wartung \u201EDateisystemfehler beheben\u201C ausführen und neu starten.", "Kommt der Befund wieder, das Laufwerk mit dem SMART-Langtest prüfen."),
         new Regel("Lasttest", "Datenträger|Laufwerk", "Laufwerke", "Lasttest", TOOLS, "Tools öffnen", "Wichtige Daten sichern.", "Kabel, Anschluss und Kühlung des Laufwerks prüfen.", "Den Lasttest Datenträger wiederholen."),
         new Regel("Datenträger", ".", "Laufwerke", "Datenträger", -1, ""),
         new Regel("SMART", "CRC", "Laufwerke", "SMART", -1, "", "Der Zähler steigt bei Übertragungsfehlern zwischen Laufwerk und Mainboard, meist durch das SATA-Kabel.", "SATA-Kabel tauschen und einen anderen Anschluss verwenden.", "Alte Fehler bleiben im Zähler stehen. Steigt er nach dem Tausch nicht weiter, ist die Ursache behoben."),
         new Regel("Leistung", "Dieser PC ist jetzt die Referenz", "", "Benchmark: Auswertung", -1, ""),
         new Regel("Leistung", "Datenträger|SSD|HDD|liest sequentiell|KIOXIA", "Laufwerke", "Benchmark: Datenträger", BENCH, "Benchmark öffnen", "Freien Platz und Temperatur des Laufwerks prüfen, beides bremst SSDs.", "NVMe: Steckplatz laut Handbuch prüfen, manche teilen sich die Anbindung oder laufen mit einer älteren PCIe-Generation.", "Benchmark Datenträger ohne laufende Programme wiederholen."),
-        new Regel("Lasttest", "Hintergrundlast|gleichmäßig|Drosselnachweis nicht", "", "Lasttest", LAST, "Lasttest öffnen", "Andere Programme schließen und den Lasttest wiederholen, falls der Lauf als Nachweis dienen soll."),
+        new Regel("Lasttest", "Hintergrundlast|gleichmäßig|Drosselnachweis nicht", "", "Lasttest", LAST, "Lasttest öffnen", "Andere Programme schließen und den Lasttest wiederholen, falls das Ergebnis als Nachweis dienen soll."),
         // Grafik
         new Regel("Leistung|Grafik", "Monitor hängt|Anschluss|umstecken", "GPU", "Grafik", -1, "", "PC ausschalten und das Monitorkabel an einen Ausgang der Grafikkarte stecken.", "Danach den Benchmark Grafik wiederholen."),
         new Regel("Grafik", "Bildratengrenze", "GPU", "Benchmark: Grafik", BENCH, "Benchmark öffnen", "Im Grafiktreiber Bildratenlimit und vertikale Synchronisation ausschalten.", "Danach den Benchmark Grafik wiederholen, bis dahin ist der Messwert zu niedrig."),
         new Regel("Grafik", "Hz", "GPU", "Grafik", -1, "", "Windows-Einstellungen, System, Anzeige, Erweiterte Anzeige: die höchste Bildwiederholrate wählen.", "Fehlt sie dort, ein passendes DisplayPort- oder HDMI-Kabel verwenden."),
         new Regel("Grafik", "Resizable BAR|SAM", "GPU", "Grafik", TOOLS, "Tools öffnen", "Im BIOS CSM ausschalten.", "\u201EAbove 4G Decoding\u201C und \u201EResizable BAR\u201C einschalten.", "Danach den Benchmark Grafik wiederholen."),
         new Regel("Grafik", "Bildfehler", "GPU", "Benchmark: Grafik", LAST, "Lasttest öffnen", "Übertaktung von Grafikchip und Grafikspeicher zurücknehmen.", "Temperatur im Lasttest prüfen, Kühler reinigen.", "Bleiben Bildfehler bei Standardtakt, ist die Grafikkarte defekt."),
-        new Regel("Grafik", "Treiber|TDR|4101", "GPU", "Grafik", TOOLS, "Tools öffnen", "Grafiktreiber sauber neu installieren (DDU auf der Seite Tools, danach der Treiber des Herstellers).", "Übertaktung zurücknehmen.", "Bleibt der Fehler, Stromanschlüsse der Karte und Netzteil prüfen."),
+        new Regel("Grafik", "Treiber|TDR|4101", "GPU", "Grafik", TOOLS, "Tools öffnen", "Grafiktreiber vollständig neu installieren (DDU auf der Seite Tools, danach der Treiber des Herstellers).", "Übertaktung zurücknehmen.", "Bleibt der Fehler, Stromanschlüsse der Karte und Netzteil prüfen."),
         new Regel("Leistung", "PCIe|angebunden|Bilder/s|Grafik|Rendertest", "GPU", "Benchmark: Grafik", -1, "", "Karte in den obersten x16-Steckplatz setzen und fest einrasten.", "Ohne Riser-Kabel gegenprüfen.", "Benchmark Grafik wiederholen."),
         new Regel("Lasttest", "Grafik|Bilder", "GPU", "Lasttest", SENS, "Sensoren live", "Kühler und Lüfter der Grafikkarte reinigen, Luftstrom im Gehäuse prüfen.", "Lüfterkurve und Leistungsgrenze im Treiber prüfen."),
         new Regel("Grafik", ".", "GPU", "Grafik", -1, ""),
@@ -22791,7 +22861,7 @@ public static class BefundHilfe
         // Stabilität
         new Regel(".", "WHEA", "", "Ereignisprotokolle", TOOLS, "Tools öffnen", "Übertaktung, XMP oder EXPO im BIOS zurücknehmen und beobachten, ob weitere Fehler auftreten.", "Kühlung und Netzteil prüfen.", "Lasttest Prozessor und Arbeitsspeicher laufen lassen."),
         new Regel("Absturz|Stabilität", "Absturzabbilder sind deaktiviert", "", "Absturzabbilder", -1, "", "Systemeigenschaften, Erweitert, Starten und Wiederherstellen: Kernelspeicherabbild oder Automatisch wählen."),
-        new Regel("Absturz|Stabilität", "Bluescreen|Abbild|Herunterfahren|Abschalten|Kernel|Kernel-Power|abgestürzt|endete", "", "Absturzabbilder", LAST, "Lasttest öffnen", "Stoppcode und Zeitpunkt in den Details ansehen: Was lief zu der Zeit?", "Treiber und BIOS aktualisieren, Übertaktung zurücknehmen.", "Lasttest laufen lassen, um Kühlung, Netzteil und Speicher zu prüfen."),
+        new Regel("Absturz|Stabilität", "Bluescreen|Abbild|Herunterfahren|Abschalten|Kernel|Kernel-Power|abgestürzt|endete", "", "Absturzabbilder", LAST, "Lasttest öffnen", "Stoppcode und Zeitpunkt in den Details prüfen und mit den zu dieser Zeit laufenden Programmen abgleichen.", "Treiber und BIOS aktualisieren, Übertaktung zurücknehmen.", "Lasttest laufen lassen, um Kühlung, Netzteil und Speicher zu prüfen."),
         new Regel("Stabilität", "Programm|Zuverlässigkeit", "", "Absturzabbilder", -1, "", "In den Details nachsehen, welches Programm betroffen ist.", "Dieses Programm aktualisieren oder neu installieren."),
         // Windows
         new Regel("Updates", "Installationsfehler|fehlgeschlagen", "", "Updates", WARTUNG, "Wartung öffnen", "Geräte neu starten und die Updatesuche wiederholen.", "Bleibt der Fehler, auf der Seite Wartung die Gruppe Windows Update ausführen."),
@@ -22801,7 +22871,7 @@ public static class BefundHilfe
         new Regel("Reparatur", "Neustart erforderlich", "", "Reparatur", -1, "", "Windows neu starten, damit die Reparaturen wirksam werden."),
         new Regel("System", "WMI", "", "System", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung das WMI-Repository prüfen und reparieren."),
         new Regel("System", "Dateien des Werkzeugs", "", "Rückstandskontrolle", AEND, "Änderungen öffnen", "Reste über die Seite Änderungen oder die Einstellung Hilfswerkzeuge entfernen."),
-        new Regel("Systemdateien", ".", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung zuerst DISM, dann SFC ausführen.", "Neu starten und die Prüfung wiederholen.", "Hilft das nicht: Windows mit dem Installationsmedium über die vorhandene Installation einrichten (Dateien und Apps behalten)."),
+        new Regel("Systemdateien", ".", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung zuerst DISM, dann SFC ausführen.", "Neu starten und die Diagnose wiederholen.", "Bleibt der Befund, Windows mit dem Installationsmedium über die vorhandene Installation einrichten (Dateien und Apps behalten)."),
         new Regel("Dienste", ".", "", "Ereignisprotokolle", -1, "", "In den Details nachsehen, welcher Dienst betroffen ist.", "Gehört er zu einem Programm, dieses aktualisieren oder deinstallieren. Einzelne Abstürze sind meist harmlos."),
         new Regel("Geräte", "Code 22", "", "Geräte", -1, "", "Das Gerät ist absichtlich deaktiviert. Wird es gebraucht, im Geräte-Manager wieder aktivieren."),
         new Regel("Geräte", ".", "", "Geräte", -1, "", "USB-Gerät: ab- und an einem anderen Anschluss wieder anstecken.", "Im Geräte-Manager den Treiber aktualisieren oder das Gerät deinstallieren und neu starten."),
@@ -22817,10 +22887,10 @@ public static class BefundHilfe
         new Regel("Sicherheit", "Secure Boot|TPM", "", "Sicherheit", TOOLS, "Tools öffnen", "Im BIOS TPM (fTPM oder PTT) und Secure Boot einschalten.", "Ist BitLocker aktiv, vorher den Wiederherstellungsschlüssel sichern."),
         new Regel("Netzwerk", "Verhandlungsrate|gebremst", "", "Netzwerkkonfiguration", -1, "", "Netzwerkkabel tauschen (Cat 5e oder besser) und einen anderen Anschluss am Router verwenden."),
         new Regel("Netzwerk", "DNS|HTTP|Internet|Paketverlust|Ping", "", "Test: Netzwerk", -1, "", "Router neu starten und an einem anderen Gerät gegenprüfen.", "Über Kabel statt WLAN testen.", "VPN, Proxy und fremde Firewall vorübergehend ausschalten."),
-        new Regel("Akku", ".", "", "Akku", -1, "", "Ab 30 % Verschleiß ist die Laufzeit spürbar kürzer, ab 50 % lohnt der Tausch."),
+        new Regel("Akku", ".", "", "Akku", -1, "", "Ab 30 % Verschleiß ist die Laufzeit spürbar kürzer, ab 50 % ist der Austausch zu empfehlen."),
         new Regel("Sensoren", ".", "", "Sensoren", -1, ""),
-        new Regel("Optimierung", ".", "", "Optimierung", AEND, "Änderungen öffnen", "Auf der Seite Änderungen lassen sich die Einstellungen dieses Laufs rückgängig machen."),
-        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Den Lauf wiederholen. Bleibt der Fehler, die Laufdatei prüfen (Rohdaten, Checkpoint.log)."),
+        new Regel("Optimierung", ".", "", "Optimierung", AEND, "Änderungen öffnen", "Auf der Seite Änderungen lassen sich die Einstellungen dieser Prüfung rückgängig machen."),
+        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Die Prüfung wiederholen. Bleibt der Fehler, die Ergebnisdatei prüfen (Rohdaten, Checkpoint.log)."),
     };
 
     static bool Passt(string s, string muster) { return System.Text.RegularExpressions.Regex.IsMatch(s ?? "", muster, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
@@ -22842,7 +22912,7 @@ public static class BefundHilfe
     {
         string t = b.Text;
         // Rückstand eines Laufwerks: Der Name des Laufwerks füllt sonst die ganze Überschrift, mehrere Befunde sähen gleich aus
-        System.Text.RegularExpressions.Match lw = System.Text.RegularExpressions.Regex.Match(t, @"^Datenträger .+? (seq\. lesen|seq\. schreiben|4K zufällig[^:]*): ([\d.,]+) % schlechter als bei früheren Läufen");
+        System.Text.RegularExpressions.Match lw = System.Text.RegularExpressions.Regex.Match(t, @"^Datenträger .+? (seq\. lesen|seq\. schreiben|4K zufällig[^:]*): ([\d.,]+) % schlechter als bei früheren (?:Läufen|Prüfungen)");
         if (lw.Success) { b.Titel = lw.Groups[1].Value.Replace("seq. lesen", "Lesen am Stück").Replace("seq. schreiben", "Schreiben am Stück") + ": " + lw.Groups[2].Value + " % langsamer als früher"; b.Rest = t; return; }
         int schnitt = -1;
         // zuerst am Satzende, sonst am Doppelpunkt
@@ -22863,10 +22933,10 @@ public static class BefundHilfe
     // "Samsung SSD 860 EVO 1TB [/dev/sdb]": Den Pfad kennt nur smartctl
     static string OhneGeraetepfad(string s) { return System.Text.RegularExpressions.Regex.Replace(s, @" \[/dev/[^\]]+\]", ""); }
 
-    // Abstand zu früheren Läufen auf diesem PC (Wortlaut aus Grundgeruest.ps1): Name des Messwerts und Rückstand in Prozent
+    // Abstand zu früheren Läufen auf diesem PC (Wortlaut aus Grundgeruest.ps1, bis v4.25 "Läufen"): Name des Messwerts und Rückstand in Prozent
     public static bool Rueckstand(string text, out string name, out double prozent)
     {
-        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(.+?): ([\d.,]+) % schlechter als bei früheren Läufen");
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(.+?): ([\d.,]+) % schlechter als bei früheren (?:Läufen|Prüfungen)");
         name = m.Success ? m.Groups[1].Value : ""; prozent = m.Success ? LaufBericht.ZahlDe(m.Groups[2].Value) : double.NaN; return m.Success;
     }
 
@@ -22889,10 +22959,14 @@ public static class BefundHilfe
     }
 
     // Vergleichsschlüssel für "schon beim vorigen Lauf": Bereich und Text ohne Zahlen und Daten
+    // Bis v4.25 hieß die Prüfung in den Befundtexten Lauf; beide Wortlaute gelten als derselbe Befund.
+    static readonly string[] laufWorte = new string[] { "früheren Läufen", "früheren Prüfungen", "Letzter Lauf endete", "Letzte Prüfung endete", "Der letzte Lauf ist", "Die letzte Prüfung ist",
+        "Ein früherer Lauf", "Eine frühere Prüfung", "des letzten unterbrochenen Laufs", "der letzten unterbrochenen Prüfung", "in diesem Lauf", "in dieser Prüfung", "früherer Läufe", "früherer Prüfungen" };
     public static string Schluessel(string bereich, string text)
     {
         // bis v4.23 begannen Ereignisse der Datenträger mit "Datenträger: "; ohne das Wort gelten sie weiter als derselbe Befund
         string s = text ?? ""; if (s.StartsWith("Datenträger: ", StringComparison.Ordinal)) s = Char.ToUpper(s[13 < s.Length ? 13 : 0]) + s.Substring(Math.Min(s.Length, 14));
+        for (int i = 0; i < laufWorte.Length; i += 2) s = s.Replace(laufWorte[i], laufWorte[i + 1]);
         string t = System.Text.RegularExpressions.Regex.Replace(s, @"[\d.,:]+", "#");
         return (bereich ?? "").Trim() + "|" + (t.Length > 48 ? t.Substring(0, 48) : t);
     }
@@ -23192,7 +23266,7 @@ public class Leinwand : Control
         {
             FehlerText = ex.GetType().Name + ": " + ex.Message + "\r\n" + ex.StackTrace;
             System.Diagnostics.Debug.WriteLine("Leinwand: " + FehlerText);
-            Mal.Zeile(g, "Diese Ansicht konnte nicht aufgebaut werden (" + ex.Message + "). Der HTML-Bericht ist über Weitergeben erreichbar.", Mal.F(9.5f, false), UI.Text, new Rectangle(UI.S(16), UI.S(16), Width - UI.S(32), UI.S(24)), -1);
+            Mal.Zeile(g, "Diese Ansicht konnte nicht aufgebaut werden (" + ex.Message + "). Der HTML-Bericht ist über Exportieren erreichbar.", Mal.F(9.5f, false), UI.Text, new Rectangle(UI.S(16), UI.S(16), Width - UI.S(32), UI.S(24)), -1);
             return Math.Max(Height, UI.S(80));
         }
     }
@@ -23600,7 +23674,7 @@ public static class Diagramm
     }
 
     // Kleiner Verlauf ohne Achsen; bezug = gestrichelte Linie (z. B. 100 %), NaN = ohne
-    public static void Mini(Graphics g, Rectangle r, List<double> x, List<double> y, Color c, double bezug)
+    public static void Mini(Graphics g, Rectangle r, List<double> x, List<double> y, Color c, double bezug, int marke = -1)
     {
         double a = double.MaxValue, b = double.MinValue; foreach (double v in y) if (!double.IsNaN(v)) { a = Math.Min(a, v); b = Math.Max(b, v); }
         if (a > b) return;
@@ -23609,6 +23683,7 @@ public static class Diagramm
         int m = UI.S(6); Rectangle p = new Rectangle(r.X + m, r.Y + m, r.Width - 2 * m, r.Height - m); double x0 = x[0], x1 = x[x.Count - 1];
         if (!double.IsNaN(bezug)) using (Pen n = new Pen(UI.Muted, 1f)) { n.DashPattern = new float[] { 3f, 3f }; float yb = (float)(p.Bottom - (bezug - a) / (b - a) * p.Height); g.DrawLine(n, r.X, yb, r.Right, yb); }
         int letzter = -1; for (int i = 0; i < y.Count; i++) if (!double.IsNaN(y[i])) letzter = i;
+        if (marke >= 0 && marke < y.Count && !double.IsNaN(y[marke])) letzter = marke;      // Punkt auf einem bestimmten Wert statt auf dem letzten
         if (x1 <= x0) { Mal.Punkt(g, p.Right, (float)(p.Bottom - (y[letzter] - a) / (b - a) * p.Height), UI.SF(4), c, UI.Panel); return; }
         List<double> xs = new List<double>(), ys = new List<double>(); for (int i = 0; i < y.Count; i++) if (!double.IsNaN(y[i])) { xs.Add(x[i]); ys.Add(y[i]); }
         Linie(g, p, xs, ys, x0, x1, a, b, c, UI.SF(2f), 60);
@@ -28823,6 +28898,13 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.26", "02.01.2027", "Ergebnisse mit Weg zurück, Prüfung statt Lauf, Exportieren",
+            "• Behoben, Ergebnisse: Wer eine ältere Prüfung öffnete, fand nicht mehr zurück, weil die Diagramme bei der gezeigten Prüfung endeten. Jetzt zeigen sie immer alle Prüfungen und heben die gezeigte hervor.\r\n" +
+            "• Neu, Ergebnisse: Der Knopf „Zurück“ oben links führt zur vorher gezeigten Prüfung, in dieselbe Ansicht oder in den Vergleich.\r\n" +
+            "• Bezeichnungen: Ein Programmdurchgang heißt jetzt „Prüfung“ statt „Lauf“, die Einzelschritte der Diagnose heißen „Prüfpunkte“. Dateinamen und ältere Ergebnisse bleiben unverändert.\r\n" +
+            "• Bezeichnungen: „Weitergeben“ heißt jetzt „Exportieren“, mit Bericht, Ergebnisdatei und Minibench-Paket an einer Stelle.\r\n" +
+            "• Texte: Hinweise, Anleitungen und Befunde sind einheitlich und sachlich formuliert.\r\n" +
+            "• Behoben, Texte: Die Startseite nannte jede Änderung umkehrbar. Eingriffe sichert nur der Wiederherstellungspunkt ab, das steht jetzt dort."),
         new Eintrag("4.25", "31.12.2026", "Alle Ergebnisse im Programmfenster, gebündelte Befunde",
             "• Voller Release nach sechs Vorabversionen. Wer von 4.18 kommt, bekommt auch alles aus 4.19 bis 4.24; die Einträge darunter nennen die Einzelheiten.\r\n" +
             "• Neu seit 4.18: Bericht, Verlauf und Vergleich stehen im Programmfenster. Links die Liste aller Geräte und Läufe, rechts Übersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf und Details. Die Startseite zeigt die verbauten Teile.\r\n" +
@@ -29762,7 +29844,7 @@ function Get-ThermalZoneData([int]$TimeoutSec = 5) {
     $w = Invoke-ThermalZoneWmi $TimeoutSec
     if (-not $w -or -not $w.Ok) {
         $script:ThermalZoneStatus = 'aus'; $script:ThermalZoneCache = @()
-        try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in diesem Lauf abgeschaltet' -f $TimeoutSec) } catch { }
+        try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in dieser Prüfung abgeschaltet' -f $TimeoutSec) } catch { }
         return @()
     }
     $raw = @($w.Zonen | Where-Object { $_ })
@@ -29891,15 +29973,15 @@ function Add-BenchResult {
             if ($med -gt 0) {
                 $d = ($Wert - $med) / $med * 100
                 if ($LowerBetter) { $d = -$d }
-                $cmp = $(if ($prev.Count -eq 1) { '{0:+0;-0;0} % zum letzten Lauf' -f $d } else { '{0:+0;-0;0} % zu {1} Läufen' -f $d, $prev.Count })
+                $cmp = $(if ($prev.Count -eq 1) { '{0:+0;-0;0} % zur letzten Prüfung' -f $d } else { '{0:+0;-0;0} % zu {1} Prüfungen' -f $d, $prev.Count })
                 # Bei kleinen Anteilen (Mikroruckler, ab v4.25) sagt der Prozentwert wenig: 0,2 statt 0,1 % wären 100 %
                 if ($d -le -15 -and [math]::Abs($Wert - $med) -ge $MindestAbstand) {
                     # Lag beim Start schon Grundlast an, ist die Abweichung wahrscheinlich daher: nur Hinweis
                     if ($script:BenchStartLoad -gt 15 -or $script:AblaufHintergrundlast) {
-                        Add-Finding INFO 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Läufen auf diesem PC ({3} statt Median {4:N1} {5}), vermutlich wegen {6} % Grundlast beim Start. Messung ohne laufende Programme wiederholen.' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit, [math]::Max(16, $script:BenchStartLoad))
+                        Add-Finding INFO 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Prüfungen auf diesem PC ({3} statt Median {4:N1} {5}), vermutlich wegen {6} % Grundlast beim Start. Messung ohne laufende Programme wiederholen.' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit, [math]::Max(16, $script:BenchStartLoad))
                         if ($Status -eq 'OK') { $Status = 'Info' }
                     } else {
-                        Add-Finding WARNUNG 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Läufen auf diesem PC ({3} statt Median {4:N1} {5}).' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit)
+                        Add-Finding WARNUNG 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Prüfungen auf diesem PC ({3} statt Median {4:N1} {5}).' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit)
                         if ($Status -eq 'OK' -or $Status -eq 'Info') { $Status = 'Warnung' }
                     }
                 }
@@ -30412,11 +30494,11 @@ function Get-CurrentRefValues {
 function Save-BenchReference {
     $cur = Get-CurrentRefValues
     $dev = ''; try { $dev = [string](Get-DeviceIdentity).Id } catch { }
-    $label = ('Lauf vom {0} (v{1})' -f (Get-Date).ToString('dd.MM.yyyy', $script:Inv), $ScriptVersion)
+    $label = ('Prüfung vom {0} (v{1})' -f (Get-Date).ToString('dd.MM.yyyy', $script:Inv), $ScriptVersion)
     $w = [ordered]@{}; $h = [ordered]@{}
     $old = Get-SavedReference
     $same = $old -and (($dev -and $old.GeraetId -eq $dev) -or ($old.Computer -and $old.Computer -eq $env:COMPUTERNAME))
-    if ($same) { foreach ($k in @($old.Werte.Keys | Sort-Object)) { $w[$k] = $old.Werte[$k]; $h[$k] = $(if ($old.Herkunft.ContainsKey($k)) { $old.Herkunft[$k] } else { 'früherer Lauf' }) } }
+    if ($same) { foreach ($k in @($old.Werte.Keys | Sort-Object)) { $w[$k] = $old.Werte[$k]; $h[$k] = $(if ($old.Herkunft.ContainsKey($k)) { $old.Herkunft[$k] } else { 'frühere Prüfung' }) } }
     foreach ($k in @($cur.Keys | Sort-Object)) { $w[$k] = $cur[$k]; $h[$k] = $label }
     $o = [ordered]@{ Name = $(if ($script:BenchRefName) { $script:BenchRefName } else { [Environment]::MachineName }); Computer = $env:COMPUTERNAME; GeraetId = $dev; Datum = (Get-Date).ToString('yyyy-MM-dd', $script:Inv); Version = $ScriptVersion; Werte = $w; Herkunft = $h }
     $json = $o | ConvertTo-Json -Depth 4
@@ -30738,7 +30820,7 @@ function Invoke-Section {
             Write-Checkpoint 'FEHLER' ('{0}: {1} (Zeile {2})' -f $Title, $_.Exception.Message, $ln)
             # sichtbar in Befunden und Tests, nicht nur in den Details: ein abgebrochener Abschnitt darf nicht wie ein leerer Bericht aussehen
             if ($null -ne $script:SectionErrors) { $script:SectionErrors.Add([pscustomobject]@{ Abschnitt = $Title; Meldung = $_.Exception.Message; Zeile = $ln }) }
-            Add-Finding WARNUNG 'Ablauf' ('Abschnitt "{0}" wurde wegen eines Skriptfehlers abgebrochen: {1} (Zeile {2}). Details in den Rohdaten der Laufdatei (Checkpoint.log).' -f $Title, $_.Exception.Message, $ln)
+            Add-Finding WARNUNG 'Ablauf' ('Abschnitt "{0}" wurde wegen eines Skriptfehlers abgebrochen: {1} (Zeile {2}). Details in den Rohdaten der Ergebnisdatei (Checkpoint.log).' -f $Title, $_.Exception.Message, $ln)
         }
     }
     finally {
@@ -31754,12 +31836,12 @@ function Wait-BgAll([string]$Reason = '') {
 function Get-BgNote($Job) {
     if (-not $Job) { return '' }
     $d = $(if ($Job.Start -and $Job.Ende) { '{0:mm\:ss}' -f ($Job.Ende - $Job.Start) } else { '?' })
-    return ('  Schneller Modus: lief im Hintergrund parallel zu anderen Prüfungen (Dauer {0}{1}).' -f $d, $(if ($Job.Fehler) { ', Meldung: ' + $Job.Fehler } else { '' }))
+    return ('  Schneller Modus: lief im Hintergrund parallel zu anderen Prüfpunkten (Dauer {0}{1}).' -f $d, $(if ($Job.Fehler) { ', Meldung: ' + $Job.Fehler } else { '' }))
 }
 
 function Stop-BgJobs {
     Update-BgJobs -Force
-    foreach ($j in @($script:BgJobs.Values)) { Stop-BgJob $j 'beim Laufende abgebrochen' }
+    foreach ($j in @($script:BgJobs.Values)) { Stop-BgJob $j 'am Ende der Prüfung abgebrochen' }
     # Pool nur schließen, wenn nichts mehr läuft; sonst blockiert Close(). Aufgegebene Aufgaben endet das Prozessende.
     if (-not $script:BgAbandoned) { try { if ($script:BgPool) { $script:BgPool.Close(); $script:BgPool.Dispose() } } catch { } }
     $script:BgPool = $null
@@ -32376,7 +32458,7 @@ function New-CompareReport([string[]]$Paths) {
 
     $notes = @()
     if (@($sys | ForEach-Object { $_.Messdauer } | Select-Object -Unique).Count -gt 1) { $notes += 'Die Messdauer unterscheidet sich (kurz, normal oder unbekannt bei Importen). Kurze Messungen fallen meist einige Prozent niedriger aus.' }
-    if (@($sys | Where-Object { $_.Quelle -like 'Import*' }).Count) { $notes += 'Importierte Läufe älterer Versionen enthalten nicht alle Messgrößen.' }
+    if (@($sys | Where-Object { $_.Quelle -like 'Import*' }).Count) { $notes += 'Importierte Prüfungen älterer Versionen enthalten nicht alle Messgrößen.' }
     if ($notes.Count) { [void]$sb.Append(('<p class="note">{0}</p>' -f (ConvertTo-HtmlText ($notes -join ' ')))) }
 
     if ($ovRows.Count) {
@@ -32422,7 +32504,7 @@ function New-CompareReport([string[]]$Paths) {
 
     # Befunde je System
     $cls = @{ KRITISCH = 'crit'; WARNUNG = 'warn'; INFO = 'info' }
-    [void]$sb.Append('<section class="box"><h2>Befunde der Läufe</h2>')
+    [void]$sb.Append('<section class="box"><h2>Befunde der Prüfungen</h2>')
     for ($i = 0; $i -lt $sys.Count; $i++) {
         $s = $sys[$i]; $list = @($s.Befunde.Liste | Where-Object { $_ })
         [void]$sb.Append(('<details><summary><i class="sw c{0}"></i>{1} <span class="gref">{2} Einträge</span></summary>' -f ($i % 6), (ConvertTo-HtmlText $s.Label), $list.Count))
@@ -32599,7 +32681,7 @@ function Get-DeviceRunComparison {
             $estYears = [math]::Round($remDays / 365.25, 1)
             $projText = ('Geschätzte Hochrechnung basierend auf dem bisherigen Schreibaufkommen: voraussichtlich ca. {0:N1} Jahre Restlebensdauer (aktueller Verbrauch: {1:N0} %).' -f $estYears, $curUsed)
         } else {
-            $projText = ('Geschätzte Hochrechnung basierend auf dem bisherigen Schreibaufkommen: minimaler Verschleiß zwischen den Läufen ({0:N0} % verbraucht, Restlebensdauer > 10 Jahre).' -f $curUsed)
+            $projText = ('Geschätzte Hochrechnung basierend auf dem bisherigen Schreibaufkommen: minimaler Verschleiß zwischen den Prüfungen ({0:N0} % verbraucht, Restlebensdauer > 10 Jahre).' -f $curUsed)
         }
         $ssdWearObj = [pscustomobject]@{
             HasWearData    = $true
@@ -32672,11 +32754,11 @@ function New-RunHistoryHtml {
     if (-not $comp -or -not $comp.HasHistory) { return '' }
 
     $sb = New-Object System.Text.StringBuilder
-    $timeNote = if ($comp.TimeSpanDays -gt 0) { ('vor {0:N0} Tagen am {1}' -f $comp.TimeSpanDays, $comp.PrevDate) } else { ('Lauf vom {0}' -f $comp.PrevDate) }
+    $timeNote = if ($comp.TimeSpanDays -gt 0) { ('vor {0:N0} Tagen am {1}' -f $comp.TimeSpanDays, $comp.PrevDate) } else { ('Prüfung vom {0}' -f $comp.PrevDate) }
     $compParam = [System.Uri]::EscapeDataString($env:COMPUTERNAME)
 
     [void]$sb.Append('<section class="box" data-section="benchmark">')
-    [void]$sb.Append(('<div class="bar"><h2>Seit dem letzten Lauf ({0})</h2><a href="../Dashboard.html?mode=history&system={1}" class="tab-btn btn-dash" target="_blank" style="margin-left:auto; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-weight:600; padding:4px 10px; border-radius:4px; font-size:12px;">Geräte-Verlauf im Dashboard öffnen &rarr;</a></div>' -f
+    [void]$sb.Append(('<div class="bar"><h2>Seit der letzten Prüfung ({0})</h2><a href="../Dashboard.html?mode=history&system={1}" class="tab-btn btn-dash" target="_blank" style="margin-left:auto; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-weight:600; padding:4px 10px; border-radius:4px; font-size:12px;">Geräte-Verlauf im Dashboard öffnen &rarr;</a></div>' -f
         (ConvertTo-HtmlText $timeNote), $compParam))
 
     if ($comp.InventoryChanges.Count) {
@@ -32689,7 +32771,7 @@ function New-RunHistoryHtml {
     }
 
     if ($comp.MetricDeltas.Count) {
-        [void]$sb.Append('<div class="tw"><table><thead><tr><th>Kernmesswert</th><th class="r">Voriger Lauf</th><th class="r">Aktueller Lauf</th><th>Abweichung</th></tr></thead><tbody>')
+        [void]$sb.Append('<div class="tw"><table><thead><tr><th>Kernmesswert</th><th class="r">Vorige Prüfung</th><th class="r">Aktuelle Prüfung</th><th>Abweichung</th></tr></thead><tbody>')
         foreach ($m in $comp.MetricDeltas) {
             $badgeCls = switch ($m.BadgeCls) { 'ok' { 'badge ok' } 'warn' { 'badge warn' } default { 'badge neutral' } }
             [void]$sb.Append(('<tr><td><b>{0}</b></td><td class="num r">{1}</td><td class="num r"><b>{2}</b></td><td><span class="{3}">{4}{5:N1} %</span></td></tr>' -f
@@ -34528,7 +34610,7 @@ function Get-BenchDashboardHtmlTemplate {
   <div class="dash-mode-bar" style="margin: 14px 0 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
     <div class="dash-mode-tabs" style="display: flex; gap: 8px;">
       <button id="tabModeCompare" class="mode-tab-btn active" type="button" title="Systemübergreifender Multi-System-Vergleich">Multi-System-Vergleich</button>
-      <button id="tabModeHistory" class="mode-tab-btn" type="button" title="Chronologischer Verlauf aller Läufe eines Rechners">Geräte-Verlauf (Timeline)</button>
+      <button id="tabModeHistory" class="mode-tab-btn" type="button" title="Chronologischer Verlauf aller Prüfungen eines Rechners">Geräte-Verlauf (Timeline)</button>
     </div>
     <div id="historyDeviceWrap" style="display: none; align-items: center; gap: 10px;">
       <span class="selector-label" style="margin: 0; font-weight: 600;">Rechner:</span>
@@ -35213,7 +35295,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
       const count = grp.runs.length;
       const lastRun = count > 0 ? grp.runs[count - 1] : null;
       const lastDate = lastRun && lastRun.Datum ? ' (' + lastRun.Datum.split(' ')[0] + ')' : '';
-      opt.textContent = grp.name + ' (' + count + ' ' + (count === 1 ? 'Lauf' : 'Läufe') + lastDate + ')';
+      opt.textContent = grp.name + ' (' + count + ' ' + (count === 1 ? 'Prüfung' : 'Prüfungen') + lastDate + ')';
       devSel.appendChild(opt);
     });
     if (selectedDeviceKey && deviceGroups.has(selectedDeviceKey)) {
@@ -35355,7 +35437,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
       baseSystem = comparedSystems.length > 0 ? comparedSystems[0] : null;
       if (countBadge) {
         const n = comparedSystems.length;
-        countBadge.textContent = n + (n === 1 ? ' Lauf für diesen Rechner' : ' Läufe für diesen Rechner (chronologisch)');
+        countBadge.textContent = n + (n === 1 ? ' Prüfung für diesen Rechner' : ' Prüfungen für diesen Rechner (chronologisch)');
       }
     } else {
       baseSystem = getSystemById(baseSelect.value);
@@ -35417,7 +35499,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
       geaendertRow = '<tr style="background: var(--accent-subtle);"><td class="col-feature" style="font-weight: 700; color: var(--accent);">Geändert (Inventar)</td>';
       comparedSystems.forEach((s, idx) => {
         if (idx === 0) {
-          geaendertRow += '<td class="col-base" style="font-size:0.8rem; color:var(--text-muted); font-style:italic;">Erster erfasster Lauf (Basis)</td>';
+          geaendertRow += '<td class="col-base" style="font-size:0.8rem; color:var(--text-muted); font-style:italic;">Erste erfasste Prüfung (Basis)</td>';
         } else {
           const diffs = getInventoryDiff(comparedSystems[idx - 1], s);
           if (diffs && diffs.length > 0) {
@@ -36276,11 +36358,11 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
 
     const subTitleEl = document.querySelector('.dash-card .card-head p');
     if (subTitleEl) {
-      subTitleEl.textContent = 'Zeitlicher Verlauf der Messwerte für diesen Rechner über alle vorliegenden Läufe.';
+      subTitleEl.textContent = 'Zeitlicher Verlauf der Messwerte für diesen Rechner über alle vorliegenden Prüfungen.';
     }
 
     if (comparedSystems.length < 2) {
-      chartLegend.innerHTML = '<div style="font-size:0.85rem; color:var(--text-muted); font-style:italic;">Noch kein Verlauf verfügbar – mindestens zwei Läufe für diesen PC erforderlich.</div>';
+      chartLegend.innerHTML = '<div style="font-size:0.85rem; color:var(--text-muted); font-style:italic;">Noch kein Verlauf verfügbar – mindestens zwei Prüfungen für diesen PC erforderlich.</div>';
       return;
     }
 
@@ -36311,7 +36393,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
       const cGpu = isDark ? '#FFA057' : '#F7630C';
       html = '<div class="legend-item"><div class="legend-color" style="background:' + cCpu + ';"></div><span>CPU Höchsttemperatur (°C)</span></div>' +
              '<div class="legend-item"><div class="legend-color" style="background:' + cGpu + ';"></div><span>GPU Höchsttemperatur (°C)</span></div>' +
-             '<div class="legend-item" style="margin-left:auto; font-size:0.8rem; color:var(--text-muted);"><span>Nur vergleichbare Läufe (≥ 60s, ab v2.67)</span></div>';
+             '<div class="legend-item" style="margin-left:auto; font-size:0.8rem; color:var(--text-muted);"><span>Nur vergleichbare Prüfungen (≥ 60s, ab v2.67)</span></div>';
     }
 
     chartLegend.innerHTML = html;
@@ -36340,7 +36422,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
       ctx.font = '14px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Noch kein Verlauf verfügbar – mindestens zwei Läufe für diesen PC erforderlich.', width / 2, height / 2);
+      ctx.fillText('Noch kein Verlauf verfügbar – mindestens zwei Prüfungen für diesen PC erforderlich.', width / 2, height / 2);
       canvas.onmousemove = null;
       canvas.onmouseleave = null;
       return;
@@ -36388,7 +36470,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
       ctx.font = '14px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Keine Messwerte für diese Metrik in den Läufen vorhanden.', width / 2, height / 2);
+      ctx.fillText('Keine Messwerte für diese Metrik in den Prüfungen vorhanden.', width / 2, height / 2);
       canvas.onmousemove = null;
       canvas.onmouseleave = null;
       return;
@@ -36447,7 +36529,7 @@ window.MINIBENCH_DASHBOARD_DATA = window.MINIBENCH_DASHBOARD_DATA || null;
     runs.forEach((s, idx) => {
       const x = getX(idx);
       const parts = (s.Datum || '').split(' ');
-      const dStr = parts[0] || ('Lauf ' + (idx + 1));
+      const dStr = parts[0] || ('Prüfung ' + (idx + 1));
       const tStr = parts[1] ? parts[1].substring(0, 5) : '';
       ctx.fillStyle = isDark ? '#D1D5DB' : '#374151';
       ctx.fillText(dStr, x, padding.top + chartH + 8);
@@ -37493,14 +37575,14 @@ function New-HtmlReport {
         }
         $refDat = ''; try { if ($script:Ref.Datum) { $refDat = ' vom ' + [datetime]::ParseExact([string]$script:Ref.Datum, 'yyyy-MM-dd', $script:Inv).ToString('dd.MM.yyyy') } } catch { $refDat = ' vom ' + $script:Ref.Datum }
         # ab v4.11: Referenzname und Datum maskiert (Vorgabe 12)
-        $refNote = $(if ($script:RefSavedNow -and -not (Test-HasReference)) { ' Dieser Lauf wurde als Referenz gespeichert; ab dem nächsten Lauf ist dieser PC 100 %.' }
-            elseif ($script:RefSavedNow) { ' Referenz 100 % = {0}{1}; dieser Lauf wurde als neue Referenz gespeichert und gilt ab dem nächsten Lauf.' -f (ConvertTo-HtmlText $script:Ref.Name), (ConvertTo-HtmlText $refDat) } elseif (Test-HasReference) { ' Referenz 100 % = {0}{1}, Laufwerke im Vergleich zur gleichen Klasse.' -f (ConvertTo-HtmlText $script:Ref.Name), (ConvertTo-HtmlText $refDat) } else { ' Keine Referenz festgelegt (Haken "Dieses System als Referenz festlegen" im Benchmark).' })
+        $refNote = $(if ($script:RefSavedNow -and -not (Test-HasReference)) { ' Diese Prüfung wurde als Referenz gespeichert; ab der nächsten Prüfung ist dieser PC 100 %.' }
+            elseif ($script:RefSavedNow) { ' Referenz 100 % = {0}{1}; diese Prüfung wurde als neue Referenz gespeichert und gilt ab der nächsten Prüfung.' -f (ConvertTo-HtmlText $script:Ref.Name), (ConvertTo-HtmlText $refDat) } elseif (Test-HasReference) { ' Referenz 100 % = {0}{1}, Laufwerke im Vergleich zur gleichen Klasse.' -f (ConvertTo-HtmlText $script:Ref.Name), (ConvertTo-HtmlText $refDat) } else { ' Keine Referenz festgelegt (Haken "Dieses System als Referenz festlegen" im Benchmark).' })
         if (Get-Command 'New-RunHistoryHtml' -ErrorAction SilentlyContinue) {
             $histHtml = New-RunHistoryHtml
             if ($histHtml) { [void]$sb.Append($histHtml) }
         }
         [void]$sb.Append('<section class="box" data-section="benchmark"><div class="bar"><h2>Leistung (Benchmark)</h2><button onclick="var d=this.closest(''section'').querySelectorAll(''details''),o=!d[0].open;for(var i=0;i<d.length;i++)d[i].open=o">Alle auf- oder zuklappen</button></div>')
-        [void]$sb.Append(('<p class="note">Index 100 in den Tabellen entspricht dem typischen Wert der Hardwareklasse.{0} Vergleich bezieht sich auf frühere Läufe auf diesem PC, grün besser, orange mindestens 10 % schlechter. Für den Systemvergleich das Dashboard nutzen.</p>' -f $refNote))
+        [void]$sb.Append(('<p class="note">Index 100 in den Tabellen entspricht dem typischen Wert der Hardwareklasse.{0} Vergleich bezieht sich auf frühere Prüfungen auf diesem PC, grün besser, orange mindestens 10 % schlechter. Für den Systemvergleich das Dashboard nutzen.</p>' -f $refNote))
         if (Get-Command 'New-ProfileCards' -ErrorAction SilentlyContinue) {
             $pCards = New-ProfileCards
             if ($pCards) { [void]$sb.Append($pCards) }
@@ -37710,7 +37792,7 @@ function Save-Partial([switch]$Force) {
     $script:PartialWrites++
     try {
         $sb = New-Object System.Text.StringBuilder
-        [void]$sb.AppendLine(('ZWISCHENSTAND, Lauf noch nicht abgeschlossen ({0:dd.MM.yyyy HH:mm:ss}, zuletzt: {1})' -f (Get-Date), $script:CpCurrent))
+        [void]$sb.AppendLine(('ZWISCHENSTAND, Prüfung noch nicht abgeschlossen ({0:dd.MM.yyyy HH:mm:ss}, zuletzt: {1})' -f (Get-Date), $script:CpCurrent))
         foreach ($f in $script:Findings) { [void]$sb.AppendLine(('  [{0,-8}] {1,-14} {2}' -f $f.Stufe, $f.Bereich, $f.Befund)) }
         [void]$sb.AppendLine()
         [void]$sb.Append($script:Report.ToString())
@@ -37823,9 +37905,9 @@ function Get-SkipSwitch([string]$Step) {
 function Invoke-CrashAnalysis {
     if (-not (Test-Path $script:CpFlag)) {
         if ($AnalyzeLastRun) {
-            Add-Section 'Absturzanalyse des letzten Laufs'
-            Add-Line '  Kein unterbrochener Lauf gefunden. Der letzte Lauf wurde regulär beendet oder es gab noch keinen.'
-            Write-Host '  Kein unterbrochener Lauf gefunden.' -ForegroundColor Green
+            Add-Section 'Absturzanalyse der letzten Prüfung'
+            Add-Line '  Keine unterbrochene Prüfung gefunden. Die letzte Prüfung wurde regulär beendet, oder es gab noch keine.'
+            Write-Host '  Keine unterbrochene Prüfung gefunden.' -ForegroundColor Green
         }
         return
     }
@@ -37879,7 +37961,7 @@ function Invoke-CrashAnalysis {
         if ($rebooted) { $cause += (' Der Neustart um {0:dd.MM. HH:mm} kam später und hat mit dem Abbruch nichts zu tun.' -f $boot) }
         $level = 'WARNUNG'
     } elseif (-not $rebooted) {
-        $cause = 'Seitdem gab es keinen Neustart. Der Lauf wurde vermutlich von Hand beendet (Fenster geschlossen oder Strg+C).'; $level = 'INFO'
+        $cause = 'Seitdem gab es keinen Neustart. Die Prüfung wurde vermutlich von Hand beendet (Fenster geschlossen oder Strg+C).'; $level = 'INFO'
     } elseif ($code) {
         $cause = 'Bluescreen mit Stoppcode 0x{0:X} {1}.' -f $code, (Get-BugcheckName $code)
     } elseif ($kp.Count) {
@@ -37891,15 +37973,15 @@ function Invoke-CrashAnalysis {
     } else {
         $cause = 'Seitdem wurde neu gestartet, Windows hat aber keine Ursache protokolliert.'; $level = 'WARNUNG'
     }
-    $hint = $(if ($psCrash.Count) { 'Programmfehler oder Treiberfehler beim Auslesen, kein Hinweis auf instabile Hardware. Der Abschnitt wird beim nächsten Lauf nicht ausgelassen.' } else { Get-TestHint $stepName })
+    $hint = $(if ($psCrash.Count) { 'Programmfehler oder Treiberfehler beim Auslesen, kein Hinweis auf instabile Hardware. Der Abschnitt wird bei der nächsten Prüfung nicht ausgelassen.' } else { Get-TestHint $stepName })
     $ausnahme = $(if ($psCrash.Count -and $flag -and $flag.OutputDir) { Get-WorkerExceptionText (Join-Path $flag.OutputDir 'Protokoll_ohne_Bericht.txt') } else { '' })
 
-    Add-Section 'Absturzanalyse des letzten Laufs'
+    Add-Section 'Absturzanalyse der letzten Prüfung'
     Add-Line ('  Ergebnis               : {0}' -f $cause)
     if ($level -ne 'INFO') { Add-Line ('  Einordnung             : {0}' -f $hint) }
     if ($ausnahme) { Add-Line ('  Fehlermeldung          : {0}' -f $ausnahme) }
     if ($smartBg -and $level -ne 'INFO') { Add-Line '  Zusätzlich aktiv       : SMART-Langtest im Hintergrund (Laufwerksfirmware)' }
-    Add-Line ('  Letzter Lauf gestartet : {0} (Version {1}, Modus {2})' -f $flag.Start, $flag.Version, $flag.Modus)
+    Add-Line ('  Letzte Prüfung vom     : {0} (Version {1}, Modus {2})' -f $flag.Start, $flag.Version, $flag.Modus)
     Add-Line ('  Letzter Checkpoint     : {0:dd.MM.yyyy HH:mm:ss}' -f $lastTime)
     Add-Line ('  Laufender Schritt      : {0}' -f $step)
     if ($pulse) { Add-Line ('  Letzter Messwert       : {0}' -f (($pulse -split '\|', 3)[2]).Trim()) }
@@ -37920,12 +38002,12 @@ function Invoke-CrashAnalysis {
     Add-Sub 'Letzte Checkpoints vor dem Abbruch'
     ($lines | Select-Object -Last 15) | Out-Report
 
-    Add-Finding $level 'Absturz' ('Letzter Lauf endete während "{0}" um {1:dd.MM. HH:mm:ss}: {2}' -f $stepName, $lastTime, $cause)
+    Add-Finding $level 'Absturz' ('Letzte Prüfung endete während "{0}" um {1:dd.MM. HH:mm:ss}: {2}' -f $stepName, $lastTime, $cause)
 
     Write-Host ''
     $col = @{ KRITISCH = 'Red'; WARNUNG = 'Yellow'; INFO = 'Cyan' }[$level]
     Write-Host ('  ' + ('!' * 76)) -ForegroundColor $col
-    Write-Host '   DER LETZTE DIAGNOSELAUF WURDE NICHT BEENDET' -ForegroundColor $col
+    Write-Host '   DIE LETZTE PRÜFUNG WURDE NICHT BEENDET' -ForegroundColor $col
     Write-Host ('   Schritt : {0}' -f $step) -ForegroundColor $col
     Write-Host ('   Zeit    : {0:dd.MM.yyyy HH:mm:ss}' -f $lastTime) -ForegroundColor $col
     Write-Host ('   Ursache : {0}' -f $cause) -ForegroundColor $col
@@ -37950,13 +38032,13 @@ function Invoke-CrashAnalysis {
         if ($sk -and (Test-StepEnabled $sk)) {
             # Ist der Abschnitt das Einzige, was dieser Lauf tun soll, läuft er trotzdem: sonst entstünde ein leerer Bericht
             if ((Get-EnabledStepCount) -le 1) {
-                Add-Line ('  Nicht übersprungen: {0} ist der einzige gewählte Schritt dieses Laufs.' -f $stepName)
-                Add-Finding INFO 'Absturz' ('Der letzte Lauf ist bei "{0}" abgestürzt. Der Abschnitt läuft trotzdem, weil er der einzige gewählte ist; stürzt der PC erneut ab, Kühlung, Netzteil und Stabilität prüfen.' -f $stepName)
+                Add-Line ('  Nicht übersprungen: {0} ist der einzige gewählte Schritt dieser Prüfung.' -f $stepName)
+                Add-Finding INFO 'Absturz' ('Die letzte Prüfung ist bei "{0}" abgestürzt. Der Abschnitt läuft trotzdem, weil er der einzige gewählte ist; stürzt der PC erneut ab, Kühlung, Netzteil und Stabilität prüfen.' -f $stepName)
             } else {
                 Disable-Step $sk
                 $script:SkippedByCrash = $stepName
-                Add-Line ('  Beim aktuellen Lauf übersprungen: {0}' -f $stepName)
-                Add-Finding INFO 'Absturz' ('Der Abschnitt "{0}" wird in diesem Lauf ausgelassen, weil der letzte Lauf dabei abgestürzt ist.' -f $stepName)
+                Add-Line ('  Bei der aktuellen Prüfung übersprungen: {0}' -f $stepName)
+                Add-Finding INFO 'Absturz' ('Der Abschnitt "{0}" wird in dieser Prüfung ausgelassen, weil die letzte Prüfung dabei abgestürzt ist.' -f $stepName)
             }
         }
     }
@@ -40802,7 +40884,7 @@ function Get-KiPrompt {
     $text = @'
 AUFTRAG AN DIE KI (bitte zuerst lesen)
 
-Du bist ein erfahrener Windows- und PC-Hardware-Techniker. Diese Datei enthält Bericht und Rohdaten eines Laufs des Werkzeugs Leos Minibench auf einem Windows-PC. Werte alles gründlich aus, finde die Ursachen von Problemen und zeige, wie sie sich beheben lassen.
+Du bist ein erfahrener Windows- und PC-Hardware-Techniker. Diese Datei enthält Bericht und Rohdaten einer Prüfung des Werkzeugs Leos Minibench auf einem Windows-PC. Werte alles gründlich aus, finde die Ursachen von Problemen und zeige, wie sie sich beheben lassen.
 
 Vorgehen
 1. Lies zuerst ÜBERBLICK, BEFUNDE und TESTERGEBNISSE, danach Details und Rohdaten.
@@ -40838,7 +40920,7 @@ Hinweise zu den Daten
 3a. Ein Treiber-Reset (TDR, Ereignis 4101 Display oder DXGI_ERROR_DEVICE_REMOVED/HUNG) und Bildfehler (Prüfbild weicht vom Referenzbild ab) unter Last sind ernste Stabilitätszeichen der Grafik (Treiber, Übertaktung, Temperatur, Netzteil, Defekt). Ein Abfall der Bilder/s über die Dauer des Lasttests deutet auf Drosselung.
 3b. Sensoren während des Benchmarks (ab v2.7) zeigen je Abschnitt Höchstwerte unter kurzer Last. Liegt die CPU dabei an TjMax, können die Prozessorwerte durch Drosselung niedriger sein; einen Drosselnachweis liefert nur der Lasttest. Lasttestergebnisse (Rechendurchläufe, Unterbrechungen) sind erst ab v2.67 untereinander vergleichbar; das Rechenwerk des Benchmarks ist seit 2.6 unverändert.
 3b. "Unterbrechungen der Last" (ab v2.66) misst, wie oft das Messprogramm selbst kurz stand (Speicherbereinigung von .NET, Treiber, Systemlatenz). Einbrüche der Bilder/s oder der CPU-Auslastung zur selben Zeit sind dann kein Hardwarefehler.
-4. Der RAM-Test unter Windows erreicht nicht jeden Speicherbereich. Ein fehlerfreier Lauf schließt RAM-Fehler nicht aus.
+4. Der RAM-Test unter Windows erreicht nicht jeden Speicherbereich. Eine fehlerfreie Prüfung schließt RAM-Fehler nicht aus.
 5. Kernel-Power 41 ohne Bluescreen-Code heißt nur, dass Windows nicht sauber beendet wurde. Der Bericht ordnet jedes Ereignis anhand des letzten Ereignisses vor dem Neustart ein (Betrieb, Standby, Herunterfahren, Ein/Aus-Taste).
 6. Datenträgernummern in Ereignissen gelten für den Zeitpunkt des Ereignisses und können sich seitdem geändert haben.
 7. Index 100 entspricht dem typischen Wert der Hardwareklasse. Referenz 100 % ist das angegebene Referenzsystem.
@@ -40858,9 +40940,9 @@ function New-Laufdatei {
     $add = { param([string]$t) [void]$sb.AppendLine($t) }
     $head = { param([string]$t) [void]$sb.AppendLine(''); [void]$sb.AppendLine($line); [void]$sb.AppendLine('#  ' + $t); [void]$sb.AppendLine($line) }
     & $add $line
-    & $add ('#  LEOS MINIBENCH {0}: ERGEBNIS EINES LAUFS{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
+    & $add ('#  LEOS MINIBENCH {0}: ERGEBNIS EINER PRÜFUNG{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
     & $add $line
-    & $add 'Diese Datei enthält alles, was der Lauf ergeben hat. Leos Minibench zeigt sie auf der Seite Ergebnisse; für eine zweite Meinung lässt sie sich unverändert in ein KI-Modell hochladen.'
+    & $add 'Diese Datei enthält alles, was die Prüfung ergeben hat. Leos Minibench zeigt sie auf der Seite Ergebnisse; für eine zweite Meinung lässt sie sich unverändert in ein KI-Modell hochladen.'
     & $add ('Namen und Seriennummern: {0}' -f $(if ($KiOhneAnonymisierung) { 'im Klartext' } else { 'durch Platzhalter ersetzt (Zuordnung nur in der Datenbank von Leos Minibench)' }))
     & $add ''
     & $add (Get-KiPrompt)
@@ -40871,7 +40953,7 @@ function New-Laufdatei {
     & $add ('Ergebnis              : {0} kritisch, {1} Warnungen, {2} Hinweise' -f $NK, $NW, $NI)
     if (Get-Command Get-RunRisk -ErrorAction SilentlyContinue) { & $add ('Risikostufe           : {0}' -f (Get-RiskLabel (Get-RunRisk))) }
     if ($script:FastMode) { & $add ('Ablauf                : schneller Modus, parallel liefen {0}' -f $(if ($script:BgJobs.Count) { (@($script:BgJobs.Values | ForEach-Object { '{0} ({1})' -f $_.Titel, $(if ($_.Start -and $_.Ende) { '{0:mm\:ss}' -f ($_.Ende - $_.Start) } else { $_.Status }) })) -join ', ' } else { 'keine Prüfungen (nichts Parallelisierbares gewählt)' })) }
-    if ($ModDiag -and -not $AnalyzeLastRun -and $script:DiagKeys) { & $add ('Prüfungen             : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')) }
+    if ($ModDiag -and -not $AnalyzeLastRun -and $script:DiagKeys) { & $add ('Prüfpunkte            : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')) }
     if ($script:AblaufAkkubetrieb) { & $add 'Akkubetrieb           : Benchmark im Akkubetrieb, Werte niedriger und nicht vergleichbar' }
     if ($script:Stability) { & $add ('Zuverlässigkeit       : {0}{1}' -f $script:Stability.Text, $(if ($script:Stability.Ursachen.Count) { '; ' + ($script:Stability.Ursachen -join ', ') } else { '' })) }
     $pProf = if (Get-Command Get-SystemPowerProfile -ErrorAction SilentlyContinue) { Get-SystemPowerProfile } else { $null }
@@ -40937,8 +41019,8 @@ function New-Laufdatei {
 
     $comp = if (Get-Command 'Get-DeviceRunComparison' -ErrorAction SilentlyContinue) { Get-DeviceRunComparison } else { $null }
     if ($comp -and $comp.HasHistory) {
-        & $head 'GERÄTE-VERLAUF (Seit dem letzten Lauf)'
-        & $add ('Voriger Lauf         : {0} ({1:N0} Tage her)' -f $comp.PrevDate, $comp.TimeSpanDays)
+        & $head 'GERÄTE-VERLAUF (Seit der letzten Prüfung)'
+        & $add ('Vorige Prüfung       : {0} ({1:N0} Tage her)' -f $comp.PrevDate, $comp.TimeSpanDays)
         if ($comp.InventoryChanges.Count) {
             & $add ('Inventar-Änderungen  : {0}' -f (($comp.InventoryChanges | ForEach-Object { $_.Text -replace '&rarr;', '->' -replace '<[^>]+>', '' }) -join '; '))
         } else {
@@ -40954,7 +41036,7 @@ function New-Laufdatei {
             & $add ('SSD-Lebensdauer      : {0}' -f $comp.SsdWear.ProjectionText)
         }
         if ($comp.TrendFindings.Count) {
-            & $add 'Trend-Befunde (ab 3 Läufen):'
+            & $add 'Trend-Befunde (ab 3 Prüfungen):'
             foreach ($f in $comp.TrendFindings) {
                 & $add ('  [{0}] {1}: {2}' -f $f.Level, $f.Area, $f.Text)
             }
@@ -40963,10 +41045,10 @@ function New-Laufdatei {
 
     if ($script:BenchResults.Count -or $script:BenchDisks.Count) {
         & $head 'BENCHMARK'
-        & $add $(if ($script:RefSavedNow -and -not (Test-HasReference)) { 'Dieser Lauf wurde als Referenz gespeichert (ab dem nächsten Lauf 100 %)' }
-            elseif ($script:RefSavedNow) { 'Referenz 100 % = {0}; dieser Lauf wurde als neue Referenz gespeichert (gilt ab dem nächsten Lauf)' -f $script:Ref.Name } elseif (Test-HasReference) { 'Referenz 100 % = {0}' -f $script:Ref.Name } else { 'Keine Referenz festgelegt (Prozentwerte entfallen)' })
+        & $add $(if ($script:RefSavedNow -and -not (Test-HasReference)) { 'Diese Prüfung wurde als Referenz gespeichert (ab der nächsten Prüfung 100 %)' }
+            elseif ($script:RefSavedNow) { 'Referenz 100 % = {0}; diese Prüfung wurde als neue Referenz gespeichert (gilt ab der nächsten Prüfung)' -f $script:Ref.Name } elseif (Test-HasReference) { 'Referenz 100 % = {0}' -f $script:Ref.Name } else { 'Keine Referenz festgelegt (Prozentwerte entfallen)' })
         if ($script:BenchRefSummary) { & $add $script:BenchRefSummary }
-        & $add 'Gruppe;Messung;Wert;Einheit;Index;Status;Referenz;Vergleich frühere Läufe;Hinweis'
+        & $add 'Gruppe;Messung;Wert;Einheit;Index;Status;Referenz;Vergleich frühere Prüfungen;Hinweis'
         foreach ($b in $script:BenchResults) { & $add (('{0};{1};{2};{3};{4};{5};{6};{7};{8}' -f $b.Gruppe, $b.Messung, ([math]::Round([double]$b.Wert, 2)).ToString($script:Inv), $b.Einheit, $b.Index, $b.Status, $b.Referenz, $b.Vergleich, $b.Hinweis)) }
         if (@($script:BenchRefRows).Count) {
             & $add ''
@@ -41083,7 +41165,7 @@ function New-Laufdatei {
                 'Software.csv'   { $max = 60000 }
             }
             $left = $RawBudget - $used
-            if (-not $istFest -and $left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der Laufdatei)' -f $f.Name); continue }
+            if (-not $istFest -and $left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der Ergebnisdatei)' -f $f.Name); continue }
             if (-not $istFest) { $max = [math]::Min($max, $left) }
             $note = ''
             if ($raw.Length -gt $max) { $note = (' [gekürzt auf {0:N0} von {1:N0} Zeichen]' -f $max, $raw.Length); $raw = $raw.Substring(0, $max) }
@@ -41503,8 +41585,8 @@ function Import-LaufdateiRun([string]$Quelle, [string]$OriginalName = '') {
     try {
         $l = Read-Laufdatei $datei
         $kopf = @($l.Abschnitte.Keys | Where-Object { $_ -like 'DATENBANKEINTRAG*' }) | Select-Object -First 1
-        if (-not $l.Vollstaendig) { return ('{0}: Import fehlgeschlagen: keine vollständige Laufdatei von Leos Minibench.' -f $name) }
-        if (-not $kopf) { return ('{0}: Import fehlgeschlagen: Die Laufdatei enthält keinen Datenbankeintrag (Lauf ohne Messwerte oder ohne Datenbank).' -f $name) }
+        if (-not $l.Vollstaendig) { return ('{0}: Import fehlgeschlagen: keine vollständige Ergebnisdatei von Leos Minibench.' -f $name) }
+        if (-not $kopf) { return ('{0}: Import fehlgeschlagen: Die Ergebnisdatei enthält keinen Datenbankeintrag (Prüfung ohne Messwerte oder ohne Datenbank).' -f $name) }
         $o = $l.Abschnitte[$kopf] | ConvertFrom-Json -ErrorAction Stop
         if ([string]$o.Computer -eq '<PC>') {
             $gid = Get-ImportGeraetId $o
@@ -43597,7 +43679,7 @@ function Install-SensorTools([string]$ToolsDir = (Get-ToolsDir)) {
         Copy-Item -LiteralPath $tmp -Destination $pdest -Force -ErrorAction Stop
         Unblock-SensorFile $pdest
         if (-not (Register-Tool -Name 'PawnIO-Setup' -Path $pdest -Lizenz $script:PawnIoPin.Lizenz -Quelle $script:PawnIoPin.Quelle -Herkunft ('von GitHub geholt auf {0}, Prüfsumme bestätigt' -f $env:COMPUTERNAME) -ToolsDir $ToolsDir)) { throw 'Eintrag ins Werkzeug-Manifest fehlgeschlagen.' }
-        $log.Add(('PawnIO-Setup {0} übernommen. Installiert wird der Treiber nur nach Rückfrage und nur für die Dauer eines Laufs.' -f $script:PawnIoPin.Version))
+        $log.Add(('PawnIO-Setup {0} übernommen. Installiert wird der Treiber nur nach Rückfrage und nur für die Dauer einer Prüfung.' -f $script:PawnIoPin.Version))
     } catch { $ok = $false; $log.Add(('PawnIO: {0}' -f $_.Exception.Message)) }
     finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     return [pscustomobject]@{ Ok = $ok; Meldungen = $log.ToArray() }
@@ -43651,7 +43733,7 @@ function Install-PawnIoTemporary {
     $script:PawnIoByUs = $true
     $script:PawnIoInstalledRun = $true
     [void](Add-ChangeRecord -Modul 'Sensoren' -Schritt 'Treiber' -Titel 'PawnIO-Treiber vorübergehend installiert' -Risiko 'Eingriff' -Art 'Treiber' -Ziel ('PawnIO {0}' -f $st.Version) `
-        -Vorher 'nicht installiert' -Nachher 'installiert' -Gegenbefehl ('"{0}" -uninstall -silent (läuft am Ende des Laufs automatisch)' -f $setup) -NurHinweis)
+        -Vorher 'nicht installiert' -Nachher 'installiert' -Gegenbefehl ('"{0}" -uninstall -silent (läuft am Ende der Prüfung automatisch)' -f $setup) -NurHinweis)
     $t = 'PawnIO {0} vorübergehend installiert' -f $st.Version
     if ($r.ExitCode -eq 3010) { $t += ' (Setup meldet: Neustart erforderlich, CPU-Werte erst danach)' }
     return [pscustomobject]@{ Ok = $true; Text = $t }
@@ -43695,11 +43777,11 @@ function Uninstall-PawnIo {
 function Remove-PawnIoLeftover([switch]$Uebernehmen) {
     $marker = Get-PawnIoMarker
     if (-not $marker -or -not (Test-Path -LiteralPath $marker)) { return }
-    $vor = 'Ein früherer Lauf hat den PawnIO-Treiber nicht entfernt (Lauf abgebrochen oder Entfernen fehlgeschlagen): {0}.'
+    $vor = 'Eine frühere Prüfung hat den PawnIO-Treiber nicht entfernt (Prüfung abgebrochen oder Entfernen fehlgeschlagen): {0}.'
     if ((Get-ToolKeep) -eq 'behalten') { $k = Save-PawnIoKept; if ($k) { $script:SensorNotes.Add(($vor -f $k.Text)) }; return }
     if ($Uebernehmen -and (Get-PawnIoState).Installiert) {
         $script:PawnIoByUs = $true; $script:PawnIoInstalledRun = $true
-        $script:SensorNotes.Add(($vor -f 'dieser Lauf verwendet ihn und entfernt ihn am Ende'))
+        $script:SensorNotes.Add(($vor -f 'diese Prüfung verwendet ihn und entfernt ihn am Ende'))
         return
     }
     $u = Uninstall-PawnIo
@@ -43859,7 +43941,7 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
         if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
             # hing schon beim vorigen Öffnen in diesem Prozess (Live-Ansicht): nicht noch einmal aufrufen
             $log.Add(('{0} bleibt aus (antwortete vorher nicht)' -f $st.Text))
-            $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in diesem Lauf schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in dieser Prüfung schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
             continue
         }
         $aus = Get-SensorAus
@@ -43879,7 +43961,7 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
         if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
             Add-SensorAus ([string]$st.Gruppe)
             $log.Add(('{0} antwortet nicht ({1:N0} s, abgeschaltet)' -f $st.Text, $dauer))
-            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf und {2} Tage lang auf diesem PC aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer, $script:SensorAusTage))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in dieser Prüfung und {2} Tage lang auf diesem PC aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer, $script:SensorAusTage))
         } else {
             $log.Add(('{0} Fehler ({1})' -f $st.Text, $err))
             $s.Hinweise.Add(('LibreHardwareMonitor: {0} ließ sich nicht öffnen ({1})' -f $st.Text, $err))
@@ -44267,7 +44349,7 @@ function Get-StorageTempReadings([int]$TimeoutSec = 15) {
         else {
             try { [void]$ps.BeginStop($null, $null) } catch { }
             $ps = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
-            if ($s) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec)) }
+            if ($s) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in dieser Prüfung nicht mehr abgefragt' -f $TimeoutSec)) }
             Add-SensorAus 'Zuverlaessigkeit'
             try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
         }
@@ -44362,7 +44444,7 @@ function Update-StorageTempCache($Session, [switch]$Warten, [int]$TimeoutSec = 1
     try { [void]$q.Ps.BeginStop($null, $null) } catch { }
     $script:StorageQuery = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
     $s.StorageTimeout = $true
-    $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec))
+    $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in dieser Prüfung nicht mehr abgefragt' -f $TimeoutSec))
     Add-SensorAus 'Zuverlaessigkeit'
     try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
 }
@@ -44417,8 +44499,8 @@ function Get-SensorReadings([switch]$MitDatentraeger, $CpuSample = $null) {
         foreach ($g in $gesperrt) {
             if ($s.Hinweise -contains ('Sensoren von {0} abgeschaltet' -f $g)) { continue }
             $s.Hinweise.Add(('Sensoren von {0} abgeschaltet' -f $g))
-            Write-Checkpoint 'INFO' ('Sensoren: Zugriffsverletzung beim Lesen ({0}); das Gerät wird in diesem Lauf nicht mehr abgefragt, der Lauf geht weiter' -f [DiagSensors]::BlockedError)
-            if (Get-Command Add-Finding -ErrorAction SilentlyContinue) { Add-Finding INFO 'Sensoren' ('Der Treiber von {0} hat beim Auslesen der Sensoren einen Speicherfehler ausgelöst. Die Sensoren dieses Geräts wurden für den Rest des Laufs abgeschaltet, Messungen und Bericht laufen weiter. Abhilfe: aktuellen Treiber des Geräts installieren.' -f $g) }
+            Write-Checkpoint 'INFO' ('Sensoren: Zugriffsverletzung beim Lesen ({0}); das Gerät wird in dieser Prüfung nicht mehr abgefragt, die Prüfung geht weiter' -f [DiagSensors]::BlockedError)
+            if (Get-Command Add-Finding -ErrorAction SilentlyContinue) { Add-Finding INFO 'Sensoren' ('Der Treiber von {0} hat beim Auslesen der Sensoren einen Speicherfehler ausgelöst. Die Sensoren dieses Geräts wurden für den Rest der Prüfung abgeschaltet, Messungen und Bericht laufen weiter. Abhilfe: aktuellen Treiber des Geräts installieren.' -f $g) }
         }
     }
     $has = { param($g, $a) @($all | Where-Object { $_.Gruppe -eq $g -and $_.Art -eq $a -and -not [double]::IsNaN($_.Wert) }).Count -gt 0 }
@@ -46660,9 +46742,9 @@ if (-not $FullLanguage) { Write-Host '  Hinweis        : PowerShell läuft im Co
 Write-Host ''
 
 # Absturzanalyse darf den Start nie verhindern (sonst bliebe laufend.json liegen und jeder Start bräche hier ab)
-try { Invoke-CrashAnalysis } catch { Write-Warning ('Absturzanalyse des letzten Laufs nicht möglich: {0}' -f $_.Exception.Message); Add-Finding INFO 'Absturzanalyse' ('Die Auswertung des letzten unterbrochenen Laufs schlug fehl: {0}' -f $_.Exception.Message); Remove-Item -LiteralPath $script:CpFlag -Force -ErrorAction SilentlyContinue }
+try { Invoke-CrashAnalysis } catch { Write-Warning ('Absturzanalyse der letzten Prüfung nicht möglich: {0}' -f $_.Exception.Message); Add-Finding INFO 'Absturzanalyse' ('Die Auswertung der letzten unterbrochenen Prüfung schlug fehl: {0}' -f $_.Exception.Message); Remove-Item -LiteralPath $script:CpFlag -Force -ErrorAction SilentlyContinue }
 # Hilfswerkzeuge: Wahl dieses Laufs (Parameter oder je Gerät gespeichert)
-Write-Host ('  Hilfswerkzeuge : {0}' -f $(if ((Get-ToolKeep) -eq 'behalten') { 'auf diesem PC behalten' } else { 'nach dem Lauf entfernen' }))
+Write-Host ('  Hilfswerkzeuge : {0}' -f $(if ((Get-ToolKeep) -eq 'behalten') { 'auf diesem PC behalten' } else { 'nach der Prüfung entfernen' }))
 # früher behaltene smartmontools werden erst am Laufende in Abschluss.ps1 deinstalliert, falls nicht mehr gewünscht
 # PawnIO-Treiber eines abgebrochenen Laufs entfernen (Markierung im Laufzeitordner); braucht dieser Lauf ihn, bleibt er
 # bis zum Abschluss (ab v4.12)
@@ -46670,14 +46752,14 @@ Remove-PawnIoLeftover -Uebernehmen:$SensorTreiber
 # vorübergehende Einstellungen eines abgebrochenen Laufs zurücknehmen (GPU-Wahl für winsat.exe)
 try {
     $tmpUndo = Restore-TemporaryChanges
-    if ($tmpUndo -and $tmpUndo.Rueckgaengig) { $script:ToolNotes.Add(('Ein früherer Lauf wurde während einer vorübergehenden Einstellung abgebrochen; {0} Änderung(en) zurückgenommen (Seite Änderungen).' -f $tmpUndo.Rueckgaengig)) }
-} catch { Write-Warning ('Vorübergehende Änderungen früherer Läufe nicht prüfbar: {0}' -f $_.Exception.Message) }
+    if ($tmpUndo -and $tmpUndo.Rueckgaengig) { $script:ToolNotes.Add(('Eine frühere Prüfung wurde während einer vorübergehenden Einstellung abgebrochen; {0} Änderung(en) zurückgenommen (Seite Änderungen).' -f $tmpUndo.Rueckgaengig)) }
+} catch { Write-Warning ('Vorübergehende Änderungen früherer Prüfungen nicht prüfbar: {0}' -f $_.Exception.Message) }
 Open-Checkpoint
 Remove-Item (Join-Path $script:CpDir 'stop.flag') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $script:CpDir 'skip.flag') -Force -ErrorAction SilentlyContinue
 # Arbeitsordner abgebrochener Läufe im lokalen TEMP: Rohdaten sichern, Ordner entfernen (steht in der Rückstandskontrolle)
 $script:StaleWorkNotes = @(); try { $script:StaleWorkNotes = @(Restore-StaleWorkDirs $OutputDir) } catch { }
-if ($script:FastMode) { Write-Host '  Schneller Modus: unabhängige Prüfungen laufen parallel, Messungen bleiben exklusiv.' }
+if ($script:FastMode) { Write-Host '  Schneller Modus: unabhängige Prüfpunkte laufen parallel, Messungen bleiben exklusiv.' }
 
 $script:Smartctl = Find-Smartctl
 $script:SmartInstallMsg = ''
@@ -46710,7 +46792,7 @@ if (-not $hasLocalSmartctl -and -not $script:Smartctl -and $ModDiag -and -not $A
                     $script:SmartInstallMsg = 'per winget geholt, in den Datenordner übernommen und auf Wunsch auf diesem PC behalten'
                 } else {
                     $script:SmartInstalledByUs = $true
-                    $script:SmartInstallMsg = 'per winget geholt und in den Datenordner übernommen (wird am Laufende deinstalliert)'
+                    $script:SmartInstallMsg = 'per winget geholt und in den Datenordner übernommen (wird am Ende der Prüfung deinstalliert)'
                 }
                 $installed = Find-Smartctl
             } catch { $script:SmartLeftInstalled = $true; $script:SmartInstallMsg = 'per winget installiert, Übernahme in den Datenordner fehlgeschlagen: ' + $_.Exception.Message }
@@ -47111,7 +47193,7 @@ Invoke-Section 'Datenträger und Volumes' {
     $script:VerschleissWindows = @()
     $zq = Get-StorageReliabilityData -TimeoutSec 15
     if ($zq.Status -eq 'aus') {
-        Add-Line $(if ($zq.Seit) { '  Übersprungen: Die Zähler antworteten auf diesem Gerät am {0:dd.MM.yyyy} nicht und bleiben {1} Tage aus.' -f $zq.Seit, $script:SensorAusTage } else { '  Übersprungen: Die Zähler antworteten in diesem Lauf schon einmal nicht.' })
+        Add-Line $(if ($zq.Seit) { '  Übersprungen: Die Zähler antworteten auf diesem Gerät am {0:dd.MM.yyyy} nicht und bleiben {1} Tage aus.' -f $zq.Seit, $script:SensorAusTage } else { '  Übersprungen: Die Zähler antworteten in dieser Prüfung schon einmal nicht.' })
     } elseif ($zq.Status -eq 'frist') {
         Add-Line ('  Die Zähler antworteten nicht innerhalb von 15 Sekunden. Sie bleiben auf diesem Gerät {0} Tage aus (Diagnose, Benchmark und Lasttest).' -f $script:SensorAusTage)
     }
@@ -47218,7 +47300,7 @@ Invoke-Section 'SMART-Daten (smartmontools)' {
     $script:SmartLeben = @($summary | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Modell = (([string]$_.Laufwerk) -replace '\s*\[[^\]]*\]$', ''); Seriennummer = [string]$_.Seriennummer; Leben = $_.'Restleben %' } })
     $summary | Out-Report
     if ($skipped.Count) { Add-Line ('  Ohne Medium oder ohne Kapazität übersprungen: {0}' -f ($skipped -join ', ')) }
-    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) stehen in den Rohdaten der Laufdatei.'
+    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) stehen in den Rohdaten der Ergebnisdatei.'
 }
 
 # ab v4.18: Verschleiß der Windows-Zähler nach den SMART-Daten bewerten (auch ohne smartctl, dann gelten die Windows-Werte)
@@ -47278,7 +47360,7 @@ Invoke-Section 'Akku' {
         if ($f) { Add-Finding $f.Stufe 'Akku' $f.Text }
     }
     if ($script:BatteryInfo.Count) { $b0 = $script:BatteryInfo[0]; $script:Facts['Akku'] = ('{0}: {1}{2}' -f $b0.Name, $(if ($null -ne $b0.VerschleissProzent) { '{0:N0} % Verschleiß' -f $b0.VerschleissProzent } else { 'Verschleiß nicht ermittelbar' }), $(if ($null -ne $b0.Zyklen -and $b0.Zyklen -gt 0) { ', {0:N0} Zyklen' -f $b0.Zyklen } else { '' })) }
-    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html in den Rohdaten der Laufdatei'
+    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html in den Rohdaten der Ergebnisdatei'
 }
 
 Invoke-Section 'Sensoren (Momentaufnahme)' {
@@ -47405,7 +47487,7 @@ Invoke-Section 'Geräte und Treiber' {
     if ($drvList.Count) {
         try { $drvList | Export-Csv -Path (Join-Path $RawDir 'Treiber.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
         $drvList | Where-Object { $_.DeviceClass -in 'DISPLAY', 'NET', 'SCSIADAPTER', 'HDC' } | Out-Report
-        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv in den Rohdaten der Laufdatei' -f $drvList.Count)
+        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv in den Rohdaten der Ergebnisdatei' -f $drvList.Count)
     }
     Add-Sub 'Unsignierte Treiber'
     $uns = @($drv | Where-Object { $_.IsSigned -eq $false -and $_.DeviceName })
@@ -47464,7 +47546,7 @@ Invoke-Section 'Autostart, Dienste, Prozesse' {
     Add-Sub 'Geplante Aufgaben (nicht von Microsoft)'
     Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -notlike '\Microsoft\*' } | ForEach-Object {
         $i = $_ | Get-ScheduledTaskInfo -ErrorAction SilentlyContinue
-        [pscustomobject]@{ Aufgabe = ($_.TaskPath + $_.TaskName); Status = $_.State; 'Letzter Lauf' = $i.LastRunTime; Ergebnis = ('0x{0:X}' -f [int64]$i.LastTaskResult) }
+        [pscustomobject]@{ Aufgabe = ($_.TaskPath + $_.TaskName); Status = $_.State; 'Letzte Ausführung' = $i.LastRunTime; Ergebnis = ('0x{0:X}' -f [int64]$i.LastTaskResult) }
     } | Out-Report
     Add-Sub 'Automatische Dienste, die mit Fehler beendet wurden'
     $svc = @(Get-CimInstance Win32_Service -Filter "StartMode='Auto' AND State<>'Running'" -ErrorAction SilentlyContinue | Where-Object { $_.ExitCode -ne 0 })
@@ -47483,7 +47565,7 @@ Invoke-Section 'Installierte Software' {
     $sw = @(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } |
         Select-Object @{n = 'Name'; e = { $_.DisplayName.Trim() } }, @{n = 'Version'; e = { $_.DisplayVersion } }, @{n = 'Hersteller'; e = { $_.Publisher } }, @{n = 'Installiert'; e = { $_.InstallDate } } |
         Sort-Object Name -Unique)
-    Add-Line ('  {0} Programme, vollständige Liste: Software.csv in den Rohdaten der Laufdatei' -f $sw.Count)
+    Add-Line ('  {0} Programme, vollständige Liste: Software.csv in den Rohdaten der Ergebnisdatei' -f $sw.Count)
     try { $sw | Export-Csv -Path (Join-Path $RawDir 'Software.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
     $recent = @($sw | Where-Object { $_.Installiert -match '^\d{8}$' -and $_.Installiert -ge (Get-Date).AddDays(-30).ToString('yyyyMMdd') })
     if ($recent.Count) { Add-Line '  In den letzten 30 Tagen installiert:'; $recent | Sort-Object Installiert -Descending | Out-Report }
@@ -47725,7 +47807,7 @@ Invoke-Section 'Windows-Speicherdiagnose (frühere Ergebnisse)' {
     if ($md.Count) {
         $md | Select-Object TimeCreated, Id, LevelDisplayName, @{n = 'Ergebnis'; e = { Get-ShortText $_.Message 180 } } | Out-Report
         if ($md | Where-Object { $_.Id -in 1102, 1202 -or $_.Level -le 2 }) { Add-Finding KRITISCH 'RAM' 'Die Windows-Speicherdiagnose hat früher Hardwarefehler gemeldet.' }
-    } else { Add-Line '  Bisher kein Lauf der Windows-Speicherdiagnose protokolliert.' }
+    } else { Add-Line '  Bisher keine Prüfung der Windows-Speicherdiagnose protokolliert.' }
 }
 
 # CPU-Stabilität und Drosselung: ab v2.7 nur noch im Modul Lasttest (CPU), dort mit eigenem Lastprozess, Sensorkurven
@@ -47754,10 +47836,10 @@ Invoke-Section 'Energie' -Skippable {
             Resume-StandbyLock
         }
         Add-Line (($en.Output -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch 'Energiebericht\.html|energy-report' } | ForEach-Object { '  ' + $_.Trim() }) -join "`r`n")
-        Add-Line '  Details: Energiebericht.html in den Rohdaten der Laufdatei'
+        Add-Line '  Details: Energiebericht.html in den Rohdaten der Ergebnisdatei'
         $enSum = (($en.Output -split "`r?`n") | Where-Object { $_ -match '^\s*\d+\s' } | ForEach-Object { $_.Trim() }) -join ', '
-        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details in der Laufdatei)' } else { 'Details in der Laufdatei' })
-        if ($bj) { Add-Line (Get-BgNote $bj); Add-Line '  Hinweis: Im Energiebericht ist die Last der parallel laufenden Prüfungen mit erfasst.' }
+        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details in der Ergebnisdatei)' } else { 'Details in der Ergebnisdatei' })
+        if ($bj) { Add-Line (Get-BgNote $bj); Add-Line '  Hinweis: Im Energiebericht ist die Last der parallel laufenden Prüfpunkte mit erfasst.' }
         else {
             Write-Step 'DxDiag-Bericht wird erstellt ...'
             [void](Invoke-External -File "$env:windir\System32\dxdiag.exe" -Arguments ('/t "{0}"' -f (Join-Path $RawDir 'dxdiag.txt')) -TimeoutSec 240 -Progress 'DxDiag-Bericht' -ExpectedSec 45)
@@ -48143,9 +48225,9 @@ function Initialize-Bench {
         if ($j -and $j.Werte) { $script:CmpSystems += [pscustomobject]@{ Path = $f; Name = [string]$j.Name; Computer = [string]$j.Computer; Datum = [string]$j.Datum; Werte = (ConvertTo-ValueTable $j.Werte) } }
         else { Add-Line ('  Vergleichssystem nicht lesbar: {0}' -f $f) }
     }
-    Add-Line '  Index 100 = typischer Wert für diese Hardwareklasse. Vergleich = Median der letzten Läufe auf diesem PC.'
-    if ($ReferenzSpeichern -and -not (Test-HasReference)) { Add-Line '  Dieser Lauf wird als Referenz gespeichert: Ab dem nächsten Lauf ist dieser PC 100 %, in diesem Bericht entfallen die Prozentwerte.' }
-    if ($ReferenzSpeichern -and (Test-HasReference)) { Add-Line ('  Dieser Lauf ersetzt am Ende die Referenz {0}; die Prozentwerte in diesem Bericht beziehen sich noch auf sie.' -f $script:Ref.Name) }
+    Add-Line '  Index 100 = typischer Wert für diese Hardwareklasse. Vergleich = Median der letzten Prüfungen auf diesem PC.'
+    if ($ReferenzSpeichern -and -not (Test-HasReference)) { Add-Line '  Diese Prüfung wird als Referenz gespeichert: Ab der nächsten Prüfung ist dieser PC 100 %, in diesem Bericht entfallen die Prozentwerte.' }
+    if ($ReferenzSpeichern -and (Test-HasReference)) { Add-Line ('  Diese Prüfung ersetzt am Ende die Referenz {0}; die Prozentwerte in diesem Bericht beziehen sich noch auf sie.' -f $script:Ref.Name) }
     if (Test-HasReference) { Add-Line ('  Referenz 100 % = {0}{1}. Laufwerke werden mit der gleichen Klasse der Referenz verglichen.' -f $script:Ref.Name, $(if ($script:Ref.Datum) { ', gespeichert am ' + $(try { [datetime]::ParseExact([string]$script:Ref.Datum, 'yyyy-MM-dd', $script:Inv).ToString('dd.MM.yyyy') } catch { $script:Ref.Datum }) } else { '' })) }
     else { Add-Line '  Keine Referenz festgelegt, Prozentwerte entfallen. Zur Referenz wird ein PC mit dem Haken "Dieses System als Referenz festlegen".' }
     if ($script:CmpSystems.Count) { Add-Line ('  Eingeblendete Vergleichssysteme: {0}' -f (($script:CmpSystems | ForEach-Object { '{0} ({1})' -f $_.Computer, $_.Datum }) -join ', ')) }
@@ -48798,7 +48880,7 @@ Invoke-Section 'Benchmark: Auswertung und Vergleich' {
             $script:BenchResults | Select-Object @{n = 'Computer'; e = { $env:COMPUTERNAME } }, @{n = 'Modell'; e = { $script:Facts['System'] } }, @{n = 'Datum'; e = { (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv) } },
                 Gruppe, Komponente, Messung, @{n = 'Wert'; e = { $_.Wert.ToString($inv) } }, Einheit, Index, Status, Referenz, Vergleich, Hinweis |
                 Export-Csv -Path (Join-Path $RawDir 'Benchmark.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
-            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv in den Rohdaten der Laufdatei'
+            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv in den Rohdaten der Ergebnisdatei'
         } catch { }
         $bw = @($script:BenchResults | Where-Object Status -eq 'Warnung').Count
         $grps = @($script:BenchGroupOrder | Where-Object { (Get-BenchGroup $_).Anzahl })
@@ -49206,7 +49288,7 @@ if ($ModLast -and (Test-StepEnabled 'Last:alle')) {
             $dErr = [DiagDiskStress]::Errors; $ioErr = [DiagDiskStress]::IoErrors
             $dEv = @(foreach ($pv in 'disk', 'storahci', 'stornvme') { Get-Ev @{ LogName = 'System'; ProviderName = $pv; Level = 1, 2, 3; StartTime = $t0 } 200 })
             $st = 'OK'
-            if ($diskHung) { Add-Finding WARNUNG 'Lasttest' ('Der Datenträgertest auf Laufwerk {0}: reagierte nach dem Ende 2 Minuten lang nicht (Lese- oder Schreibzugriff hängt). Laufwerk, Kabel und Controller prüfen, wichtige Daten sichern. Die Testdatei {1} entfernt die Rückstandskontrolle, sobald sie frei ist (spätestens beim nächsten Lauf).' -f $diskLetter, $diskPath); $st = 'Warnung' }
+            if ($diskHung) { Add-Finding WARNUNG 'Lasttest' ('Der Datenträgertest auf Laufwerk {0}: reagierte nach dem Ende 2 Minuten lang nicht (Lese- oder Schreibzugriff hängt). Laufwerk, Kabel und Controller prüfen, wichtige Daten sichern. Die Testdatei {1} entfernt die Rückstandskontrolle, sobald sie frei ist (spätestens bei der nächsten Prüfung).' -f $diskLetter, $diskPath); $st = 'Warnung' }
             if ($dErr -gt 0) { Add-Finding KRITISCH 'Lasttest' ('{0} Datenfehler beim Datenträgertest auf Laufwerk {1}: (zurückgelesene Daten weichen ab). Laufwerk, Kabel, Controller und Arbeitsspeicher prüfen, wichtige Daten sichern.' -f $dErr, $diskLetter); $st = 'Fehler' }
             if ($ioErr -gt 0) { Add-Finding WARNUNG 'Lasttest' ('{0} Ein-/Ausgabefehler beim Datenträgertest auf Laufwerk {1}: ({2}).' -f $ioErr, $diskLetter, [DiagDiskStress]::LastError); if ($st -eq 'OK') { $st = 'Warnung' } }
             if ($dEv.Count) { Add-Finding WARNUNG 'Lasttest' ('Während des Lasttests meldete Windows {0} Datenträger- oder Controllerereignisse (z. B. {1} {2}).{3}' -f $dEv.Count, $dEv[0].ProviderName, $dEv[0].Id, (Get-DiskRefText $dEv)); if ($st -eq 'OK') { $st = 'Warnung' } }
@@ -49312,7 +49394,7 @@ function Get-WartungPlan([string[]]$Order, [string[]]$Sel, [bool]$MitPunkt) {
 # Weg zurück für Eingriffe ohne eigenes Rückgängig (ab v4.11)
 function Get-WartungRueckweg {
     if ($script:RestorePointNo) { return ('rstrui.exe starten und Wiederherstellungspunkt Nr. {0} wählen' -f $script:RestorePointNo) }
-    return 'nicht umkehrbar (in diesem Lauf wurde kein Wiederherstellungspunkt angelegt)'
+    return 'nicht umkehrbar (in dieser Prüfung wurde kein Wiederherstellungspunkt angelegt)'
 }
 
 # ab v4.11 (Vorgabe 3): Hinweis im Änderungsprotokoll für Schritte ohne automatisches Rückgängig
@@ -49343,7 +49425,7 @@ function New-WartungRestorePoint {
         Add-Line ('  Wiederherstellungspunkt {0}' -f $txt)
         # Weg zurück für alle Eingriffe dieses Laufs; erscheint auf der Seite Änderungen als Hinweis
         [void](Add-ChangeRecord -Modul 'Reparatur' -Schritt 'Wiederherstellungspunkt' -Titel 'Wiederherstellungspunkt vor den Reparaturen' -Risiko 'Lesen' -Art 'Wiederherstellungspunkt' `
-            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $script:RestorePointNo }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieses Laufs rückgängig' -f $script:RestorePointNo) -NurHinweis)
+            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $script:RestorePointNo }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieser Prüfung rückgängig' -f $script:RestorePointNo) -NurHinweis)
         $script:RepairLog.Add([pscustomobject]@{ Reparatur = 'Wiederherstellungspunkt'; Ergebnis = 'OK'; Details = $txt })
         Add-TestResult 'Reparatur: Wiederherstellungspunkt' 'OK' $txt
     } catch {
@@ -49393,7 +49475,7 @@ function Invoke-WartungSchritt([string]$k) {
             # Prüfung zweimal, 2 bis 20 Minuten doppelt)
             if ($script:DiagDismState) {
                 $scan = [pscustomobject]@{ State = [string]$script:DiagDismState; Restart = $false; Error = '' }
-                Add-Line '  ScanHealth: Ergebnis aus der Diagnose dieses Laufs übernommen'
+                Add-Line '  ScanHealth: Ergebnis aus der Diagnose dieser Prüfung übernommen'
             } else {
                 Write-Step 'DISM ScanHealth läuft (5 bis 20 Minuten) ...'
                 $scan = Invoke-DismJob 'ScanHealth' 600
@@ -49793,12 +49875,12 @@ if ($ModOpt) {
             $script:OptLog.Add($r)
             Add-Line ('  Ergebnis: {0}{1}' -f $r.Ergebnis, $(if ($r.Details) { ', ' + $r.Details } else { '' }))
             # ein Wiederherstellungspunkt der Reparatur in diesem Lauf ist damit auch weg: gleich einen neuen anlegen
-            if ($r.Ergebnis -in 'angewendet', 'teilweise' -and $script:RestorePointNo) { Add-Line ('  Der Wiederherstellungspunkt dieses Laufs ({0}) wurde mit gelöscht, es wird ein neuer angelegt.' -f $script:RestorePointNo); $script:RestorePointNo = $null }
+            if ($r.Ergebnis -in 'angewendet', 'teilweise' -and $script:RestorePointNo) { Add-Line ('  Der Wiederherstellungspunkt dieser Prüfung ({0}) wurde mit gelöscht, es wird ein neuer angelegt.' -f $script:RestorePointNo); $script:RestorePointNo = $null }
         }
     }
     # ab v4.11: Der Punkt der Wartung zählt nur, wenn es ihn noch gibt; sonst legt die Optimierung einen eigenen an
     if ($script:RestorePointNo -and ((Test-RestorePointPresent $script:RestorePointNo) -eq $false)) {
-        Add-Line ('  Der Wiederherstellungspunkt dieses Laufs (Nr. {0}) ist nicht mehr vorhanden, die Optimierung legt einen eigenen an.' -f $script:RestorePointNo)
+        Add-Line ('  Der Wiederherstellungspunkt dieser Prüfung (Nr. {0}) ist nicht mehr vorhanden, die Optimierung legt einen eigenen an.' -f $script:RestorePointNo)
         $script:RestorePointNo = ''
     }
     # Bleibt nach dem Abgleich nichts zu ändern, entfällt der Wiederherstellungspunkt (ab v4.05)
@@ -49871,7 +49953,7 @@ if ($ModOpt) {
         $ein = @($log | Where-Object { $_.Risiko -eq 'Eingriff' -and $_.Ergebnis -in 'angewendet', 'teilweise' }).Count
         Add-Sub 'Zusammenfassung'
         Add-Line ('  {0} von {1} Einträgen angewendet, {2} Einzeländerungen, davon {3} Eingriffe ohne automatisches Rückgängig.' -f $n, $log.Count, $chg, $ein)
-        Add-Line ('  Bereits wie gewünscht: {0} (davon {3} vor dem Lauf erkannt und nicht ausgeführt), übersprungen (Bedingung oder nicht vorhanden): {1}, mit Fehlern: {2}.' -f @($log | Where-Object { $_.Ergebnis -in 'bereits so', 'bereits aktiv' }).Count, @($log | Where-Object { $_.Ergebnis -in 'übersprungen', 'nicht vorhanden' }).Count, @($log | Where-Object { $_.Ergebnis -in 'Fehler', 'teilweise' }).Count, @($log | Where-Object { $_.Ergebnis -eq 'bereits aktiv' }).Count)
+        Add-Line ('  Bereits wie gewünscht: {0} (davon {3} vor der Prüfung erkannt und nicht ausgeführt), übersprungen (Bedingung oder nicht vorhanden): {1}, mit Fehlern: {2}.' -f @($log | Where-Object { $_.Ergebnis -in 'bereits so', 'bereits aktiv' }).Count, @($log | Where-Object { $_.Ergebnis -in 'übersprungen', 'nicht vorhanden' }).Count, @($log | Where-Object { $_.Ergebnis -in 'Fehler', 'teilweise' }).Count, @($log | Where-Object { $_.Ergebnis -eq 'bereits aktiv' }).Count)
         Add-Line '  Änderungen der Stufe Ändern nimmt die Seite Änderungen einzeln zurück; Eingriffe stehen dort mit dem Weg zurück.'
         Add-Line '  Einstellungen von Explorer, Taskleiste und Maus gelten nach dem nächsten Ab- und Anmelden.'
         if ($n) { Add-Finding INFO 'Optimierung' ('{0} Einstellungen angewendet ({1} Einzeländerungen). Rückgängig auf der Seite Änderungen; einige gelten erst nach Abmelden oder Neustart.' -f $n, $chg) }
@@ -50007,7 +50089,7 @@ function Invoke-ResidueCheck {
     elseif ($script:Sens -and $script:Sens.Treiber -match 'wieder entfernt') { [void]$removed.Add('Treiber: PawnIO wieder entfernt') }
     elseif ($script:Sens -and $script:Sens.Treiber -match 'noch installiert') { [void]$left.Add(('Treiber: {0}' -f $script:Sens.Treiber)) }
     # ab v2.8: bewusst angelegt im Modul Optimierung
-    if ($script:OptDduKept) { [void]$kept.Add(('DDU für den nächsten Neustart: {0} (löscht sich nach dem Lauf von DDU selbst)' -f $script:OptDduKept)) }
+    if ($script:OptDduKept) { [void]$kept.Add(('DDU für den nächsten Neustart: {0} (löscht sich nach der Prüfung von DDU selbst)' -f $script:OptDduKept)) }
     if (Test-OptMaintenanceTasksPresent) { [void]$kept.Add(('Geplante Aufgaben {0} (Modul Optimierung, regelmäßige Bereinigung; entfernen über die Seite Änderungen)' -f $script:OptTaskFolder)) }
     # auf Wunsch behalten (Wahl je Gerät in Geraete.json): kein Rückstand, aber im Bericht genannt
     if (Test-KeptTool 'PawnIO') { if (-not @($kept | Where-Object { $_ -match 'PawnIO' }).Count) { [void]$kept.Add('Treiber: PawnIO (auf Wunsch behalten)') } }
@@ -50021,7 +50103,7 @@ function Invoke-ResidueCheck {
     if ($left.Count) { Add-Line '  Verblieben:'; $left | ForEach-Object { Add-Line ('    ' + $_) }; Add-Finding INFO 'System' ('Auf dem PC sind noch Dateien des Werkzeugs vorhanden: {0}' -f ($left -join '; ')) }
     if (-not $removed.Count -and -not $left.Count -and -not $kept.Count) { Add-Line '  Keine Dateien des Werkzeugs auf diesem PC gefunden.' }
     Add-Line ('  Alle Berichte und Daten liegen im Datenordner: {0}' -f $script:DataDir)
-    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieses Laufs: {0}. Er wird gelöscht, sobald die Laufdatei im Datenordner liegt; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
+    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieser Prüfung: {0}. Er wird gelöscht, sobald die Ergebnisdatei im Datenordner liegt; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
     Add-Line '  Nicht entfernbar und nicht entfernt werden Spuren, die Windows selbst anlegt: Ereignisprotokolle, Prefetch-Einträge,'
     Add-Line '  CBS- und DISM-Protokolle (bei Integritätsprüfung und Reparatur) sowie der WinSAT-Datenspeicher (bei WinSAT).'
     $keptTxt = $(if ($kept.Count) { ', {0} Hilfswerkzeug(e) auf Wunsch behalten' -f $kept.Count } else { '' })
@@ -50035,7 +50117,7 @@ function Test-ModuleResults {
         param([string]$Pattern)
         $e = @($script:SectionErrors | Where-Object { $_.Abschnitt -match $Pattern })
         if ($e.Count) { return ('Abschnitt abgebrochen: {0}' -f $e[0].Meldung) }
-        if ($script:SkippedByCrash -and $script:SkippedByCrash -match $Pattern) { return 'nach einem Absturz im letzten Lauf übersprungen' }
+        if ($script:SkippedByCrash -and $script:SkippedByCrash -match $Pattern) { return 'nach einem Absturz in der letzten Prüfung übersprungen' }
         return 'kein Schritt ausgeführt'
     }
     $miss = @()
@@ -50045,7 +50127,7 @@ function Test-ModuleResults {
     if ($ModOpt -and -not @($script:OptLog).Count) { $miss += [pscustomobject]@{ Modul = 'Optimierung'; Grund = (& $why '^Optimierung') } }
     if ($ModDiag -and -not $AnalyzeLastRun -and -not $script:Facts.Count -and -not @($script:TestResults | Where-Object { $_.Test -ne 'Rückstandskontrolle' }).Count) { $miss += [pscustomobject]@{ Modul = 'Diagnose'; Grund = (& $why '.') } }
     foreach ($m in $miss) {
-        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Lauf wiederholen; bleibt es so, die Laufdatei prüfen (Checkpoint.log in den Rohdaten).' -f $m.Modul, $m.Grund)
+        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Prüfung wiederholen; bleibt es so, die Ergebnisdatei prüfen (Checkpoint.log in den Rohdaten).' -f $m.Modul, $m.Grund)
         Add-TestResult $m.Modul 'Fehler' $m.Grund
         Add-Section ('{0}: kein Ergebnis' -f $m.Modul)
         Add-Line ('  {0}' -f $m.Grund)
@@ -50057,18 +50139,18 @@ $script:WriteInfo = $null
 try { $script:WriteInfo = Get-WriteDelta $script:WriteStart (Get-VolumeWriteCounter $OutputDir) } catch { }
 Add-Sub 'Schreibzugriffe auf den Datenträger des Datenordners'
 if ($script:WriteInfo) {
-    Add-Line ('  {0} ({1}): {2:N0} Schreibvorgänge, {3:N1} MB in {4:N0} Sekunden (laut Windows, ohne die Berichtsdateien am Ende des Laufs)' -f $script:WriteInfo.Laufwerk, $script:WriteInfo.Art, $script:WriteInfo.Vorgaenge, $script:WriteInfo.MB, $script:WriteInfo.Sekunden)
+    Add-Line ('  {0} ({1}): {2:N0} Schreibvorgänge, {3:N1} MB in {4:N0} Sekunden (laut Windows, ohne die Berichtsdateien am Ende der Prüfung)' -f $script:WriteInfo.Laufwerk, $script:WriteInfo.Art, $script:WriteInfo.Vorgaenge, $script:WriteInfo.MB, $script:WriteInfo.Sekunden)
     $script:Facts['Schreibzugriffe Datenordner'] = ('{0:N0} Vorgänge, {1:N1} MB auf {2} ({3})' -f $script:WriteInfo.Vorgaenge, $script:WriteInfo.MB, $script:WriteInfo.Laufwerk, $script:WriteInfo.Art)
 } else { Add-Line '  Nicht messbar (Leistungszähler für das Laufwerk nicht verfügbar).' }
 Add-Line ('  Eigene Schreibvorgänge: {0} Checkpoint-Blöcke, {1} Zwischenstände; Rohdaten im lokalen Arbeitsordner{2}.' -f $script:CpWrites, $script:PartialWrites, $(if ($script:WorkDir) { '' } else { ' nicht verfügbar, daher direkt im Berichtsordner' }))
 
 # Standby-Sperre im Bericht vermerken
-Add-Sub 'Standby während des Laufs'
-Add-Line ('  Standby-Sperre: {0}. Der Bildschirm durfte ausgehen; am Laufende wieder aufgehoben.' -f $script:StandbyText)
+Add-Sub 'Standby während der Prüfung'
+Add-Line ('  Standby-Sperre: {0}. Der Bildschirm durfte ausgehen; am Ende der Prüfung wieder aufgehoben.' -f $script:StandbyText)
 $script:Facts['Standby-Sperre'] = ('{0}, Bildschirm durfte ausgehen' -f $script:StandbyText)
 
 $script:StepNo = [math]::Max((Get-PlannedSteps), $script:StepNo + 1)
-Show-Overall 'Laufdatei und Datenbankeintrag werden geschrieben'
+Show-Overall 'Ergebnisdatei und Datenbankeintrag werden geschrieben'
 Hide-Sub
 $EndTime = Get-Date
 $order = @{ KRITISCH = 0; WARNUNG = 1; INFO = 2 }
@@ -50098,7 +50180,7 @@ $head = New-Object System.Text.StringBuilder
 [void]$head.AppendLine(('  Standby      : Sperre {0}, Bildschirm durfte ausgehen' -f $script:StandbyText))
 if ($script:FastMode) { [void]$head.AppendLine(('  Ablauf       : schneller Modus, parallel liefen {0}' -f $(if ($script:BgJobs.Count) { (@($script:BgJobs.Values | ForEach-Object { '{0} ({1})' -f $_.Titel, $(if ($_.Start -and $_.Ende) { '{0:mm\:ss}' -f ($_.Ende - $_.Start) } else { $_.Status }) })) -join ', ' } else { 'keine Prüfungen (nichts Parallelisierbares gewählt)' }))) }
 if ($ModDiag -and -not $AnalyzeLastRun) {
-    [void]$head.AppendLine(('  Prüfungen    : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')))
+    [void]$head.AppendLine(('  Prüfpunkte   : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')))
 }
 [void]$head.AppendLine(('  Ausgabe      : {0}' -f $OutputDir))
 if ($script:DataDir) { [void]$head.AppendLine(('  Datenordner  : {0}' -f $script:DataDir)) }
@@ -50143,7 +50225,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $OutputDir 'Fehler.txt') -Force -ErrorAction SilentlyContinue
     $reportFile = $laufdatei
 } catch {
-    Write-Warning ('Laufdatei konnte nicht geschrieben werden, Bericht und Rohdaten liegen einzeln im Ordner: {0}' -f $_.Exception.Message)
+    Write-Warning ('Ergebnisdatei konnte nicht geschrieben werden, Bericht und Rohdaten liegen einzeln im Ordner: {0}' -f $_.Exception.Message)
     Remove-Item -LiteralPath $laufdatei -Force -ErrorAction SilentlyContinue
     $laufdatei = ''
     $reportFile = Join-Path $OutputDir 'Diagnosebericht.txt'

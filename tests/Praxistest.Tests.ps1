@@ -204,7 +204,7 @@ function Add-Line { param($t) }
         $r = Get-ModuleVar 'Ref'
         $r.Werte['CPU|ST'] | Should -Be 3086
         $r.Name | Should -Be 'TORRENT (Ryzen 5 7600X)'
-        $r.Herkunft['CPU|ST'] | Should -Match '^Lauf vom \d\d\.\d\d\.\d{4}'
+        $r.Herkunft['CPU|ST'] | Should -Match '^Prüfung vom \d\d\.\d\d\.\d{4}'
     }
     It 'derselbe PC ergänzt seine Referenz, ungemessene Werte bleiben' {
         Set-Results @(@('CPU|ST', 3000), @('RAM|Lesen', 60))

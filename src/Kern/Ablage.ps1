@@ -506,7 +506,7 @@ function Remove-DbLauf([string[]]$Pfade, [string]$DataDir = $script:DataDir) {
         if (-not (Test-ImDatenbankOrdner $p $DataDir) -or -not (Test-Path -LiteralPath $p)) { $res.Fehler++; $res.Zeilen.Add(('{0}: nicht in der Datenbank dieses Datenordners, übersprungen' -f $p)); continue }
         $e = $null; try { $e = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
         $ordner = $(if ($e) { Get-LaufOrdner $e $DataDir } else { '' })
-        if ($ordner -and $belegt -contains ('Berichte\' + (Split-Path $ordner -Leaf))) { $res.Fehler++; $res.Zeilen.Add(('{0}: der Lauf ist noch nicht abgeschlossen, übersprungen' -f $name)); continue }
+        if ($ordner -and $belegt -contains ('Berichte\' + (Split-Path $ordner -Leaf))) { $res.Fehler++; $res.Zeilen.Add(('{0}: die Prüfung ist noch nicht abgeschlossen, übersprungen' -f $name)); continue }
         try {
             New-Item -ItemType Directory -Path (Join-Path $arch 'Datenbank') -Force -ErrorAction Stop | Out-Null
             if ($ordner) {
@@ -696,7 +696,7 @@ function Export-DbLauf([string]$Pfad, [string]$Ziel = '', [string]$DataDir = $sc
         $out = New-MinibenchBundle -ReportDir $ordner -DbFile $dbFile -DestinationPath $Ziel
         $res.Ok = $true
         $res.Pfad = $out
-        $res.Text = ('Lauf erfolgreich nach {0} exportiert.' -f $out)
+        $res.Text = ('Prüfung erfolgreich nach {0} exportiert.' -f $out)
     } catch {
         $res.Text = ('Export fehlgeschlagen: {0}' -f $_.Exception.Message)
     }

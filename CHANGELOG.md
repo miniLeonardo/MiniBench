@@ -2,6 +2,22 @@
 
 Alle wesentlichen Änderungen an Leos Minibench werden in diesem Dokument festgehalten.
 
+## v4.26 (02.01.2027)
+
+Der Weg zurück aus älteren Ergebnissen funktioniert, und die Bezeichnungen im Programm sind sachlicher: „Prüfung“ statt „Lauf“, „Exportieren“ statt „Weitergeben“.
+
+### Neu
+* **Zurück:** Der Knopf oben links auf der Ergebnisseite führt zur vorher gezeigten Prüfung, in dieselbe Ansicht oder in den Vergleich.
+
+### Geändert
+* **Prüfung statt Lauf:** in Oberfläche, Bericht, Dashboard und Konsole. Die Einzelschritte der Diagnose heißen „Prüfpunkte“. Dateinamen (`Lauf_<Datum>_<Uhrzeit>.txt`) und Startparameter bleiben, ältere Ergebnisse lassen sich unverändert lesen.
+* **Exportieren statt Weitergeben:** Bericht, Ergebnisdatei und Minibench-Paket.
+* **Texte:** Hinweise, Anleitungen und Befunde einheitlich und sachlich.
+
+### Behoben
+* **Ergebnisse:** Säulen der Messwerte und Miniverlauf endeten bei der gezeigten Prüfung. Von der ältesten führte kein Weg zurück.
+* **Startseite:** Sie nannte jede Änderung umkehrbar. Eingriffe sichert nur der Wiederherstellungspunkt ab.
+
 ## v4.25 (31.12.2026)
 
 **Voller Release nach sechs Vorabversionen.** Bericht, Verlauf und Vergleich stehen im Programmfenster. Die Liste nennt auch, was sich seit 4.18, dem letzten vollen Release, geändert hat.

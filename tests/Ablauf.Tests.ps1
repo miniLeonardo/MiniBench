@@ -214,7 +214,7 @@ Describe 'Lokaler Arbeitsordner und abgebrochene Läufe' {
         [IO.File]::WriteAllText((Join-Path $dead 'Ziel.txt'), $tgt)
         [IO.File]::WriteAllText((Join-Path $dead 'Anhang/Konsole.log'), 'abgebrochen')
         $n = @(Invoke-MitUmgebung (Get-TempEnv $tmp) { MinibenchTest\Restore-StaleWorkDirs })
-        ($n -join ' ') | Should -Match 'Arbeitsordner eines abgebrochenen Laufs entfernt'
+        ($n -join ' ') | Should -Match 'Arbeitsordner einer abgebrochenen Prüfung entfernt'
         $dead | Should -Not -Exist
         Join-Path $tgt 'Anhang_unterbrochen.zip' | Should -Exist
     }

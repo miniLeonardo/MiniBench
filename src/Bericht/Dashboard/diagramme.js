@@ -576,11 +576,11 @@
 
     const subTitleEl = document.querySelector('.dash-card .card-head p');
     if (subTitleEl) {
-      subTitleEl.textContent = 'Zeitlicher Verlauf der Messwerte für diesen Rechner über alle vorliegenden Läufe.';
+      subTitleEl.textContent = 'Zeitlicher Verlauf der Messwerte für diesen Rechner über alle vorliegenden Prüfungen.';
     }
 
     if (comparedSystems.length < 2) {
-      chartLegend.innerHTML = '<div style="font-size:0.85rem; color:var(--text-muted); font-style:italic;">Noch kein Verlauf verfügbar – mindestens zwei Läufe für diesen PC erforderlich.</div>';
+      chartLegend.innerHTML = '<div style="font-size:0.85rem; color:var(--text-muted); font-style:italic;">Noch kein Verlauf verfügbar – mindestens zwei Prüfungen für diesen PC erforderlich.</div>';
       return;
     }
 
@@ -611,7 +611,7 @@
       const cGpu = isDark ? '#FFA057' : '#F7630C';
       html = '<div class="legend-item"><div class="legend-color" style="background:' + cCpu + ';"></div><span>CPU Höchsttemperatur (°C)</span></div>' +
              '<div class="legend-item"><div class="legend-color" style="background:' + cGpu + ';"></div><span>GPU Höchsttemperatur (°C)</span></div>' +
-             '<div class="legend-item" style="margin-left:auto; font-size:0.8rem; color:var(--text-muted);"><span>Nur vergleichbare Läufe (≥ 60s, ab v2.67)</span></div>';
+             '<div class="legend-item" style="margin-left:auto; font-size:0.8rem; color:var(--text-muted);"><span>Nur vergleichbare Prüfungen (≥ 60s, ab v2.67)</span></div>';
     }
 
     chartLegend.innerHTML = html;
@@ -640,7 +640,7 @@
       ctx.font = '14px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Noch kein Verlauf verfügbar – mindestens zwei Läufe für diesen PC erforderlich.', width / 2, height / 2);
+      ctx.fillText('Noch kein Verlauf verfügbar – mindestens zwei Prüfungen für diesen PC erforderlich.', width / 2, height / 2);
       canvas.onmousemove = null;
       canvas.onmouseleave = null;
       return;
@@ -688,7 +688,7 @@
       ctx.font = '14px Segoe UI, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('Keine Messwerte für diese Metrik in den Läufen vorhanden.', width / 2, height / 2);
+      ctx.fillText('Keine Messwerte für diese Metrik in den Prüfungen vorhanden.', width / 2, height / 2);
       canvas.onmousemove = null;
       canvas.onmouseleave = null;
       return;
@@ -747,7 +747,7 @@
     runs.forEach((s, idx) => {
       const x = getX(idx);
       const parts = (s.Datum || '').split(' ');
-      const dStr = parts[0] || ('Lauf ' + (idx + 1));
+      const dStr = parts[0] || ('Prüfung ' + (idx + 1));
       const tStr = parts[1] ? parts[1].substring(0, 5) : '';
       ctx.fillStyle = isDark ? '#D1D5DB' : '#374151';
       ctx.fillText(dStr, x, padding.top + chartH + 8);

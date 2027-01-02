@@ -48,7 +48,7 @@ public static class BefundHilfe
     // Reihenfolge zählt: Die erste passende Regel gilt. Bereich und Muster sind reguläre Ausdrücke ohne Groß- und Kleinschreibung.
     static readonly Regel[] regeln = new Regel[] {
         // Ohne Handlungsbedarf oder mit eigenem Rat; diese Fälle müssen vor den allgemeinen Regeln ihres Bereichs stehen
-        new Regel("Absturz", "von Hand beendet", "", "", -1, "", "Nichts zu tun: Der vorige Lauf wurde abgebrochen, das ist kein Absturz des PCs."),
+        new Regel("Absturz", "von Hand beendet", "", "", -1, "", "Kein Handlungsbedarf: Die vorige Prüfung wurde abgebrochen, es handelt sich nicht um einen Absturz des PCs."),
         new Regel("Leistung|Benchmark", "übersprungen|konnte nicht ausgeführt werden", "", "", BENCH, "Benchmark öffnen", "Der Schritt lief nicht, sein Messwert fehlt. Bei Bedarf den Benchmark wiederholen."),
         new Regel("Leistung|Benchmark", "Hintergrundlast|ohne Unterbrechung|Benchmark-Start lag|Grundlast", "", "Benchmark: Auswertung", BENCH, "Benchmark öffnen", "Andere Programme schließen und nach dem Windows-Start einige Minuten warten.", "Dann den Benchmark wiederholen."),
         new Regel("Leistung", "Laptop GPU.*angebunden|Max-Q.*angebunden", "GPU", "Benchmark: Grafik", -1, "", "Im Notebook ist der Grafikchip fest eingebaut, weniger Leitungen sind dort meist so vorgesehen. Es gibt keinen Steckplatz zu prüfen."),
@@ -60,10 +60,10 @@ public static class BefundHilfe
         new Regel("Datenträger", "\\(USB\\)|derzeit nicht vorhanden", "Laufwerke", "Ereignisprotokolle", -1, "", "Betroffen ist ein USB-Laufwerk oder eines, das nicht mehr angeschlossen ist. USB-Laufwerke immer über \u201EAuswerfen\u201C trennen.", "Fehlt ein eingebautes Laufwerk, Kabel und Anschluss prüfen."),
         new Regel("Grafik", "Grafiktreiber.*älter als", "GPU", "Grafik", -1, "", "Den aktuellen Treiber von der Seite des Grafikherstellers installieren, bei Notebooks zuerst auf der Seite des Geräteherstellers nachsehen."),
         new Regel("Systemdateien", "gefunden und repariert", "", "Test: Dateisystem", -1, "", "Windows neu starten, damit die Reparatur abgeschlossen wird."),
-        new Regel("Systemdateien", "meist folgenlos", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Ohne Beschwerden nichts zu tun.", "Sonst auf der Seite Wartung SFC ausführen."),
+        new Regel("Systemdateien", "meist folgenlos", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Ohne erkennbare Störungen besteht kein Handlungsbedarf.", "Sonst auf der Seite Wartung SFC ausführen."),
         new Regel("Optimierung", "nicht möglich|nicht autorisiert|kein Parameter|Fehlercode", "", "Optimierung", -1, "", "Diese eine Einstellung ließ sich auf dem PC nicht setzen, die übrigen gelten trotzdem."),
-        new Regel("Updates", "Nur Store-Apps", "", "Updates", -1, "", "Meist nichts zu tun: Windows holt App-Updates von selbst nach.", "Sonst im Microsoft Store unter Bibliothek die Updates abrufen."),
-        new Regel("Netzwerk", "per Firewall gesperrt", "", "Test: Netzwerk", -1, "", "Nichts zu tun, solange das Internet funktioniert: Viele Server beantworten kein Ping."),
+        new Regel("Updates", "Nur Store-Apps", "", "Updates", -1, "", "Meist kein Handlungsbedarf: Windows installiert App-Updates automatisch.", "Sonst im Microsoft Store unter Bibliothek die Updates abrufen."),
+        new Regel("Netzwerk", "per Firewall gesperrt", "", "Test: Netzwerk", -1, "", "Kein Handlungsbedarf, solange die Internetverbindung funktioniert: Viele Server beantworten keine Ping-Anfragen."),
         new Regel("Geräte", "Code 28", "", "Geräte", -1, "", "Chipsatz- und Gerätetreiber von der Seite des Mainboard- oder Geräteherstellers installieren.", "Danach neu starten und die Diagnose wiederholen."),
         new Regel("System", "frisch installiert", "", "System", -1, "", "Windows Update ausführen, bis nichts mehr aussteht.", "Chipsatz- und Grafiktreiber der Hersteller installieren."),
         // Arbeitsspeicher
@@ -72,8 +72,8 @@ public static class BefundHilfe
         new Regel("RAM|Lasttest", "Bitfehler|Hardwarefehler gemeldet", "RAM", "Test: Arbeitsspeicher", TOOLS, "Tools öffnen",
             "Wichtige Daten sichern, bis die Ursache klar ist.", "XMP oder EXPO im BIOS ausschalten und den Test wiederholen.", "Bleiben Fehler, jedes Modul einzeln mit MemTest86 prüfen und das fehlerhafte tauschen."),
         new Regel("RAM", "Nur ein Modul|Single-Channel", "RAM", "Arbeitsspeicher", -1, "", "Ein zweites, gleiches Modul verdoppelt den Durchsatz.", "Beide Module in die laut Handbuch zusammengehörenden Steckplätze setzen (meist A2 und B2)."),
-        new Regel("RAM", "Teilenummern|Nenntakt", "RAM", "Arbeitsspeicher", -1, "", "Gemischte Module laufen mit den Werten des langsameren.", "Bei Abstürzen die Module einzeln prüfen, sonst ist nichts zu tun."),
-        new Regel("RAM", "belegt|knapp", "RAM", "Autostart", -1, "", "Im Task-Manager die Programme mit dem größten Speicherbedarf prüfen.", "Autostart entschlacken; reicht das nicht, Arbeitsspeicher nachrüsten."),
+        new Regel("RAM", "Teilenummern|Nenntakt", "RAM", "Arbeitsspeicher", -1, "", "Gemischte Module laufen mit den Werten des langsameren.", "Bei Abstürzen die Module einzeln prüfen, andernfalls besteht kein Handlungsbedarf."),
+        new Regel("RAM", "belegt|knapp", "RAM", "Autostart", -1, "", "Im Task-Manager die Programme mit dem größten Speicherbedarf prüfen.", "Autostart-Programme reduzieren; reicht das nicht aus, Arbeitsspeicher nachrüsten."),
         new Regel("Leistung", "Speicherbandbreite", "RAM", "Arbeitsspeicher", -1, "", "Prüfen, ob beide Module in den richtigen Steckplätzen sitzen (meist A2 und B2).", "XMP oder EXPO im BIOS prüfen.", "Benchmark ohne laufende Programme wiederholen."),
         // Datenträger
         new Regel("SMART|Datenträger", "Ausfall|FAILED|schwebend|unkorrigierbar|Medienfehler|Critical Warning|Reservebl|FEHLGESCHLAGEN|unter Schwellwert|meldet Zustand", "Laufwerke", "SMART", TOOLS, "Tools öffnen",
@@ -85,21 +85,21 @@ public static class BefundHilfe
         new Regel("SMART", "Einschaltzyklen", "Laufwerke", "SMART", -1, "", "Kein Defekt: Das Laufwerk schaltet zwischen Zugriffen oft ab.", "Bei Bedarf in den Energieoptionen \u201EFestplatte ausschalten nach\u201C verlängern."),
         new Regel("SMART|Datenträger", "Temperatur", "Laufwerke", "SMART", LAST, "Lasttest öffnen", "Luftstrom am Laufwerk prüfen, bei NVMe einen Kühlkörper verwenden.", "Mit dem Lasttest Datenträger nachmessen."),
         new Regel("SMART", "Langtest|smartmontools|Fehlerprotokoll", "Laufwerke", "SMART", 1, "Diagnose öffnen", "Den SMART-Langtest auf der Seite Diagnose wählen und ohne andere Module laufen lassen."),
-        new Regel("Speicherplatz", ".", "Laufwerke", "Datenträger und Volumes", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung unter \u201EBereinigung und Speicherplatz\u201C aufräumen.", "Große Dateien auf ein anderes Laufwerk verschieben. Unter 10 % freiem Platz werden SSDs langsamer."),
+        new Regel("Speicherplatz", ".", "Laufwerke", "Datenträger und Volumes", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung die Gruppe \u201EBereinigung und Speicherplatz\u201C ausführen.", "Große Dateien auf ein anderes Laufwerk verschieben. Unter 10 % freiem Platz werden SSDs langsamer."),
         new Regel("Dateisystem", ".", "Laufwerke", "Datenträger und Volumes", WARTUNG, "Wartung öffnen", "Wichtige Daten sichern.", "Auf der Seite Wartung \u201EDateisystemfehler beheben\u201C ausführen und neu starten.", "Kommt der Befund wieder, das Laufwerk mit dem SMART-Langtest prüfen."),
         new Regel("Lasttest", "Datenträger|Laufwerk", "Laufwerke", "Lasttest", TOOLS, "Tools öffnen", "Wichtige Daten sichern.", "Kabel, Anschluss und Kühlung des Laufwerks prüfen.", "Den Lasttest Datenträger wiederholen."),
         new Regel("Datenträger", ".", "Laufwerke", "Datenträger", -1, ""),
         new Regel("SMART", "CRC", "Laufwerke", "SMART", -1, "", "Der Zähler steigt bei Übertragungsfehlern zwischen Laufwerk und Mainboard, meist durch das SATA-Kabel.", "SATA-Kabel tauschen und einen anderen Anschluss verwenden.", "Alte Fehler bleiben im Zähler stehen. Steigt er nach dem Tausch nicht weiter, ist die Ursache behoben."),
         new Regel("Leistung", "Dieser PC ist jetzt die Referenz", "", "Benchmark: Auswertung", -1, ""),
         new Regel("Leistung", "Datenträger|SSD|HDD|liest sequentiell|KIOXIA", "Laufwerke", "Benchmark: Datenträger", BENCH, "Benchmark öffnen", "Freien Platz und Temperatur des Laufwerks prüfen, beides bremst SSDs.", "NVMe: Steckplatz laut Handbuch prüfen, manche teilen sich die Anbindung oder laufen mit einer älteren PCIe-Generation.", "Benchmark Datenträger ohne laufende Programme wiederholen."),
-        new Regel("Lasttest", "Hintergrundlast|gleichmäßig|Drosselnachweis nicht", "", "Lasttest", LAST, "Lasttest öffnen", "Andere Programme schließen und den Lasttest wiederholen, falls der Lauf als Nachweis dienen soll."),
+        new Regel("Lasttest", "Hintergrundlast|gleichmäßig|Drosselnachweis nicht", "", "Lasttest", LAST, "Lasttest öffnen", "Andere Programme schließen und den Lasttest wiederholen, falls das Ergebnis als Nachweis dienen soll."),
         // Grafik
         new Regel("Leistung|Grafik", "Monitor hängt|Anschluss|umstecken", "GPU", "Grafik", -1, "", "PC ausschalten und das Monitorkabel an einen Ausgang der Grafikkarte stecken.", "Danach den Benchmark Grafik wiederholen."),
         new Regel("Grafik", "Bildratengrenze", "GPU", "Benchmark: Grafik", BENCH, "Benchmark öffnen", "Im Grafiktreiber Bildratenlimit und vertikale Synchronisation ausschalten.", "Danach den Benchmark Grafik wiederholen, bis dahin ist der Messwert zu niedrig."),
         new Regel("Grafik", "Hz", "GPU", "Grafik", -1, "", "Windows-Einstellungen, System, Anzeige, Erweiterte Anzeige: die höchste Bildwiederholrate wählen.", "Fehlt sie dort, ein passendes DisplayPort- oder HDMI-Kabel verwenden."),
         new Regel("Grafik", "Resizable BAR|SAM", "GPU", "Grafik", TOOLS, "Tools öffnen", "Im BIOS CSM ausschalten.", "\u201EAbove 4G Decoding\u201C und \u201EResizable BAR\u201C einschalten.", "Danach den Benchmark Grafik wiederholen."),
         new Regel("Grafik", "Bildfehler", "GPU", "Benchmark: Grafik", LAST, "Lasttest öffnen", "Übertaktung von Grafikchip und Grafikspeicher zurücknehmen.", "Temperatur im Lasttest prüfen, Kühler reinigen.", "Bleiben Bildfehler bei Standardtakt, ist die Grafikkarte defekt."),
-        new Regel("Grafik", "Treiber|TDR|4101", "GPU", "Grafik", TOOLS, "Tools öffnen", "Grafiktreiber sauber neu installieren (DDU auf der Seite Tools, danach der Treiber des Herstellers).", "Übertaktung zurücknehmen.", "Bleibt der Fehler, Stromanschlüsse der Karte und Netzteil prüfen."),
+        new Regel("Grafik", "Treiber|TDR|4101", "GPU", "Grafik", TOOLS, "Tools öffnen", "Grafiktreiber vollständig neu installieren (DDU auf der Seite Tools, danach der Treiber des Herstellers).", "Übertaktung zurücknehmen.", "Bleibt der Fehler, Stromanschlüsse der Karte und Netzteil prüfen."),
         new Regel("Leistung", "PCIe|angebunden|Bilder/s|Grafik|Rendertest", "GPU", "Benchmark: Grafik", -1, "", "Karte in den obersten x16-Steckplatz setzen und fest einrasten.", "Ohne Riser-Kabel gegenprüfen.", "Benchmark Grafik wiederholen."),
         new Regel("Lasttest", "Grafik|Bilder", "GPU", "Lasttest", SENS, "Sensoren live", "Kühler und Lüfter der Grafikkarte reinigen, Luftstrom im Gehäuse prüfen.", "Lüfterkurve und Leistungsgrenze im Treiber prüfen."),
         new Regel("Grafik", ".", "GPU", "Grafik", -1, ""),
@@ -115,7 +115,7 @@ public static class BefundHilfe
         // Stabilität
         new Regel(".", "WHEA", "", "Ereignisprotokolle", TOOLS, "Tools öffnen", "Übertaktung, XMP oder EXPO im BIOS zurücknehmen und beobachten, ob weitere Fehler auftreten.", "Kühlung und Netzteil prüfen.", "Lasttest Prozessor und Arbeitsspeicher laufen lassen."),
         new Regel("Absturz|Stabilität", "Absturzabbilder sind deaktiviert", "", "Absturzabbilder", -1, "", "Systemeigenschaften, Erweitert, Starten und Wiederherstellen: Kernelspeicherabbild oder Automatisch wählen."),
-        new Regel("Absturz|Stabilität", "Bluescreen|Abbild|Herunterfahren|Abschalten|Kernel|Kernel-Power|abgestürzt|endete", "", "Absturzabbilder", LAST, "Lasttest öffnen", "Stoppcode und Zeitpunkt in den Details ansehen: Was lief zu der Zeit?", "Treiber und BIOS aktualisieren, Übertaktung zurücknehmen.", "Lasttest laufen lassen, um Kühlung, Netzteil und Speicher zu prüfen."),
+        new Regel("Absturz|Stabilität", "Bluescreen|Abbild|Herunterfahren|Abschalten|Kernel|Kernel-Power|abgestürzt|endete", "", "Absturzabbilder", LAST, "Lasttest öffnen", "Stoppcode und Zeitpunkt in den Details prüfen und mit den zu dieser Zeit laufenden Programmen abgleichen.", "Treiber und BIOS aktualisieren, Übertaktung zurücknehmen.", "Lasttest laufen lassen, um Kühlung, Netzteil und Speicher zu prüfen."),
         new Regel("Stabilität", "Programm|Zuverlässigkeit", "", "Absturzabbilder", -1, "", "In den Details nachsehen, welches Programm betroffen ist.", "Dieses Programm aktualisieren oder neu installieren."),
         // Windows
         new Regel("Updates", "Installationsfehler|fehlgeschlagen", "", "Updates", WARTUNG, "Wartung öffnen", "Geräte neu starten und die Updatesuche wiederholen.", "Bleibt der Fehler, auf der Seite Wartung die Gruppe Windows Update ausführen."),
@@ -125,7 +125,7 @@ public static class BefundHilfe
         new Regel("Reparatur", "Neustart erforderlich", "", "Reparatur", -1, "", "Windows neu starten, damit die Reparaturen wirksam werden."),
         new Regel("System", "WMI", "", "System", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung das WMI-Repository prüfen und reparieren."),
         new Regel("System", "Dateien des Werkzeugs", "", "Rückstandskontrolle", AEND, "Änderungen öffnen", "Reste über die Seite Änderungen oder die Einstellung Hilfswerkzeuge entfernen."),
-        new Regel("Systemdateien", ".", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung zuerst DISM, dann SFC ausführen.", "Neu starten und die Prüfung wiederholen.", "Hilft das nicht: Windows mit dem Installationsmedium über die vorhandene Installation einrichten (Dateien und Apps behalten)."),
+        new Regel("Systemdateien", ".", "", "Test: Dateisystem", WARTUNG, "Wartung öffnen", "Auf der Seite Wartung zuerst DISM, dann SFC ausführen.", "Neu starten und die Diagnose wiederholen.", "Bleibt der Befund, Windows mit dem Installationsmedium über die vorhandene Installation einrichten (Dateien und Apps behalten)."),
         new Regel("Dienste", ".", "", "Ereignisprotokolle", -1, "", "In den Details nachsehen, welcher Dienst betroffen ist.", "Gehört er zu einem Programm, dieses aktualisieren oder deinstallieren. Einzelne Abstürze sind meist harmlos."),
         new Regel("Geräte", "Code 22", "", "Geräte", -1, "", "Das Gerät ist absichtlich deaktiviert. Wird es gebraucht, im Geräte-Manager wieder aktivieren."),
         new Regel("Geräte", ".", "", "Geräte", -1, "", "USB-Gerät: ab- und an einem anderen Anschluss wieder anstecken.", "Im Geräte-Manager den Treiber aktualisieren oder das Gerät deinstallieren und neu starten."),
@@ -141,10 +141,10 @@ public static class BefundHilfe
         new Regel("Sicherheit", "Secure Boot|TPM", "", "Sicherheit", TOOLS, "Tools öffnen", "Im BIOS TPM (fTPM oder PTT) und Secure Boot einschalten.", "Ist BitLocker aktiv, vorher den Wiederherstellungsschlüssel sichern."),
         new Regel("Netzwerk", "Verhandlungsrate|gebremst", "", "Netzwerkkonfiguration", -1, "", "Netzwerkkabel tauschen (Cat 5e oder besser) und einen anderen Anschluss am Router verwenden."),
         new Regel("Netzwerk", "DNS|HTTP|Internet|Paketverlust|Ping", "", "Test: Netzwerk", -1, "", "Router neu starten und an einem anderen Gerät gegenprüfen.", "Über Kabel statt WLAN testen.", "VPN, Proxy und fremde Firewall vorübergehend ausschalten."),
-        new Regel("Akku", ".", "", "Akku", -1, "", "Ab 30 % Verschleiß ist die Laufzeit spürbar kürzer, ab 50 % lohnt der Tausch."),
+        new Regel("Akku", ".", "", "Akku", -1, "", "Ab 30 % Verschleiß ist die Laufzeit spürbar kürzer, ab 50 % ist der Austausch zu empfehlen."),
         new Regel("Sensoren", ".", "", "Sensoren", -1, ""),
-        new Regel("Optimierung", ".", "", "Optimierung", AEND, "Änderungen öffnen", "Auf der Seite Änderungen lassen sich die Einstellungen dieses Laufs rückgängig machen."),
-        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Den Lauf wiederholen. Bleibt der Fehler, die Laufdatei prüfen (Rohdaten, Checkpoint.log)."),
+        new Regel("Optimierung", ".", "", "Optimierung", AEND, "Änderungen öffnen", "Auf der Seite Änderungen lassen sich die Einstellungen dieser Prüfung rückgängig machen."),
+        new Regel("Ablauf", "Skriptfehler|kein Ergebnis", "", "", -1, "", "Die Prüfung wiederholen. Bleibt der Fehler, die Ergebnisdatei prüfen (Rohdaten, Checkpoint.log)."),
     };
 
     static bool Passt(string s, string muster) { return System.Text.RegularExpressions.Regex.IsMatch(s ?? "", muster, System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
@@ -166,7 +166,7 @@ public static class BefundHilfe
     {
         string t = b.Text;
         // Rückstand eines Laufwerks: Der Name des Laufwerks füllt sonst die ganze Überschrift, mehrere Befunde sähen gleich aus
-        System.Text.RegularExpressions.Match lw = System.Text.RegularExpressions.Regex.Match(t, @"^Datenträger .+? (seq\. lesen|seq\. schreiben|4K zufällig[^:]*): ([\d.,]+) % schlechter als bei früheren Läufen");
+        System.Text.RegularExpressions.Match lw = System.Text.RegularExpressions.Regex.Match(t, @"^Datenträger .+? (seq\. lesen|seq\. schreiben|4K zufällig[^:]*): ([\d.,]+) % schlechter als bei früheren (?:Läufen|Prüfungen)");
         if (lw.Success) { b.Titel = lw.Groups[1].Value.Replace("seq. lesen", "Lesen am Stück").Replace("seq. schreiben", "Schreiben am Stück") + ": " + lw.Groups[2].Value + " % langsamer als früher"; b.Rest = t; return; }
         int schnitt = -1;
         // zuerst am Satzende, sonst am Doppelpunkt
@@ -187,10 +187,10 @@ public static class BefundHilfe
     // "Samsung SSD 860 EVO 1TB [/dev/sdb]": Den Pfad kennt nur smartctl
     static string OhneGeraetepfad(string s) { return System.Text.RegularExpressions.Regex.Replace(s, @" \[/dev/[^\]]+\]", ""); }
 
-    // Abstand zu früheren Läufen auf diesem PC (Wortlaut aus Grundgeruest.ps1): Name des Messwerts und Rückstand in Prozent
+    // Abstand zu früheren Läufen auf diesem PC (Wortlaut aus Grundgeruest.ps1, bis v4.25 "Läufen"): Name des Messwerts und Rückstand in Prozent
     public static bool Rueckstand(string text, out string name, out double prozent)
     {
-        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(.+?): ([\d.,]+) % schlechter als bei früheren Läufen");
+        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(.+?): ([\d.,]+) % schlechter als bei früheren (?:Läufen|Prüfungen)");
         name = m.Success ? m.Groups[1].Value : ""; prozent = m.Success ? LaufBericht.ZahlDe(m.Groups[2].Value) : double.NaN; return m.Success;
     }
 
@@ -213,10 +213,14 @@ public static class BefundHilfe
     }
 
     // Vergleichsschlüssel für "schon beim vorigen Lauf": Bereich und Text ohne Zahlen und Daten
+    // Bis v4.25 hieß die Prüfung in den Befundtexten Lauf; beide Wortlaute gelten als derselbe Befund.
+    static readonly string[] laufWorte = new string[] { "früheren Läufen", "früheren Prüfungen", "Letzter Lauf endete", "Letzte Prüfung endete", "Der letzte Lauf ist", "Die letzte Prüfung ist",
+        "Ein früherer Lauf", "Eine frühere Prüfung", "des letzten unterbrochenen Laufs", "der letzten unterbrochenen Prüfung", "in diesem Lauf", "in dieser Prüfung", "früherer Läufe", "früherer Prüfungen" };
     public static string Schluessel(string bereich, string text)
     {
         // bis v4.23 begannen Ereignisse der Datenträger mit "Datenträger: "; ohne das Wort gelten sie weiter als derselbe Befund
         string s = text ?? ""; if (s.StartsWith("Datenträger: ", StringComparison.Ordinal)) s = Char.ToUpper(s[13 < s.Length ? 13 : 0]) + s.Substring(Math.Min(s.Length, 14));
+        for (int i = 0; i < laufWorte.Length; i += 2) s = s.Replace(laufWorte[i], laufWorte[i + 1]);
         string t = System.Text.RegularExpressions.Regex.Replace(s, @"[\d.,:]+", "#");
         return (bereich ?? "").Trim() + "|" + (t.Length > 48 ? t.Substring(0, 48) : t);
     }

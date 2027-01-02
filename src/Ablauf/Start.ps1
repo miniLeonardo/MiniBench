@@ -69,9 +69,9 @@ if (-not $FullLanguage) { Write-Host '  Hinweis        : PowerShell läuft im Co
 Write-Host ''
 
 # Absturzanalyse darf den Start nie verhindern (sonst bliebe laufend.json liegen und jeder Start bräche hier ab)
-try { Invoke-CrashAnalysis } catch { Write-Warning ('Absturzanalyse des letzten Laufs nicht möglich: {0}' -f $_.Exception.Message); Add-Finding INFO 'Absturzanalyse' ('Die Auswertung des letzten unterbrochenen Laufs schlug fehl: {0}' -f $_.Exception.Message); Remove-Item -LiteralPath $script:CpFlag -Force -ErrorAction SilentlyContinue }
+try { Invoke-CrashAnalysis } catch { Write-Warning ('Absturzanalyse der letzten Prüfung nicht möglich: {0}' -f $_.Exception.Message); Add-Finding INFO 'Absturzanalyse' ('Die Auswertung der letzten unterbrochenen Prüfung schlug fehl: {0}' -f $_.Exception.Message); Remove-Item -LiteralPath $script:CpFlag -Force -ErrorAction SilentlyContinue }
 # Hilfswerkzeuge: Wahl dieses Laufs (Parameter oder je Gerät gespeichert)
-Write-Host ('  Hilfswerkzeuge : {0}' -f $(if ((Get-ToolKeep) -eq 'behalten') { 'auf diesem PC behalten' } else { 'nach dem Lauf entfernen' }))
+Write-Host ('  Hilfswerkzeuge : {0}' -f $(if ((Get-ToolKeep) -eq 'behalten') { 'auf diesem PC behalten' } else { 'nach der Prüfung entfernen' }))
 # früher behaltene smartmontools werden erst am Laufende in Abschluss.ps1 deinstalliert, falls nicht mehr gewünscht
 # PawnIO-Treiber eines abgebrochenen Laufs entfernen (Markierung im Laufzeitordner); braucht dieser Lauf ihn, bleibt er
 # bis zum Abschluss (ab v4.12)
@@ -79,14 +79,14 @@ Remove-PawnIoLeftover -Uebernehmen:$SensorTreiber
 # vorübergehende Einstellungen eines abgebrochenen Laufs zurücknehmen (GPU-Wahl für winsat.exe)
 try {
     $tmpUndo = Restore-TemporaryChanges
-    if ($tmpUndo -and $tmpUndo.Rueckgaengig) { $script:ToolNotes.Add(('Ein früherer Lauf wurde während einer vorübergehenden Einstellung abgebrochen; {0} Änderung(en) zurückgenommen (Seite Änderungen).' -f $tmpUndo.Rueckgaengig)) }
-} catch { Write-Warning ('Vorübergehende Änderungen früherer Läufe nicht prüfbar: {0}' -f $_.Exception.Message) }
+    if ($tmpUndo -and $tmpUndo.Rueckgaengig) { $script:ToolNotes.Add(('Eine frühere Prüfung wurde während einer vorübergehenden Einstellung abgebrochen; {0} Änderung(en) zurückgenommen (Seite Änderungen).' -f $tmpUndo.Rueckgaengig)) }
+} catch { Write-Warning ('Vorübergehende Änderungen früherer Prüfungen nicht prüfbar: {0}' -f $_.Exception.Message) }
 Open-Checkpoint
 Remove-Item (Join-Path $script:CpDir 'stop.flag') -Force -ErrorAction SilentlyContinue
 Remove-Item (Join-Path $script:CpDir 'skip.flag') -Force -ErrorAction SilentlyContinue
 # Arbeitsordner abgebrochener Läufe im lokalen TEMP: Rohdaten sichern, Ordner entfernen (steht in der Rückstandskontrolle)
 $script:StaleWorkNotes = @(); try { $script:StaleWorkNotes = @(Restore-StaleWorkDirs $OutputDir) } catch { }
-if ($script:FastMode) { Write-Host '  Schneller Modus: unabhängige Prüfungen laufen parallel, Messungen bleiben exklusiv.' }
+if ($script:FastMode) { Write-Host '  Schneller Modus: unabhängige Prüfpunkte laufen parallel, Messungen bleiben exklusiv.' }
 
 $script:Smartctl = Find-Smartctl
 $script:SmartInstallMsg = ''
@@ -119,7 +119,7 @@ if (-not $hasLocalSmartctl -and -not $script:Smartctl -and $ModDiag -and -not $A
                     $script:SmartInstallMsg = 'per winget geholt, in den Datenordner übernommen und auf Wunsch auf diesem PC behalten'
                 } else {
                     $script:SmartInstalledByUs = $true
-                    $script:SmartInstallMsg = 'per winget geholt und in den Datenordner übernommen (wird am Laufende deinstalliert)'
+                    $script:SmartInstallMsg = 'per winget geholt und in den Datenordner übernommen (wird am Ende der Prüfung deinstalliert)'
                 }
                 $installed = Find-Smartctl
             } catch { $script:SmartLeftInstalled = $true; $script:SmartInstallMsg = 'per winget installiert, Übernahme in den Datenordner fehlgeschlagen: ' + $_.Exception.Message }

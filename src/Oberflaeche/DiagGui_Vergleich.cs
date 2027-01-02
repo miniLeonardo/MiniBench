@@ -104,7 +104,7 @@ public partial class DiagGui
         {
             btnToggleGroups.Enabled = false;
             btnToggleGroups.Text = "Alle aufklappen";
-            Tip(btnToggleGroups, "Keine Gerätegruppen mit mehreren Läufen vorhanden.");
+            Tip(btnToggleGroups, "Keine Gerätegruppen mit mehreren Prüfungen vorhanden.");
             return;
         }
         btnToggleGroups.Enabled = true;
@@ -205,7 +205,7 @@ public partial class DiagGui
         if (String.IsNullOrEmpty(currentName)) currentName = target.DisplayName;
 
         string promptText = (isMasterGroup && pathsToRename.Count > 1)
-            ? "Anzeigename für dieses Gerät (" + pathsToRename.Count + " Läufe) eingeben:\r\nRechnername bleibt: " + target.Computer
+            ? "Anzeigename für dieses Gerät (" + pathsToRename.Count + " Prüfungen) eingeben:\r\nRechnername bleibt: " + target.Computer
             : "Anzeigename für dieses System eingeben (z. B. Vor Reinigung oder Neuer Treiber):\r\nRechnername bleibt: " + target.Computer;
 
         string newName = PromptInput(promptText, "Systemnamen bearbeiten", currentName);
@@ -225,12 +225,12 @@ public partial class DiagGui
 
     Control BuildDbPage()
     {
-        dbSeite = new ListenSeite("Alle Geräte", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Läufe. Ein Klick auf einen Spaltenkopf sortiert, ein Doppelklick auf einen Lauf zeigt sein Ergebnis. Zum Vergleichen Geräte oder Läufe anhaken.", "Im Dashboard vergleichen");
+        dbSeite = new ListenSeite("Alle Geräte", "Je Gerät eine Zeile mit seinen neuesten Messwerten, aufgeklappt darunter alle seine Prüfungen. Ein Klick auf einen Spaltenkopf sortiert, ein Doppelklick auf eine Prüfung zeigt ihr Ergebnis. Zum Vergleichen Geräte oder Prüfungen auswählen.", "Im Dashboard vergleichen");
         listenSeiten.Add(dbSeite);
         btnDashboard = dbSeite.BandKnopf;
         btnDashboard.Click += delegate { VergleicheAuswahl(); };
         btnDashboard.Enabled = false;
-        Tip(btnDashboard, "Stellt die angehakten Läufe im Fenster gegenüber, höchstens sechs. Ein einzelner Lauf wird mit dem letzten Lauf dieses PCs verglichen.");
+        Tip(btnDashboard, "Stellt die ausgewählten Prüfungen im Fenster gegenüber, höchstens sechs. Eine einzelne Prüfung wird mit der letzten Prüfung dieses PCs verglichen.");
         dbSeite.BandVerweis.LinkClicked += delegate { HebeHakenAuf(); };
         Tip(dbSeite.BandVerweis, "Entfernt alle Haken.");
 
@@ -238,9 +238,9 @@ public partial class DiagGui
         dbSeite.Links.Controls.Add(lblDbHint);
 
         btnDbEinzeln = UI.Secondary("Einzelansicht"); btnDbEinzeln.Margin = new Padding(0); btnDbEinzeln.Click += delegate { ZeigeErgebnisse(false); };
-        Tip(btnDbEinzeln, "Zurück zum Ergebnis eines Laufs mit der Geräteliste links daneben.");
+        Tip(btnDbEinzeln, "Zurück zum Ergebnis einer Prüfung mit der Geräteliste links daneben.");
         Button imp = UI.Secondary("Importieren …"); imp.Margin = new Padding(UI.S(8), 0, 0, 0); imp.Click += delegate { ImportRuns(); };
-        Tip(imp, "Importiert Durchläufe aus .minibench-Paketen, .zip-Archiven, .json-Dateien oder Ausgabeordnern früherer Läufe in die Datenbank samt Bericht.");
+        Tip(imp, "Importiert Prüfungen samt Bericht aus Ergebnisdateien, .minibench-Paketen, .zip-Archiven, .json-Dateien oder Berichtsordnern in die Datenbank.");
         btnToggleGroups = UI.Secondary("Alle aufklappen"); btnToggleGroups.Margin = new Padding(UI.S(8), 0, 0, 0); btnToggleGroups.Click += delegate { ToggleAllGroups(); };
         Tip(btnToggleGroups, "Klappt alle Geräte ein oder aus.");
         Button rel = UI.Secondary("Aktualisieren"); rel.Margin = new Padding(UI.S(8), 0, 0, 0); rel.Click += delegate { RefreshAndSync(); };
@@ -256,12 +256,12 @@ public partial class DiagGui
         dbFuss.SizeChanged += delegate { dbSeite.Ordne(); };
 
         lvDb = new ZeilenListe(); lvDb.Tipp = tip; lvDb.Zeichner = ZeichneDbZeile; lvDb.Mehrfach = true; lvDb.ZeilenHoehe = UI.S(44);
-        lvDb.Leer = "Noch keine Läufe gespeichert. Ein Lauf mit Benchmark legt den ersten Eintrag an; \"Importieren …\" holt frühere Läufe.";
+        lvDb.Leer = "Noch keine Prüfungen gespeichert. Die erste Prüfung mit Benchmark legt den ersten Eintrag an; \"Importieren …\" übernimmt frühere Prüfungen.";
         lvDb.Spalten.Add(new ListenSpalte("System", 0, false, 0)); lvDb.Spalten.Add(new ListenSpalte("Zuletzt", UI.S(104), false, 1));
         lvDb.Spalten.Add(new ListenSpalte("Punkte", UI.S(70), true, 2)); lvDb.Spalten.Add(new ListenSpalte("CPU multi", UI.S(80), true, 6));
         lvDb.Spalten.Add(new ListenSpalte("RAM lesen", UI.S(88), true, 7)); lvDb.Spalten.Add(new ListenSpalte("Grafik", UI.S(82), true, 8));
         lvDb.Spalten.Add(new ListenSpalte("    Befunde", UI.S(86), false, 9));
-        lvDb.Spalten[6].Hinweis = "Befunde des Laufs: kritisch / Warnungen / Hinweise. In der Zeile eines Geräts die des neuesten Laufs mit Befunden.";
+        lvDb.Spalten[6].Hinweis = "Befunde der Prüfung: kritisch / Warnungen / Hinweise. In der Zeile eines Geräts die der neuesten Prüfung mit Befunden.";
         lvDb.Spalten[5].Hinweis = "Bilder je Sekunde im Rendertest, sonst der Speicherdurchsatz der Grafikeinheit";
         dbSpaltenBreiten = new int[lvDb.Spalten.Count]; for (int i = 0; i < dbSpaltenBreiten.Length; i++) dbSpaltenBreiten[i] = lvDb.Spalten[i].Breite;
         lvDb.Resize += delegate { OrdneDbSpalten(); };
@@ -272,7 +272,7 @@ public partial class DiagGui
         lvDb.Geoeffnet += delegate(ListenZeile z) { DbZeile d = (DbZeile)z; if (d.Geraet) ToggleGroup(d.Key); else if (d.E != null) { if (d.E.IsReference) OpenEntry(d.E); else ZeigeLauf(d.E, ANS_UEBERSICHT); } };
         lvDb.MarkierungGeaendert += delegate { UpdateDbButtons(); };
         lvDb.KeyDown += delegate(object sender, KeyEventArgs e) { if (DbTaste(e.KeyData)) e.Handled = true; };
-        Tip(lvDb, "Alle gespeicherten Geräte und Läufe. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste hakt die markierten Läufe an oder ab, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
+        Tip(lvDb, "Alle gespeicherten Geräte und Prüfungen. Ein Klick auf die Spaltenköpfe sortiert nach Datum, Gesamtwertung oder Messwert; nach CPU, GPU und RAM sortiert das Kontextmenü. Tasten: Leertaste setzt oder entfernt den Haken der markierten Prüfungen, Entf entfernt sie (mit Rückfrage), F2 benennt um.");
 
         lvDb.ContextMenu = DbMenue(false);
 
@@ -283,24 +283,24 @@ public partial class DiagGui
         // im niedrigen Fenster bekommt die Liste den Platz; die Aktionen gibt es auch im Kontextmenü (ab v4.15, Deck-Karte 239)
         dbSeite.SeitenteilMinHoehe = 420;
         lnkDbName = KartenVerweis("Name ändern"); lnkDbName.Margin = new Padding(0); lnkDbName.LinkClicked += delegate { RenameSelectedEntry(); };
-        Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Läufe.");
+        Tip(lnkDbName, "Ändert den Anzeigenamen des markierten Systems (F2). In der Zeile eines Geräts gilt der Name für alle seine Prüfungen.");
         btnOpenReport = UI.Secondary("Ergebnis ansehen"); btnOpenReport.Margin = new Padding(0);
         btnOpenReport.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) ZeigeLauf(s, ANS_UEBERSICHT); };
-        Tip(btnOpenReport, "Zeigt den markierten Lauf im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Eine HTML-Ansicht für den Browser steht im Kontextmenü.");
+        Tip(btnOpenReport, "Zeigt die markierte Prüfung im Fenster: Übersicht, Befunde, Messwerte, Sensoren, Verlauf und Details. Eine HTML-Ansicht für den Browser steht im Kontextmenü.");
         btnVerlauf = UI.Secondary("Verlauf"); btnVerlauf.Margin = new Padding(0);
         btnVerlauf.Click += delegate { OpenDeviceHistory(); };
-        Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Läufe.");
+        Tip(btnVerlauf, "Zeigt Punkte und Messwerte des markierten Geräts über alle seine Prüfungen.");
         btnDbFolder = UI.Secondary("Ordner"); btnDbFolder.Margin = new Padding(0);
         btnDbFolder.Click += delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); };
-        Tip(btnDbFolder, "Öffnet den Berichtsordner des markierten Laufs im Explorer.");
-        lnkDbRef = KartenVerweis("Als Referenz festlegen (persistent)"); lnkDbRef.LinkClicked += delegate { SetSelectedAsReference(); };
+        Tip(btnDbFolder, "Öffnet den Berichtsordner der markierten Prüfung im Explorer.");
+        lnkDbRef = KartenVerweis("Als Referenz festlegen"); lnkDbRef.LinkClicked += delegate { SetSelectedAsReference(); };
         Tip(lnkDbRef, "Legt das markierte System als dauerhafte Vergleichsreferenz (100 %) fest.");
         lnkDbBasis = KartenVerweis("Als Basis vergleichen"); lnkDbBasis.LinkClicked += delegate { VergleicheMitBasis(); };
-        Tip(lnkDbBasis, "Vergleicht mit dem markierten Lauf als Basis (100 %), zusammen mit den angehakten Läufen. Die gespeicherte Referenz bleibt unverändert.");
-        lnkDbExport = KartenVerweis("Lauf exportieren …"); lnkDbExport.LinkClicked += delegate { ExportSelected(); };
-        Tip(lnkDbExport, "Exportiert den markierten Lauf als eigenständiges Paket.");
-        lnkDbDelete = KartenVerweis("Lauf entfernen …"); lnkDbDelete.LinkClicked += delegate { DeleteSelected(); };
-        Tip(lnkDbDelete, "Verschiebt den markierten Lauf oder die angehakten Läufe samt Berichtsordner ins Archiv des Datenordners (mit Rückfrage).");
+        Tip(lnkDbBasis, "Vergleicht mit der markierten Prüfung als Basis (100 %), zusammen mit den ausgewählten Prüfungen. Die gespeicherte Referenz bleibt unverändert.");
+        lnkDbExport = KartenVerweis("Als Paket exportieren …"); lnkDbExport.LinkClicked += delegate { ExportSelected(); };
+        Tip(lnkDbExport, "Exportiert die markierte Prüfung als eigenständiges Paket.");
+        lnkDbDelete = KartenVerweis("Prüfung entfernen …"); lnkDbDelete.LinkClicked += delegate { DeleteSelected(); };
+        Tip(lnkDbDelete, "Verschiebt die markierte Prüfung oder die ausgewählten Prüfungen samt Berichtsordner ins Archiv des Datenordners (mit Rückfrage).");
         foreach (LinkLabel l in new LinkLabel[] { lnkDbRef, lnkDbBasis, lnkDbExport, lnkDbDelete }) l.Margin = new Padding(0);
         foreach (Button b in new Button[] { btnOpenReport, btnVerlauf, btnDbFolder }) b.Padding = new Padding(UI.S(6), UI.S(3), UI.S(6), UI.S(3));
         foreach (Control c in new Control[] { lnkDbName, btnOpenReport, btnVerlauf, btnDbFolder, lnkDbRef, lnkDbBasis, lnkDbExport, lnkDbDelete }) dbDetail.Controls.Add(c);
@@ -309,7 +309,7 @@ public partial class DiagGui
         // unbenutzte Knöpfe früherer Versionen bleiben als Felder für die Hinweise bestehen
         btnSetRef = UI.Secondary("Als Referenz ..."); Tip(btnSetRef, "Legt das markierte System als dauerhafte Vergleichsreferenz fest.");
         btnRename = UI.Secondary("Name ändern ..."); Tip(btnRename, "Ändert den Anzeigenamen des markierten Systems.");
-        btnExport = UI.Secondary("Lauf exportieren ..."); Tip(btnExport, "Exportiert den markierten Lauf als eigenständiges Paket.");
+        btnExport = UI.Secondary("Als Paket exportieren ..."); Tip(btnExport, "Exportiert die markierte Prüfung als eigenständiges Paket.");
         btnCompare = UI.Secondary("Vergleichen");
 
         dbSeite.Fuege(lvDb, dbDetail, dbFuss);
@@ -325,7 +325,7 @@ public partial class DiagGui
         MenuItem miDashboard = new MenuItem("Vergleichen", delegate { VergleicheAuswahl(); });
         MenuItem miHistory = new MenuItem("Verlauf des Geräts", delegate { OpenDeviceHistory(); });
         MenuItem miHtmlDash = new MenuItem("HTML-Dashboard im Browser", delegate { OpenDashboard(); });
-        MenuItem miSetRef = new MenuItem("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
+        MenuItem miSetRef = new MenuItem("Als Referenz festlegen", delegate { SetSelectedAsReference(); });
         MenuItem miDashboardBase = new MenuItem("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
         MenuItem miExpandAll = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); });
         MenuItem miCollapseAll = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); });
@@ -337,7 +337,7 @@ public partial class DiagGui
         MenuItem miRename = new MenuItem("Name ändern ...", delegate { RenameSelectedEntry(); });
         MenuItem miOpen = new MenuItem("Im Browser ansehen (HTML)", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntry(s); });
         MenuItem miFolder = new MenuItem("Berichtsordner öffnen", delegate { DbEntry s = SelectedDbEntry(); if (s != null) OpenEntryFolder(s); });
-        MenuItem miExport = new MenuItem("Lauf exportieren ...", delegate { ExportSelected(); });
+        MenuItem miExport = new MenuItem("Als Paket exportieren ...", delegate { ExportSelected(); });
         MenuItem miDelete = new MenuItem("Aus Datenbank entfernen", delegate { DeleteSelected(); });
         cm.MenuItems.AddRange(new MenuItem[] { miErgebnis, miHistory, miDashboard, miDashboardBase, miSetRef, new MenuItem("-") });
         // Auf- und Zuklappen und Sortieren stehen in der Geräteliste im Menü "Verwalten"
@@ -364,7 +364,7 @@ public partial class DiagGui
             // In der Geräteliste stehen Haken für den Vergleich; dort gilt Entfernen nur dem markierten Lauf
             if (liste) chkN = 0;
             miDelete.Enabled = chkN >= 1 || selN >= 1;
-            miDelete.Text = chkN > 1 ? String.Format("Angehakte Läufe entfernen ({0})", chkN) : "Aus Datenbank entfernen";
+            miDelete.Text = chkN > 1 ? String.Format("Ausgewählte Prüfungen entfernen ({0})", chkN) : "Aus Datenbank entfernen";
         };
         return cm;
     }
@@ -427,7 +427,7 @@ public partial class DiagGui
         if (z.Gruppe)
         {
             int halb = r.Height / 2;
-            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Läufe" : "1 Lauf");
+            string et = e.IsReference ? (z.Anzahl > 1 ? z.Anzahl + " Referenzen" : "Referenz") : (z.Anzahl > 1 ? z.Anzahl + " Prüfungen" : "1 Prüfung");
             int ew = ZeilenListe.EtikettBreite(et);
             int nw = Math.Min(ZeilenListe.Breite(z.Name, ZeilenListe.FFett), Math.Max(UI.S(40), grenze - r.X - (ew > 0 ? ew + UI.S(8) : 0)));
             Rectangle oben = new Rectangle(r.X, r.Y + UI.S(4), nw, halb - UI.S(2));
@@ -477,9 +477,9 @@ public partial class DiagGui
     {
         StringBuilder sb = new StringBuilder(z.Name);
         string hw = DbHardware(z.Hw ?? z.E); if (hw.Length > 0) sb.Append("\r\n").Append(hw);
-        sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Lauf" : z.Anzahl + " Läufe").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
-        sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus dem Lauf vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
-        if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus dem Lauf vom ").Append(FormatRunDate(z.Befund.Datum));
+        sb.Append("\r\n").Append(z.Anzahl == 1 ? "1 Prüfung" : z.Anzahl + " Prüfungen").Append(", zuletzt ").Append(FormatRunDate(z.Neu.Datum));
+        sb.Append("\r\n").Append(z.Bench != null ? "Messwerte aus der Prüfung vom " + FormatRunDate(z.Bench.Datum) : "ohne Benchmark-Werte");
+        if (z.Befund != null && z.Befund != z.Bench) sb.Append("\r\nBefunde aus der Prüfung vom ").Append(FormatRunDate(z.Befund.Datum));
         sb.Append("\r\nDer Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.");
         return WrapTip(sb.ToString());
     }
@@ -609,7 +609,7 @@ public partial class DiagGui
         foreach (ListenZeile z in lvDb.Zeilen) { DbZeile d = (DbZeile)z; if (selKeys.Contains(DbMarkSchluessel(d))) wieder.Add(z); }
         lvDb.MarkiereMehrere(wieder);
 
-        SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(LaufAnzahl, "Lauf", "Läufe"));
+        SetText(dbSeite.Anzahl, Mehrzahl(geraete, "Gerät", "Geräte") + "  ·  " + Mehrzahl(LaufAnzahl, "Prüfung", "Prüfungen"));
         // ab v4.15 kein zweites Mal der Datenordner im Kopf: Er steht vollständig im Fuß der Seite (Deck-Karte 239)
         SetText(dbSeite.Unter, "");
         UpdateToggleGroupsButton();
@@ -637,7 +637,7 @@ public partial class DiagGui
         btnDashboard.Enabled = (chkN >= 1);
         btnDashboard.Text = (chkN >= 1 ? String.Format("Vergleichen ({0})", chkN) : "Vergleichen");
         List<string> namen = new List<string>(); foreach (DbEntry e in chk) if (!namen.Contains(e.DisplayName)) namen.Add(e.DisplayName);
-        SetText(dbSeite.BandText, chkN == 1 ? "1 Lauf angehakt" : chkN + " Läufe angehakt");
+        SetText(dbSeite.BandText, chkN == 1 ? "1 Prüfung ausgewählt" : chkN + " Prüfungen ausgewählt");
         SetText(dbSeite.BandUnter, String.Join(", ", namen.ToArray()));
         dbSeite.BandSichtbar = chkN >= 1;
 
@@ -650,7 +650,7 @@ public partial class DiagGui
         DbZeige(btnVerlauf, (selN == 1 || geraet) && GetSelectedDeviceTarget() != null);
         DbZeige(lnkDbName, geraet || (selN == 1 && sel != null && !sel.IsReference));
         DbZeige(lnkDbDelete, selN == 1 || chkN > 0);
-        SetText(lnkDbDelete, chkN > 1 ? "Angehakte Läufe entfernen (" + chkN + ") …" : chkN == 1 ? "Angehakten Lauf entfernen …" : "Lauf entfernen …");
+        SetText(lnkDbDelete, chkN > 1 ? "Ausgewählte Prüfungen entfernen (" + chkN + ") …" : chkN == 1 ? "Ausgewählte Prüfung entfernen …" : "Prüfung entfernen …");
         OrdneDbDetail();
     }
 
@@ -677,7 +677,7 @@ public partial class DiagGui
         TextFormatFlags um = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
         if (gz == null && m.Count != 1)
         {
-            string t = m.Count == 0 ? "Einen Lauf markieren, um Einzelheiten und Aktionen zu sehen." : m.Count + " Läufe markiert. Zum Vergleichen anhaken oder das Kontextmenü nutzen.";
+            string t = m.Count == 0 ? "Eine Prüfung markieren, um Einzelheiten und Aktionen zu sehen." : m.Count + " Prüfungen markiert. Zum Vergleichen auswählen oder das Kontextmenü nutzen.";
             int th = TextRenderer.MeasureText(t, ZeilenListe.FText, new Size(w, int.MaxValue), um).Height;
             if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FText, new Rectangle(x, y, w, th), UI.Muted, um);
             return y + th + UI.S(12);
@@ -691,8 +691,8 @@ public partial class DiagGui
             if (g != null) ZeilenListe.Schreibe(g, name, fn, new Rectangle(x - UI.S(2), y, w - (DbSoll(lnkDbName) ? lnkDbName.PreferredSize.Width + UI.S(8) : 0), nh), UI.Text, false);
             y += nh + UI.S(2);
             string zeile = gz != null
-                ? Mehrzahl(gz.Anzahl, "Lauf", "Läufe") + "  ·  zuletzt " + FormatRunDate((gz.Neu ?? e).Datum) + (gz.Bench != null ? "\r\nMesswerte aus dem Benchmark vom " + FormatRunDate(gz.Bench.Datum) : "")
-                : FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Läufen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
+                ? Mehrzahl(gz.Anzahl, "Prüfung", "Prüfungen") + "  ·  zuletzt " + FormatRunDate((gz.Neu ?? e).Datum) + (gz.Bench != null ? "\r\nMesswerte aus dem Benchmark vom " + FormatRunDate(gz.Bench.Datum) : "")
+                : FormatRunDate(e.Datum) + (z != null && z.Gruppe && z.Anzahl > 1 && !e.IsReference ? "  ·  neuester von " + z.Anzahl + " Prüfungen" : "") + (e.Module.Length > 0 ? "\r\n" + e.Module : "");
             Size zs = TextRenderer.MeasureText(zeile, ZeilenListe.FKlein, new Size(w, int.MaxValue), um);
             int zh = Math.Min(zs.Height, ZeilenListe.FKlein.Height * 4 + UI.S(2));
             if (g != null) TextRenderer.DrawText(g, zeile, ZeilenListe.FKlein, new Rectangle(x, y, w, zh), UI.Muted, um);
@@ -717,7 +717,7 @@ public partial class DiagGui
             string refName; Dictionary<string, double> gruppen = GruppenGegen(e, out refName);
             if (gruppen.Count > 0 && (gz == null || gz.Bench != null))
             {
-                if (g != null) ZeilenListe.Schreibe(g, "gegen " + (refName.Length > 0 ? refName : "die Referenz des Laufs"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
+                if (g != null) ZeilenListe.Schreibe(g, "gegen " + (refName.Length > 0 ? refName : "die Referenz der Prüfung"), ZeilenListe.FKlein, new Rectangle(x, y, w, UI.S(18)), UI.Muted, false);
                 y += UI.S(20);
                 List<string> keys = new List<string>(); foreach (string k in dbGruppen) if (gruppen.ContainsKey(k)) keys.Add(k);
                 foreach (string k in gruppen.Keys) if (!keys.Contains(k)) keys.Add(k);
@@ -739,7 +739,7 @@ public partial class DiagGui
             }
             else if (e.OverallScore > 0 && !e.IsReference && (gz == null || gz.Bench != null))
             {
-                string t = "Vergleich mit der Referenz: nicht gespeichert (Lauf vor Version 4.08 oder Import). Der Bericht nennt ihn.";
+                string t = "Vergleich mit der Referenz: nicht gespeichert (Prüfung vor Version 4.08 oder Import). Die Werte stehen im Bericht.";
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
                 if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
                 y += th + UI.S(2);
@@ -750,7 +750,7 @@ public partial class DiagGui
             string[] kn = new string[] { "Prozessor", "Grafik", "Speicher", "Laufwerke", "Befunde" };
             DbEntry hw = z != null && (z.Gruppe || z.Geraet) && z.Hw != null && DbHardware(e).Length == 0 ? z.Hw : e;
             string befunde = e.IsReference ? "" : DbBefundText(e);
-            if (gz != null) befunde = gz.Befund == null ? "" : DbBefundText(gz.Befund) + (gz.Befund != gz.Bench ? " (Lauf vom " + FormatRunDate(gz.Befund.Datum) + ")" : "");
+            if (gz != null) befunde = gz.Befund == null ? "" : DbBefundText(gz.Befund) + (gz.Befund != gz.Bench ? " (Prüfung vom " + FormatRunDate(gz.Befund.Datum) + ")" : "");
             string[] kw = new string[] { hw.CpuDisplay, hw.Gpu, hw.Ram, hw.Disk.Length > 0 ? hw.Disk : e.Disk, befunde };
             int kl = UI.S(74);
             for (int i = 0; i < kn.Length; i++)
@@ -767,7 +767,7 @@ public partial class DiagGui
             }
             if (gz != null)
             {
-                string t = "Aufgeklappt stehen darunter alle Läufe des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.";
+                string t = "Aufgeklappt stehen darunter alle Prüfungen des Geräts. Der Haken nimmt das Gerät mit diesen Messwerten in den Vergleich.";
                 y += UI.S(6);
                 int th = TextRenderer.MeasureText(t, ZeilenListe.FKlein, new Size(w, int.MaxValue), um).Height;
                 if (g != null) TextRenderer.DrawText(g, t, ZeilenListe.FKlein, new Rectangle(x, y, w, th), UI.Muted, um);
@@ -896,7 +896,7 @@ public partial class DiagGui
     void ShowSetRefMenu()
     {
         ContextMenu m = new ContextMenu();
-        m.MenuItems.Add("Als Referenz festlegen (persistent)", delegate { SetSelectedAsReference(); });
+        m.MenuItems.Add("Als Referenz festlegen", delegate { SetSelectedAsReference(); });
         m.MenuItems.Add("Als Basis vergleichen", delegate { VergleicheMitBasis(); });
         m.Show(btnSetRef, new Point(0, btnSetRef.Height));
     }
@@ -1024,16 +1024,16 @@ public partial class DiagGui
         StringBuilder sb = new StringBuilder();
         foreach (DbEntry e in sel) sb.AppendLine("·  " + e.DisplayName + "  " + e.Datum);
         string nas, ben; bool mitNas = NasAblage.LeseKonfig(dataDir, out nas, out ben);
-        string msg = (sel.Count > 1 ? "Diese " + sel.Count + " Läufe entfernen?" : "Diesen Lauf entfernen?") + "\r\n\r\n" + sb.ToString() + "\r\nDatenbankeintrag und Berichtsordner werden nach Minibench-Daten\\Archiv\\Entfernt verschoben und lassen sich von dort zurückholen."
+        string msg = (sel.Count > 1 ? "Diese " + sel.Count + " Prüfungen entfernen?" : "Diese Prüfung entfernen?") + "\r\n\r\n" + sb.ToString() + "\r\nDatenbankeintrag und Berichtsordner werden nach Minibench-Daten\\Archiv\\Entfernt verschoben und lassen sich von dort zurückholen."
             + (mitNas ? " Auf dem Netzlaufwerk verschwinden sie beim nächsten Aktualisieren (dort ebenfalls ins Archiv)." : "");
-        if (!UI.Ask(msg, "Läufe entfernen", this)) return;
+        if (!UI.Ask(msg, "Prüfungen entfernen", this)) return;
         List<string> paths = new List<string>();
         foreach (DbEntry e in sel) paths.Add(e.Path);
         List<string> lines;
         string res = RunHelperPumped("-Entfernen " + Q(String.Join("|", paths.ToArray())), out lines, 300);
         ReloadDb();
         string[] r = res.Split('|');
-        if (r.Length < 2 || r[1] != "0") UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Keine Rückmeldung vom Arbeitsprozess.", "Läufe entfernen", this);
+        if (r.Length < 2 || r[1] != "0") UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Keine Rückmeldung vom Arbeitsprozess.", "Prüfungen entfernen", this);
     }
     bool abgleichLaeuft = false;
     void RefreshAndSync()
@@ -1048,7 +1048,7 @@ public partial class DiagGui
         string pfad, benutzer;
         if (dataDir.Length == 0 || !NasAblage.LeseKonfig(dataDir, out pfad, out benutzer)) { ReloadDb(); return; }
         string fehler = NasAblage.PfadFehler(pfad);
-        if (fehler.Length > 0) { ReloadDb(); UI.Hinweis("Der gespeicherte Pfad des Netzlaufwerks ist nicht verwendbar: " + fehler + "\r\n\r\nBitte unter \"Netzlaufwerk ...\" korrigieren.", "Aktualisieren", this); return; }
+        if (fehler.Length > 0) { ReloadDb(); UI.Hinweis("Der gespeicherte Pfad des Netzlaufwerks ist nicht verwendbar: " + fehler + "\r\n\r\nDer Pfad lässt sich unter \"Netzlaufwerk ...\" korrigieren.", "Aktualisieren", this); return; }
         SetText(lblDbPath, "Netzlaufwerk " + pfad + " wird geprüft ...");
         bool warAn = Enabled; Enabled = false;
         bool da;
@@ -1109,7 +1109,7 @@ public partial class DiagGui
     void CleanData()
     {
         if (dataDir.Length == 0) return;
-        if (!UI.Ask("Nicht vergleichbare, abgebrochene und unvollständige Läufe nach Minibench-Daten\\Archiv verschieben?\r\n\r\nGelöscht wird nichts außer älteren Übersetzungen im Cache. Das Protokoll steht in Archiv\\Datenpflege.log.", "Daten aufräumen", this)) return;
+        if (!UI.Ask("Nicht vergleichbare, abgebrochene und unvollständige Prüfungen nach Minibench-Daten\\Archiv verschieben?\r\n\r\nGelöscht wird nichts außer älteren Übersetzungen im Cache. Das Protokoll steht in Archiv\\Datenpflege.log.", "Daten aufräumen", this)) return;
         Cursor = Cursors.WaitCursor;
         List<string> lines = new List<string>(); string res = "";
         try { res = RunHelper("-Datenpflege", out lines); }
@@ -1129,10 +1129,10 @@ public partial class DiagGui
 
         using (SaveFileDialog sfd = new SaveFileDialog())
         {
-            sfd.Title = "Lauf als Minibench-Paket exportieren";
+            sfd.Title = "Prüfung als Minibench-Paket exportieren";
             sfd.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip|Alle Dateien (*.*)|*.*";
             sfd.FilterIndex = 1;
-            string safeDate = target.Datum != null ? target.Datum.Replace("-", "").Replace(":", "").Replace(" ", "_") : "Lauf";
+            string safeDate = target.Datum != null ? target.Datum.Replace("-", "").Replace(":", "").Replace(" ", "_") : "Prüfung";
             sfd.FileName = (target.Computer ?? "System") + "_" + safeDate + ".minibench";
             if (sfd.ShowDialog(this) != DialogResult.OK) return;
 
@@ -1140,7 +1140,7 @@ public partial class DiagGui
             List<string> lines;
             string res = RunHelper("-ExportLauf " + Q(target.Path) + " -ExportZiel " + Q(sfd.FileName), out lines);
             Cursor = Cursors.Default;
-            UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Lauf exportieren", this);
+            UI.Hinweis(lines.Count > 0 ? String.Join("\r\n", lines.ToArray()) : "Export abgeschlossen.", "Als Paket exportieren", this);
         }
     }
 
@@ -1148,7 +1148,7 @@ public partial class DiagGui
     {
         if (dbDir.Length == 0) { UI.Hinweis("Kein Datenordner verfügbar.", "Leos Minibench", this); return; }
         Form dlg = new Form();
-        dlg.Text = "Durchläufe importieren";
+        dlg.Text = "Prüfungen importieren";
         dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
         dlg.MaximizeBox = false; dlg.MinimizeBox = false;
         dlg.StartPosition = FormStartPosition.CenterParent;
@@ -1156,7 +1156,7 @@ public partial class DiagGui
         dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
 
         Label lbl = new Label();
-        lbl.Text = "Möchten Sie einzelne Laufdateien (Lauf_*.txt), Laufpakete (.minibench, .zip) bzw. Datenbankdateien (.json) oder einen ganzen Ausgabeordner importieren?";
+        lbl.Text = "Einzelne Dateien oder einen ganzen Berichtsordner importieren?\r\n\r\nUnterstützt werden Ergebnisdateien (Lauf_*.txt), Pakete (.minibench, .zip) und Datenbankdateien (.json).";
         lbl.Location = new Point(UI.S(16), UI.S(14));
         lbl.Size = new Size(UI.S(448), TextRenderer.MeasureText(lbl.Text, dlg.Font, new Size(UI.S(448), int.MaxValue), TextFormatFlags.WordBreak).Height + UI.S(4));
         lbl.ForeColor = UI.Text;
@@ -1184,8 +1184,8 @@ public partial class DiagGui
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = "Laufdateien zum Importieren wählen";
-                ofd.Filter = "Unterstützte Dateien (*.txt;*.minibench;*.zip;*.json)|Lauf_*.txt;*.minibench;*.zip;*.json|Laufdateien (*.txt)|*.txt|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
+                ofd.Title = "Ergebnisdateien zum Importieren wählen";
+                ofd.Filter = "Unterstützte Dateien (*.txt;*.minibench;*.zip;*.json)|Lauf_*.txt;*.minibench;*.zip;*.json|Ergebnisdateien (*.txt)|*.txt|Minibench-Pakete (*.minibench)|*.minibench|ZIP-Archive (*.zip)|*.zip|Datenbankdateien (*.json)|*.json|Alle Dateien (*.*)|*.*";
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) != DialogResult.OK || ofd.FileNames.Length == 0) return;
                 targetPaths = String.Join("|", ofd.FileNames);
@@ -1195,7 +1195,7 @@ public partial class DiagGui
         {
             using (FolderBrowserDialog fb = new FolderBrowserDialog())
             {
-                fb.Description = "Ausgabeordner eines früheren Laufs (oder einen Ordner mit mehreren davon) wählen";
+                fb.Description = "Berichtsordner einer früheren Prüfung oder einen übergeordneten Ordner wählen";
                 if (fb.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(fb.SelectedPath)) return;
                 targetPaths = fb.SelectedPath.TrimEnd('\\');
             }

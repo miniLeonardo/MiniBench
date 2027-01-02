@@ -30,11 +30,11 @@ public partial class DiagGui
     // Kontrollkästchen und die drei Optionsfelder bleiben als Werte bestehen (Vorlagen, Zeitschätzung, Start).
     Control BuildDiagPage()
     {
-        FlowLayoutPanel f = Page("Diagnose", "Liest Hardware, Treiber, Sicherheit und Ereignisprotokolle aus und führt die gewählten Prüfungen durch. Prüfungen verändern nichts; gekennzeichnete Zusätze nehmen Änderungen vor.", 1);
+        FlowLayoutPanel f = Page("Diagnose", "Liest Hardware, Treiber, Sicherheit und Ereignisprotokolle aus und arbeitet die gewählten Prüfpunkte ab. Prüfpunkte verändern nichts am System; gekennzeichnete Zusätze nehmen Änderungen vor.", 1);
         diagSeite = NeueModulSeite(f);
         if (File.Exists(Path.Combine(cpDir, "laufend.json")))
         {
-            Label warn = Lbl("  Der letzte Lauf wurde nicht beendet (Absturz?). Die Absturzanalyse läuft beim nächsten Start automatisch zuerst.  ", 9.75f, true, UI.Crit);
+            Label warn = Lbl("  Die letzte Prüfung wurde nicht beendet (Absturz?). Die Absturzanalyse läuft beim nächsten Start automatisch zuerst.  ", 9.75f, true, UI.Crit);
             warn.BackColor = UI.CritBg; warn.Padding = new Padding(UI.S(6)); warn.Margin = new Padding(0, 0, 0, UI.S(8));
             f.Controls.Add(warn);
         }
@@ -44,7 +44,7 @@ public partial class DiagGui
         rbVoll = new RadioButton(); rbSchnell = new RadioButton(); rbCustom = new RadioButton();
         Panel werte = new Panel(); werte.Visible = false; werte.Size = new Size(1, 1); werte.Margin = new Padding(0);
         RadioButton[] rbs = new RadioButton[] { rbSchnell, rbVoll, rbCustom };
-        segUmfang = new FeldAuswahl(new string[] { "Schnell", "Vollständig", "Eigene Auswahl" }, new string[] { "", "", "Prüfungen einzeln wählen" });
+        segUmfang = new FeldAuswahl(new string[] { "Schnell", "Vollständig", "Eigene Auswahl" }, new string[] { "", "", "Prüfpunkte einzeln wählen" });
         segUmfang.Selected = 1;
         for (int i = 0; i < rbs.Length; i++)
         {
@@ -56,7 +56,7 @@ public partial class DiagGui
         segUmfang.SelectedChanged += delegate { if (!rbs[segUmfang.Selected].Checked) rbs[segUmfang.Selected].Checked = true; };
         f.Controls.Add(segUmfang); f.Controls.Add(werte);
 
-        ZeilenKarte kp = diagSeite.Karte("Prüfungen", true);
+        ZeilenKarte kp = diagSeite.Karte("Prüfpunkte", true);
         lnkDiagAll = KartenVerweis("Alle an"); lnkDiagNone = KartenVerweis("Alle aus");
         kp.KopfRechts.Controls.Add(lnkDiagAll); kp.KopfRechts.Controls.Add(lnkDiagNone);
         lnkDiagAll.LinkClicked += delegate { rbCustom.Checked = true; foreach (CheckBox c in diagChk) c.Checked = true; };
@@ -69,7 +69,7 @@ public partial class DiagGui
             string t; diagTips.TryGetValue(diagKeys[i], out t);
             // Wer einen Schalter umlegt, wählt damit die eigene Auswahl (wie bisher beim Klick auf ein Kästchen)
             diagRows[i] = SchalterZeile(diagChk[i], diagKurz[i], diagDetail[i], diagIcons[i], diagText[i] + (String.IsNullOrEmpty(t) ? "" : "\r\n" + t), delegate { if (!rbCustom.Checked) rbCustom.Checked = true; });
-            if (diagNebenher[i]) { diagNebenEtikett[i] = new Badge("läuft nebenher", "skip"); diagNebenEtikett[i].Tag = "nebenher"; BadgeTip(diagNebenEtikett[i]); diagRows[i].AddBadge(diagNebenEtikett[i]); }
+            if (diagNebenher[i]) { diagNebenEtikett[i] = new Badge("läuft parallel", "skip"); diagNebenEtikett[i].Tag = "nebenher"; BadgeTip(diagNebenEtikett[i]); diagRows[i].AddBadge(diagNebenEtikett[i]); }
             Badge bd = DauerEtikett(diagDauer[i]); BadgeTip(bd); diagRows[i].AddBadge(bd);
             diagChk[i].CheckedChanged += delegate { UpdateSummary(); };
             kp.Zeile(diagRows[i]);
@@ -78,19 +78,19 @@ public partial class DiagGui
         kp.Frei(hc);
 
         ZeilenKarte ka = diagSeite.Karte("Ausführung", false);
-        chkFast = Chk("Lesende Prüfungen parallel ausführen", true);
+        chkFast = Chk("Lesende Prüfpunkte parallel ausführen", true);
         chkFast.CheckedChanged += delegate { UpdateSummary(); };
-        ka.Zeile(SchalterZeile(chkFast, "Parallel ausführen", "Lesende Prüfungen laufen nebenher, Messungen bleiben exklusiv", UI.IcoBlitz,
-            "Lesende Prüfungen ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen nebenher. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest warten immer, bis alles andere fertig ist.", null));
+        ka.Zeile(SchalterZeile(chkFast, "Parallel ausführen", "Lesende Prüfpunkte laufen parallel, Messungen bleiben exklusiv", UI.IcoBlitz,
+            "Lesende Prüfpunkte ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen parallel. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest beginnen erst, wenn alle anderen Schritte abgeschlossen sind.", null));
 
         ZeilenKarte kz = diagSeite.Karte("Zusätze", false);
         chkInstall = Chk("smartmontools bei Bedarf installieren oder aus dem Datenordner verwenden", true);
         chkMem = Chk("Windows-Speicherdiagnose beim nächsten Neustart einplanen", false);
-        SettingRow rInst = SchalterZeile(chkInstall, "smartmontools holen", "Aus dem Tools-Ordner, sonst per winget; nach dem Lauf entfernt", UI.IcoWartung,
-            "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach dem Lauf entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.", null);
+        SettingRow rInst = SchalterZeile(chkInstall, "smartmontools holen", "Aus dem Tools-Ordner, sonst per winget; nach der Prüfung entfernt", UI.IcoWartung,
+            "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach der Prüfung entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.", null);
         Badge bi = RiskBadge("Eingriff"); BadgeTip(bi); rInst.AddBadge(bi);
         SettingRow rMem = SchalterZeile(chkMem, "Speicherdiagnose", "Windows-Speicherdiagnose beim nächsten Neustart einplanen", UI.IcoRam,
-            "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest der nächste Lauf aus den Ereignissen.", null);
+            "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest die nächste Prüfung aus den Ereignissen.", null);
         Badge bn = RestartBadge("immer"); BadgeTip(bn); rMem.AddBadge(bn);
         kz.Zeile(rInst); kz.Zeile(rMem);
 
@@ -146,7 +146,7 @@ public partial class DiagGui
         for (int i = 0; i < diagChk.Length; i++) { cur[i] = diagChk[i] != null && diagChk[i].Checked; if (cur[i]) sel++; }
         bool par = chkFast != null && chkFast.Checked;
         string smart = cur.Length > 4 && cur[4] ? " + Langtest bis " + MinText(SmartMax()) : "";
-        SetText(diagSeite.Anzahl, sel + " von " + diagChk.Length + " Prüfungen");
+        SetText(diagSeite.Anzahl, sel + " von " + diagChk.Length + " Prüfpunkte");
         SetText(diagSeite.Dauer, sel > 0 ? "ca. " + MinText(DiagEstimate(cur)) + smart : "nur Inventar, ca. 1 Min.");
         segUmfang.SetUnterzeile(0, DiagProfilText(diagSchnell));
         segUmfang.SetUnterzeile(1, DiagProfilText(diagVoll));
@@ -154,11 +154,11 @@ public partial class DiagGui
         for (int i = 0; diagNebenEtikett != null && i < diagNebenEtikett.Length; i++) if (diagNebenEtikett[i] != null) diagNebenEtikett[i].Visible = par;
     }
 
-    // Unterzeile eines Profils in der Auswahl des Umfangs: "4 Prüfungen · ca. 4 Min."
+    // Unterzeile eines Profils in der Auswahl des Umfangs: "4 Prüfpunkte · ca. 4 Min."
     string DiagProfilText(bool[] pick)
     {
         int n = 0; foreach (bool b in pick) if (b) n++;
-        return n + " Prüfungen  ·  ca. " + MinText(DiagEstimateFor(pick));
+        return n + " Prüfpunkte  ·  ca. " + MinText(DiagEstimateFor(pick));
     }
 
     // Schätzung für ein Profil (nicht für die aktuelle Auswahl): Abzug der nebenher laufenden Prüfungen aus dem Profil selbst

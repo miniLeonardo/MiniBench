@@ -491,11 +491,11 @@ function Get-CurrentRefValues {
 function Save-BenchReference {
     $cur = Get-CurrentRefValues
     $dev = ''; try { $dev = [string](Get-DeviceIdentity).Id } catch { }
-    $label = ('Lauf vom {0} (v{1})' -f (Get-Date).ToString('dd.MM.yyyy', $script:Inv), $ScriptVersion)
+    $label = ('Prüfung vom {0} (v{1})' -f (Get-Date).ToString('dd.MM.yyyy', $script:Inv), $ScriptVersion)
     $w = [ordered]@{}; $h = [ordered]@{}
     $old = Get-SavedReference
     $same = $old -and (($dev -and $old.GeraetId -eq $dev) -or ($old.Computer -and $old.Computer -eq $env:COMPUTERNAME))
-    if ($same) { foreach ($k in @($old.Werte.Keys | Sort-Object)) { $w[$k] = $old.Werte[$k]; $h[$k] = $(if ($old.Herkunft.ContainsKey($k)) { $old.Herkunft[$k] } else { 'früherer Lauf' }) } }
+    if ($same) { foreach ($k in @($old.Werte.Keys | Sort-Object)) { $w[$k] = $old.Werte[$k]; $h[$k] = $(if ($old.Herkunft.ContainsKey($k)) { $old.Herkunft[$k] } else { 'frühere Prüfung' }) } }
     foreach ($k in @($cur.Keys | Sort-Object)) { $w[$k] = $cur[$k]; $h[$k] = $label }
     $o = [ordered]@{ Name = $(if ($script:BenchRefName) { $script:BenchRefName } else { [Environment]::MachineName }); Computer = $env:COMPUTERNAME; GeraetId = $dev; Datum = (Get-Date).ToString('yyyy-MM-dd', $script:Inv); Version = $ScriptVersion; Werte = $w; Herkunft = $h }
     $json = $o | ConvertTo-Json -Depth 4

@@ -5,10 +5,16 @@ Seit 4.07 steht hier nur noch, was für die nächste Version gebraucht wird: Sta
 abgelehnte Vorschläge, Fallstricke. Was eine Version geändert hat, steht in CHANGELOG.md (kurz), in
 Doku\Versionshistorie.txt und in Doku\Änderungen_vX.Y.txt (ausführlich); es wird hier nicht wiederholt.
 
-## Stand: Version 4.25 (31.12.2026), voller Release
-Commit "Release v4.25: Alle Ergebnisse im Programmfenster, gebündelte Befunde", unter Windows (ULB-PC10039) mit Bauen.cmd
-gebaut. Leonardo setzt diese Version länger ein und testet sie; Rückmeldungen daraus sind die Grundlage der nächsten.
-Vorabversionen (4.19 bis 4.24) über $Vorabversion in src\Kern\Version.ps1 nur auf seinen Wunsch.
+## Stand: Version 4.26 (02.01.2027), voller Release
+Commit "Release v4.26: Ergebnisse mit Weg zurück, Prüfung statt Lauf, Exportieren", auf Leonardos privatem PC (TORRENT) mit
+Bauen.cmd gebaut, Stand der Veröffentlichung siehe git tag. Der Projektordner liegt seit Januar 2027 dort, das Werkzeug für das
+Deck im Projektordner (_nextcloud-deck, nicht im Repository). Vorabversionen über $Vorabversion in src\Kern\Version.ps1 nur
+auf seinen Wunsch.
+
+Inhalt von 4.26 (Doku\Änderungen_v4.26.txt): Weg zurück auf der Ergebnisseite (ergWeg, MerkeWeg, ErgZurueck, SetzeZurueck;
+SaeulenAb wählt den Ausschnitt der Säulen), sichtbare Bezeichnungen Prüfung, Prüfpunkt, Ergebnisdatei, Exportieren,
+ausgewählt (Glossar in AGENTS.md Nr. 19), Texte unpersönlich. Entscheidung Leonardo: "Prüfung" ersetzt "Lauf", Dateinamen
+bleiben. Im Quelltext heißen Bezeichner weiter Lauf und Weitergeben (BaueWeitergeben, Fall Lauf.Weitergeben).
 
 Inhalt von 4.25 (Doku\Änderungen_v4.25.txt): Befunde mit gemeinsamer Ursache (BefundHilfe.Buendle, BefundInfo.Kopf und
 Folgen, ergBuendelAuf; bisher nur Überhitzung), Messwertzeile klappt auf (MaleMessDetail, MessWahlFuer, OffeneZeile;
@@ -92,7 +98,7 @@ Inhalt von 4.14 (Doku\Änderungen_v4.14.txt): die sechs Karten aus der Deck-List
 15). Update-Rückfrage mit "Was ist neu" (UI.AskMitText), Entf und Leertaste in der Datenbank (DbTaste), Kennzahlkachel
 hebt ihre Kurve hervor (SensorChart.HervorgehobeneSpalte), Hintergrundsperre sichtbar an Startknopf und Live-Ansicht
 (HintergrundAnzeigen), Import-Duplikat über Gerätekennung (Get-DbDuplikatMeldung), Veroeffentlichen.ps1 prüft Skript
-und eingebettetes Skript. Planung: Das Deck liest und ändert Agentenraum\_nextcloud-deck\deck.ps1 (REST, Benutzer
+und eingebettetes Skript. Planung: Das Deck liest und ändert _nextcloud-deck\deck.ps1 (REST, Benutzer
 claude), kein plink mehr nötig.
 
 Inhalt von 4.13 (Doku\Änderungen_v4.13.txt): Eine Zugriffsverletzung im AMD-Treiber (LibreHardwareMonitor,
@@ -129,7 +135,7 @@ DiagGui_Lauf.cs            Laufansicht, Ereigniskanal (HandleLine), Abschluss
 DiagGui_Ergebnis.cs        Ergebnisseite (ab 4.08 eine Seite hinter Versionen; Eintrag navErgebnis steht außerhalb der Liste nav)
 DiagGui_Geraete.cs         Geräteliste neben Ergebnis und Vergleich (liegt in contentHost, nicht in content; ab 4.22)
 DiagGui_Ergebnis<Ansicht>.cs  je eine Ansicht der Ergebnisseite: Uebersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf, Details (ab 4.19)
-DiagGui_Systemvergleich.cs, DiagGui_SystemvergleichAnsichten.cs Seite Vergleich (bis zu sechs Läufe, fünf Reiter); DiagGui_Weitergeben.cs Dialog Lauf weitergeben (ab 4.19)
+DiagGui_Systemvergleich.cs, DiagGui_SystemvergleichAnsichten.cs Seite Vergleich (bis zu sechs Läufe, fünf Reiter); DiagGui_Weitergeben.cs Dialog Prüfung exportieren (ab 4.19)
 LaufBericht.cs             liest den Berichtsordner; BefundHilfe.cs Titel und Schritte je Befund (ab 4.19)
 Verbrauch.cs               Verbrauchsmodell der Ansicht Energie (ab 4.20)
 Referenz.cs                Prozentrechnung gegen eine Referenz; DiagGui_ErgebnisReferenz.cs Wahl und Festlegen der Referenz (ab 4.21)
@@ -271,6 +277,8 @@ Weitere offene Befunde aus der Gesamtprüfung vom 19.11.2026: Doku\Pruefung_4.10
     und kennzeichnet den Lauf als kurz. Parameter entfernen oder Text berichtigen; die Oberfläche nutzt ihn nicht.
 36. Doku\Beispiele\Beispiel_Dashboard.html enthält echte Gerätenamen und liegt seit 3.83 öffentlich auf GitHub. Entscheidung
     Leonardo: durch Demodaten ersetzen (demo.py in _aufnahmen\Werkzeug)?
+37. 4.26 von Hand bestätigen: Zurück aus Säulen, Miniverlauf, Geräteliste und Vergleich, Exportieren jeder Art, 125 und
+    150 %. README-Aufnahmen zeigen noch die Bezeichnungen von 4.25 (neu aufnehmen mit _aufnahmen\Werkzeug).
 
 ## Abgelehnte Vorschläge (Entscheidung Leonardo, 10.11.2026): nicht umsetzen und nicht erneut vorschlagen
 GitHub Actions bzw. CI; Diagnosepaket (Logs als ZIP); Szenario-Kacheln auf der Startseite; Vorher-Nachher-Messung;
@@ -386,8 +394,12 @@ Schnelltest für Peripherie, sicheres Löschen, Testmatrix-Dateien.
     UI.DialogKnoepfe setzt feste Größen aus der bevorzugten Größe (Selbsttest Dialog.Knoepfe).
 44. Ändert ein Resize-Handler die Breite von Elementen in einem Bereich mit Bildlauf, danach PerformLayout aufrufen, sonst
     bleibt eine waagerechte Bildlaufleiste stehen. Eine Leinwand nach dem Ändern der Breite mit Neu() ganz malen.
+45. Befundtexte sind ein Vertrag mit BefundHilfe.cs: Wird ein Wortlaut geändert, muss Schluessel alte und neue Fassung gleich
+    behandeln (laufWorte), sonst gelten alte Befunde als neu. Ältere Berichte behalten ihren Wortlaut.
+46. sed -i aus Git Bash entfernt unter Windows die Wagenrückläufe: Dateien danach auf CRLF prüfen (git ls-files --eol).
 
 ## Letzter Commit
+Release v4.26 (lokal von Bauen.cmd). Vorgänger: e130803 Release v4.25, 3d8e8ce Vorabversion v4.24. Davor:
 Vorabversion v4.24 (lokal von Bauen.cmd). Vorgänger: 5b62cc2 Vorabversion v4.23, e2de32a Vorabversion v4.22, 6bf4ea4 Vorabversion v4.21, 1b333d4 Vorabversion v4.20, ab6b9e9 Vorabversion v4.19, f0d8ef7 Release v4.18. Davor:
 Release-Commit v4.18 (lokal von Bauen.cmd, Tag und Übertragung mit Veroeffentlichen.ps1). Vorgänger:
 2e81a04 Doku: Befunde 23 bis 26 aus den Läufen vom 07.12.2026 (6600K),

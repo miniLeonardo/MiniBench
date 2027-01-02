@@ -14,15 +14,15 @@ public partial class DiagGui
     {
         vglSeite = new Panel(); vglSeite.BackColor = UI.Bg; vglSeite.Size = new Size(UI.S(UI.Gruppenbreite), UI.S(400));
         lblVglTitel = Lbl("Vergleich", UI.SchriftTitel, true, UI.Text); lblVglMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblVglMeta.AutoSize = false; lblVglMeta.AutoEllipsis = true; lblVglMeta.TextAlign = ContentAlignment.MiddleLeft;
-        btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt den neuesten Lauf eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
-        btnVglWahl = UI.Secondary("Läufe wählen ..."); btnVglWahl.Click += delegate { OeffneGeraete(); }; Tip(btnVglWahl, "Öffnet die Geräteliste: Jeder angehakte Lauf steht im Vergleich.");
+        btnVglPlus = UI.Secondary("Hinzufügen  \u25BE"); btnVglPlus.Click += delegate { VergleichMenue().Show(btnVglPlus, new Point(0, btnVglPlus.Height + UI.S(2))); }; Tip(btnVglPlus, "Nimmt die neueste Prüfung eines Geräts oder eine Referenz in den Vergleich auf, höchstens sechs.");
+        btnVglWahl = UI.Secondary("Prüfungen wählen ..."); btnVglWahl.Click += delegate { OeffneGeraete(); }; Tip(btnVglWahl, "Öffnet die Geräteliste: Jede ausgewählte Prüfung steht im Vergleich.");
         btnVglWeiter = UI.Secondary("HTML-Dashboard"); btnVglWeiter.Click += delegate { List<string> p = new List<string>(); foreach (DbEntry e in vglLaeufe) p.Add(e.Path); HtmlDashboard(p, false); };
-        Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Weitergeben oder für mehr als sechs Läufe.");
+        Tip(btnVglWeiter, "Öffnet denselben Vergleich als HTML-Datei im Browser, zum Speichern oder für mehr als sechs Prüfungen.");
         foreach (Control c in new Control[] { lblVglTitel, lblVglMeta, btnVglPlus, btnVglWahl, btnVglWeiter }) { c.Margin = new Padding(0); vglSeite.Controls.Add(c); }
         vglReiter = new ReiterLeiste(); vglReiter.BackColor = UI.Bg; vglReiter.Tipp = tip;
-        foreach (string[] x in new string[][] { new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Hauptwerte und Eignung nach Einsatz." }, new string[] { "Messwerte", UI.IcoSpeed, "Alle Messwerte nebeneinander, mit Abstand zur Basis und Bestwert." }, new string[] { "Sensoren", UI.IcoSens, "Temperatur, Leistung und Takt aller Läufe in gemeinsamen Diagrammen." }, new string[] { "Hardware", UI.IcoDiag, "Ausstattung und Windows im direkten Vergleich." }, new string[] { "Befunde", UI.IcoWarnung, "Welcher Befund bei welchem Lauf vorkommt." } }) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; vglReiter.Alle.Add(t); }
+        foreach (string[] x in new string[][] { new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Hauptwerte und Eignung nach Einsatz." }, new string[] { "Messwerte", UI.IcoSpeed, "Alle Messwerte nebeneinander, mit Abstand zur Basis und Bestwert." }, new string[] { "Sensoren", UI.IcoSens, "Temperatur, Leistung und Takt aller Prüfungen in gemeinsamen Diagrammen." }, new string[] { "Hardware", UI.IcoDiag, "Ausstattung und Windows im direkten Vergleich." }, new string[] { "Befunde", UI.IcoWarnung, "Welcher Befund bei welcher Prüfung vorkommt." } }) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; vglReiter.Alle.Add(t); }
         Tip(vglReiter, "Ansichten des Vergleichs. Mit den Pfeiltasten wechseln."); vglReiter.Gewaehlt += delegate { if (curPage == vergleichPage) content.AutoScrollPosition = new Point(0, 0); OrdneVergleich(true); }; vglSeite.Controls.Add(vglReiter);
-        vglFlaeche = new Leinwand(); vglFlaeche.BackColor = UI.Bg; vglFlaeche.Tipp = tip; vglFlaeche.AccessibleName = "Vergleich"; vglFlaeche.Zeichner = MaleVergleich; Tip(vglFlaeche, "Vergleich der gewählten Läufe."); vglSeite.Controls.Add(vglFlaeche);
+        vglFlaeche = new Leinwand(); vglFlaeche.BackColor = UI.Bg; vglFlaeche.Tipp = tip; vglFlaeche.AccessibleName = "Vergleich"; vglFlaeche.Zeichner = MaleVergleich; Tip(vglFlaeche, "Vergleich der gewählten Prüfungen."); vglSeite.Controls.Add(vglFlaeche);
         if (content != null) content.ClientSizeChanged += delegate { if (curPage == vergleichPage) OrdneVergleich(false); };
         return vglSeite;
     }
@@ -53,7 +53,7 @@ public partial class DiagGui
         List<DbEntry> r = new List<DbEntry>(); foreach (DbEntry e in l) if (e != null && e.HasBench && !r.Contains(e)) r.Add(e);
         if (r.Count < 2) { DbEntry eigen = null; foreach (DbEntry e in LaeufeVon(GetCurrentPcLastRun())) if (e.HasBench) eigen = e; if (eigen != null && !r.Contains(eigen)) r.Insert(0, eigen); }
         if (r.Count < 2) foreach (DbEntry e in NeuesteJeGeraet()) { if (r.Count >= 4) break; bool da = false; foreach (DbEntry x in r) if (x.GeraetKey == e.GeraetKey) da = true; if (!da) r.Add(e); }
-        if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keinen Lauf mit Benchmark.", "Vergleich", this); return; }
+        if (r.Count == 0) { UI.Hinweis("In der Datenbank gibt es noch keine Prüfung mit Benchmark.", "Vergleich", this); return; }
         SetzeVergleich(r, true);
     }
 
@@ -84,7 +84,7 @@ public partial class DiagGui
     {
         List<string> weg = new List<string>(); foreach (string k in vglFarben.Keys) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.Path == k; if (!da) weg.Add(k); } foreach (string k in weg) vglFarben.Remove(k);
         foreach (DbEntry x in vglLaeufe) if (!vglFarben.ContainsKey(x.Path)) { int f = 0; while (vglFarben.ContainsValue(f)) f++; vglFarben[x.Path] = f; }
-        int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Läufen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Lauf, weitere über Hinzufügen" : n + " Läufe, 100 % = " + VglName(0));
+        int n = vglLaeufe.Count; SetText(lblVglMeta, vglGewaehlt > n ? String.Format("{0} von {1} gewählten Prüfungen, alle zeigt das HTML-Dashboard", n, vglGewaehlt) : n == 1 ? "1 Prüfung, weitere über Hinzufügen" : n + " Prüfungen, 100 % = " + VglName(0));
         // Haken der Geräteliste und Läufe des Vergleichs sind dasselbe; nur über die Grenze hinaus angehakte bleiben zusätzlich stehen
         if (vglGewaehlt <= n) dbHaken.Clear(); foreach (DbEntry x in vglLaeufe) dbHaken.Add(x.Path);
         btnVglPlus.Enabled = n < Mal.ReihenMax; if (curPage == vergleichPage) OrdneVergleich(true); else { vglFlaeche.Neu(); ShowPage(vergleichPage); }
@@ -103,7 +103,7 @@ public partial class DiagGui
         foreach (DbEntry e in NeuesteJeGeraet()) { bool da = false; foreach (DbEntry x in vglLaeufe) da |= x.GeraetKey == e.GeraetKey; if (da || n >= 25) continue; DbEntry ziel = e; m.MenuItems.Add(new MenuItem(e.DisplayName + "   " + DbEntry.CleanCpuName(e.Cpu) + "   " + DatumKurz(e.Datum), delegate { VglDazu(ziel); })); n++; }
         MenuItem r = new MenuItem("Referenz"); foreach (DbEntry e in db) if (e.IsReference && e.HasBench && !vglLaeufe.Contains(e)) { DbEntry ziel = e; r.MenuItems.Add(new MenuItem(e.DisplayName, delegate { VglDazu(ziel); })); }
         if (r.MenuItems.Count > 0) { if (n > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(r); }
-        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmten Lauf in der Geräteliste wählen ...", delegate { OeffneGeraete(); })); return m;
+        if (m.MenuItems.Count > 0) m.MenuItems.Add(new MenuItem("-")); m.MenuItems.Add(new MenuItem("Bestimmte Prüfung in der Geräteliste wählen ...", delegate { OeffneGeraete(); })); return m;
     }
 
     // Neuester Lauf mit Benchmark je Gerät, zuletzt gemessene zuerst
@@ -141,9 +141,9 @@ public partial class DiagGui
             int x = (int)b.Right + UI.S(16), tw = r.Right - UI.S(12) - x, h1 = Mal.Zeilenhoehe(g, Mal.F(10f, true)), h2 = Mal.Zeilenhoehe(g, Mal.F(14f, true)), h3 = Mal.Zeilenhoehe(g, Mal.F(9f, false)), ty = r.Y + UI.S(4) + (kh - fuss - h1 - h2 - 2 * h3) / 2;
             Mal.Zeile(g, VglName(i), Mal.F(10f, true), UI.Text, new Rectangle(x, ty, tw, h1), -1); ty += h1; string z = e.OverallScore > 0 ? Mal.Zahl(e.OverallScore, 0) : "ohne"; int zw = Mal.Text(g, z, Mal.F(14f, true), UI.Text, x, ty); Mal.Text(g, "Punkte", Mal.F(9f, false), UI.Muted, x + zw + UI.S(6), ty + h2 - h3 - UI.S(2)); ty += h2;
             Mal.Zeile(g, DbEntry.CleanCpuName(e.Cpu) + (e.Gpu.Length > 0 ? ", " + GpuKurz(e.Gpu) : ""), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty, tw, h3), -1); Mal.Zeile(g, e.IsReference ? "Referenz" : DatumKurz(e.Datum), Mal.F(9f, false), UI.Muted, new Rectangle(x, ty + h3, tw, h3), -1);
-            l.Treffer(new Rectangle(r.X, r.Y, r.Width, kh - fuss), "Lauf " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diesen Lauf."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
-            int nr = i, fy = r.Bottom - fuss + UI.S(4); if (i == 0) Mal.Text(g, "Basis, 100 %", Mal.F(9f, true), UI.Text, x, fy); else { int bw0 = Mal.Breite(g, "Als Basis", Mal.F(9f, false)); Diagramm.Verweis(l, g, "Als Basis", x + bw0, fy, "Basis " + i, "Rechnet alle Prozentwerte gegenüber diesem Lauf.", delegate { VglBasis(nr); }); }
-            if (n > 1) Diagramm.Verweis(l, g, "Entfernen", r.Right - UI.S(14), fy, "Entfernen " + i, "Nimmt den Lauf aus dem Vergleich. In der Datenbank bleibt er erhalten.", delegate { VglEntfernen(nr); });
+            l.Treffer(new Rectangle(r.X, r.Y, r.Width, kh - fuss), "Prüfung " + i, e.CpuDisplay + ", " + e.Gpu + ", " + e.Ram + (e.IsReference ? "" : ". Öffnet diese Prüfung."), e.IsReference ? null : (Action)delegate { ZeigeLauf(e, ANS_UEBERSICHT); });
+            int nr = i, fy = r.Bottom - fuss + UI.S(4); if (i == 0) Mal.Text(g, "Basis, 100 %", Mal.F(9f, true), UI.Text, x, fy); else { int bw0 = Mal.Breite(g, "Als Basis", Mal.F(9f, false)); Diagramm.Verweis(l, g, "Als Basis", x + bw0, fy, "Basis " + i, "Rechnet alle Prozentwerte gegenüber dieser Prüfung.", delegate { VglBasis(nr); }); }
+            if (n > 1) Diagramm.Verweis(l, g, "Entfernen", r.Right - UI.S(14), fy, "Entfernen " + i, "Entfernt die Prüfung aus dem Vergleich. In der Datenbank bleibt sie erhalten.", delegate { VglEntfernen(nr); });
         }
         y += ((n + sp - 1) / sp) * (kh + gap);
 

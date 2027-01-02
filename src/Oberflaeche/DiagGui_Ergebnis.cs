@@ -9,7 +9,7 @@ public partial class DiagGui
     // Die Ansichten malt eine Leinwand (Leinwand.cs) unter Kopf und Reiterleiste. Lage und Größe setzt OrdneErgebnis.
     internal ReiterLeiste ergReiter;
     internal Leinwand ergFlaeche;
-    internal Button btnErgLauf, btnErgWeiter;
+    internal Button btnErgLauf, btnErgWeiter, btnErgZurueck;
     Button btnDashAgain;
     internal TextBox txtErgRoh;                                              // Rohtext der Ansicht Details, liegt auf der Leinwand
     Rectangle ergRohPlatz = Rectangle.Empty;
@@ -73,38 +73,43 @@ public partial class DiagGui
 
         lblDashTitle = Lbl("Ergebnis", UI.SchriftTitel, true, UI.Text);
         lblDashMeta = Lbl("", UI.SchriftText, false, UI.Muted); lblDashMeta.AutoSize = false; lblDashMeta.AutoEllipsis = true; lblDashMeta.TextAlign = ContentAlignment.MiddleLeft;
-        btnErgLauf = UI.Secondary("Lauf");
+        btnErgZurueck = UI.Secondary("\u2190 Zurück"); btnErgZurueck.AccessibleName = "Zurück";
+        btnErgZurueck.Click += delegate { ErgZurueck(); };
+        Tip(btnErgZurueck, "Zurück zur vorher gezeigten Prüfung.");
+        btnErgLauf = UI.Secondary("Prüfung");
         btnErgLauf.Click += delegate { ZeigeLaufwahl(); };
-        Tip(btnErgLauf, "Zeigt einen anderen Lauf dieses Geräts. Andere Geräte stehen links in der Geräteliste.");
+        Tip(btnErgLauf, "Zeigt eine andere Prüfung dieses Geräts. Andere Geräte stehen links in der Geräteliste.");
         btnDashAgain = UI.Secondary("Erneut messen");
         btnDashAgain.Click += delegate { ErneutMessen(); };
-        Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul angehakt, werden die messenden Module dieses Laufs angehakt (Diagnose, Benchmark, Lasttest).");
-        btnErgWeiter = UI.Secondary("Weitergeben ...");
+        Tip(btnDashAgain, "Startet den gewählten Ablauf noch einmal, mit derselben Übersicht vor dem Start wie der Startknopf. Ist links kein Modul ausgewählt, werden die messenden Module dieser Prüfung ausgewählt (Diagnose, Benchmark, Lasttest).");
+        btnErgWeiter = UI.Secondary("Exportieren ...");
         btnErgWeiter.Click += delegate { ZeigeWeitergeben(); };
-        Tip(btnErgWeiter, "Speichert diesen Lauf als Laufdatei (auch für eine KI), Bericht (HTML oder Text) oder Minibench-Paket, oder öffnet ihn im Browser.");
+        Tip(btnErgWeiter, "Exportiert diese Prüfung als Bericht (HTML oder Text), Ergebnisdatei oder Minibench-Paket oder öffnet den Bericht im Browser.");
         btnErgRef = UI.Secondary("Referenz");
         btnErgRef.Click += delegate { ZeigeReferenzMenue(); };
-        Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diesen Lauf als eigene Referenz fest.");
+        Tip(btnErgRef, "Wählt, womit alle Prozentwerte verglichen werden, oder legt diese Prüfung als eigene Referenz fest.");
         // Mit GrowOnly (Vorgabe) blieb der Knopf in v4.21 so breit wie der längste Text, den er einmal trug
         btnErgRef.AutoSizeMode = AutoSizeMode.GrowAndShrink; btnErgLauf.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        foreach (Control c in new Control[] { lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
+        foreach (Control c in new Control[] { btnErgZurueck, lblDashTitle, btnErgLauf, lblDashMeta, btnErgRef, btnDashAgain, btnErgWeiter }) { c.Margin = new Padding(0); p.Controls.Add(c); }
+
+        ErgZeige(btnErgZurueck, false);
 
         ergReiter = new ReiterLeiste(); ergReiter.BackColor = UI.Bg; ergReiter.Tipp = tip;
         string[][] r = new string[][] {
             new string[] { "Übersicht", UI.IcoErgebnis, "Punktzahl, Komponenten im Vergleich zur Referenz, wichtigste Befunde und Temperatur." },
-            new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieses Laufs mit Zeitpunkten und den nächsten Schritten." },
-            new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzten Lauf und andere Geräte." },
+            new string[] { "Befunde", UI.IcoWarnung, "Alle Befunde dieser Prüfung mit Zeitpunkten und den nächsten Schritten." },
+            new string[] { "Messwerte", UI.IcoSpeed, "Alle Werte des Benchmarks je Komponente, gegen Referenz, letzte Prüfung und andere Geräte." },
             new string[] { "Sensoren", UI.IcoSens, "Temperatur, Takt und Leistung während Benchmark und Lasttest." },
             new string[] { "Energie", UI.IcoBlitz, "Geschätzter Verbrauch, Netzteil, Stromkosten im Jahr, Effizienz und Akku." },
-            new string[] { "Verlauf", UI.IcoRefresh, "Alle Läufe dieses Geräts im zeitlichen Verlauf." },
+            new string[] { "Verlauf", UI.IcoRefresh, "Alle Prüfungen dieses Geräts im zeitlichen Verlauf." },
             new string[] { "Details", UI.IcoDokument, "Alle Abschnitte des Berichts." } };
         foreach (string[] x in r) { ReiterLeiste.Reiter t = new ReiterLeiste.Reiter(); t.Text = x[0]; t.Symbol = x[1]; t.Tipp = x[2]; ergReiter.Alle.Add(t); }
-        Tip(ergReiter, "Ansichten dieses Laufs. Mit den Pfeiltasten wechseln.");
+        Tip(ergReiter, "Ansichten dieser Prüfung. Mit den Pfeiltasten wechseln.");
         ergReiter.Gewaehlt += delegate { if (ergFlaeche != null) { ergFlaeche.Anteil = 1; Bewegung.Stoppe(resultDashboard); } if (curPage == ergebnisPage) content.AutoScrollPosition = new Point(0, 0); OrdneErgebnis(true); };
         p.Controls.Add(ergReiter);
 
         ergFlaeche = new Leinwand(); ergFlaeche.BackColor = UI.Bg; ergFlaeche.Tipp = tip; ergFlaeche.AccessibleName = "Ergebnis"; ergFlaeche.Zeichner = MaleErgebnis;
-        Tip(ergFlaeche, "Werte des gezeigten Laufs. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
+        Tip(ergFlaeche, "Werte der gezeigten Prüfung. Tab wechselt zwischen den anklickbaren Feldern, Enter öffnet.");
         txtErgRoh = new TextBox(); txtErgRoh.Multiline = true; txtErgRoh.ReadOnly = true; txtErgRoh.WordWrap = false; txtErgRoh.ScrollBars = ScrollBars.Both; txtErgRoh.BorderStyle = BorderStyle.None; txtErgRoh.Font = new Font("Consolas", 9f); txtErgRoh.Visible = false;
         Tip(txtErgRoh, "Text dieses Abschnitts, wie er im Bericht steht. Markieren und kopieren ist möglich.");
         ergFlaeche.Controls.Add(txtErgRoh); BaueEnergieFelder();
@@ -155,15 +160,18 @@ public partial class DiagGui
                 int w = SeitenBreite(), gap = UI.S(UI.Abstand3);
                 Size st = lblDashTitle.PreferredSize, sl = btnErgLauf.PreferredSize, sa = btnDashAgain.PreferredSize, sw = btnErgWeiter.PreferredSize;
                 int h = Math.Max(UI.S(36), Math.Max(st.Height, sl.Height)), rx = w;
-                lblDashTitle.Location = new Point(0, (h - st.Height) / 2);
+                int lx = 0; if (ErgSoll(btnErgZurueck)) { Size sz = btnErgZurueck.PreferredSize; btnErgZurueck.SetBounds(0, (h - sz.Height) / 2, sz.Width, sz.Height); lx = sz.Width + UI.S(12); }
+                lblDashTitle.Location = new Point(lx, (h - st.Height) / 2);
                 btnErgWeiter.SetBounds(rx - sw.Width, (h - sw.Height) / 2, sw.Width, sw.Height); rx -= sw.Width + UI.S(8);
                 if (ErgSoll(btnDashAgain)) { btnDashAgain.SetBounds(rx - sa.Width, (h - sa.Height) / 2, sa.Width, sa.Height); rx -= sa.Width + UI.S(8); }
-                btnErgLauf.SetBounds(st.Width + UI.S(12), (h - sl.Height) / 2, sl.Width, sl.Height);
+                btnErgLauf.SetBounds(lx + st.Width + UI.S(12), (h - sl.Height) / 2, sl.Width, sl.Height);
                 // Im schmalen Fenster nennt der Knopf nur "Referenz"; der Name steht im Hinweis beim Überfahren
                 SetzeReferenzKnopf(false); if (rx - btnErgRef.PreferredSize.Width - btnErgLauf.Right < UI.S(190)) SetzeReferenzKnopf(true);
                 Size sr = btnErgRef.PreferredSize; btnErgRef.SetBounds(rx - sr.Width, (h - sr.Height) / 2, sr.Width, sr.Height); rx -= sr.Width + UI.S(8);
-                int mx = btnErgLauf.Right + UI.S(12); lblDashMeta.SetBounds(mx, 0, Math.Max(10, rx - mx - UI.S(4)), h);
-                int y = h + UI.S(10);
+                int mx = btnErgLauf.Right + UI.S(12); int mb = rx - mx - UI.S(4);
+                // Bleibt neben den Knöpfen zu wenig Platz (ab v4.26 mit Zurück), steht die Angabe zu Gerät und Modulen in einer eigenen Zeile
+                bool darunter = mb < UI.S(170); if (darunter) lblDashMeta.SetBounds(0, h + UI.S(4), w, UI.S(22)); else lblDashMeta.SetBounds(mx, 0, mb, h);
+                int y = h + UI.S(darunter ? 32 : 10);
                 ergReiter.SetBounds(0, y, w, UI.S(46)); y += ergReiter.Height + gap;
                 bool breiter = ergFlaeche.Width != w; ergFlaeche.Location = new Point(0, y); if (breiter) ergFlaeche.Width = w;
                 if (neu || breiter) ergFlaeche.Neu();
@@ -182,7 +190,7 @@ public partial class DiagGui
     // auch im Hintergrund geordnet (nach einem Lauf, vor dem ersten Öffnen).
     Dictionary<Control, bool> ergSoll = new Dictionary<Control, bool>();
     void ErgZeige(Control c, bool v) { ergSoll[c] = v; c.Visible = v; }
-    bool ErgSoll(Control c) { bool v; return !ergSoll.TryGetValue(c, out v) || v; }
+    internal bool ErgSoll(Control c) { bool v; return !ergSoll.TryGetValue(c, out v) || v; }
 
     // Grund hinter den Karten: Ergebnis und Vergleich liegen auf der Fensterfarbe, alle anderen Seiten auf einer Karte
     void SetzeSeitengrund()
@@ -191,7 +199,7 @@ public partial class DiagGui
         bool frei = curPage >= 0 && (curPage == ergebnisPage || curPage == vergleichPage);
         content.BackColor = frei ? UI.Bg : UI.Panel; contentHost.BackColor = frei ? UI.Bg : UI.Line;
         foreach (Control c in new Control[] { resultDashboard, ergReiter, ergFlaeche, vglSeite, vglReiter, vglFlaeche }) if (c != null) c.BackColor = UI.Bg;
-        foreach (Button b in new Button[] { btnErgLauf, btnErgRef, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
+        foreach (Button b in new Button[] { btnErgZurueck, btnErgLauf, btnErgRef, btnDashAgain, btnErgWeiter, btnVglPlus, btnVglWahl, btnVglWeiter }) if (b != null) b.BackColor = UI.Panel;
         if (txtErgRoh != null) { txtErgRoh.BackColor = Mal.Grund; txtErgRoh.ForeColor = UI.Text; }
         foreach (TextBox t in new TextBox[] { txtWatt, txtStdLeer, txtStdVoll, txtPreis }) if (t != null) { t.BackColor = Mal.Grund; t.ForeColor = UI.Text; }
         if (cmbKlasse != null) { cmbKlasse.BackColor = UI.Panel; cmbKlasse.ForeColor = UI.Text; }
@@ -412,7 +420,7 @@ public partial class DiagGui
         ErgebnisDaten d = ergEigen; bool da = d != null;
         string h = da && d.Score > 0 ? d.Score.ToString("N0", Mal.De) : "";
         if (navErgebnis.Hint != h) { navErgebnis.Hint = h; navErgebnis.Invalidate(); }
-        Tip(navErgebnis, !da ? "Ergebnisse aller gespeicherten Geräte ansehen, vergleichen und verwalten. Von diesem PC gibt es noch keinen Lauf." : "Ergebnisse aller Geräte ansehen und vergleichen. Zuerst erscheint " + (d.VomLauf ? "der Lauf von eben" : "der letzte Lauf dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ").");
+        Tip(navErgebnis, !da ? "Ergebnisse aller gespeicherten Geräte ansehen, vergleichen und verwalten. Von diesem PC gibt es noch keine Prüfung." : "Ergebnisse aller Geräte ansehen und vergleichen. Zuerst erscheint " + (d.VomLauf ? "die soeben abgeschlossene Prüfung" : "die letzte Prüfung dieses PCs aus der Datenbank") + " (" + DatumKurz(d.Datum) + ").");
     }
 
     // Letzter Lauf dieses PCs aus der Datenbank als Ergebnis (nach dem Programmstart, nach Änderungen an der Datenbank
@@ -449,8 +457,9 @@ public partial class DiagGui
         if (running) return;
         if (ergEigen == null) LadeErgebnisAusDatenbank();
         if (ergEigen == null || ergebnisPage < 0) return;
+        ergWeg.Clear();
         if (!Object.ReferenceEquals(erg, ergEigen)) { WechsleLauf(ergEigen); ergReiter.Setze(ANS_UEBERSICHT); }
-        ShowPage(ergebnisPage);
+        SetzeZurueck(); ShowPage(ergebnisPage);
     }
 
     void WechsleLauf(ErgebnisDaten d)
@@ -462,11 +471,61 @@ public partial class DiagGui
     internal void ZeigeLauf(DbEntry e, int ansicht)
     {
         if (running || e == null || ergebnisPage < 0) return;
+        if (erg == null || erg.Eintrag == null || erg.Eintrag.Path != e.Path || curPage != ergebnisPage) MerkeWeg();
         if (erg == null || erg.Eintrag == null || erg.Eintrag.Path != e.Path)
             WechsleLauf(ergEigen != null && ergEigen.Eintrag != null && ergEigen.Eintrag.Path == e.Path ? ergEigen : ErgebnisAusEintrag(e));
+        ZeigeGewaehlten(ansicht);
+    }
+
+    void ZeigeGewaehlten(int ansicht)
+    {
         if (ansicht >= 0) { ergReiter.Setze(ansicht); ergVeraltet = true; }
+        SetzeZurueck();
         if (curPage == ergebnisPage) { content.AutoScrollPosition = new Point(0, 0); FuelleErgebnis(); SetzeNavWahl(); }
         else ShowPage(ergebnisPage);
+    }
+
+    // Weg zurück (ab v4.26): Wer aus einem Diagramm, der Liste oder dem Vergleich einen anderen Lauf öffnet, kommt mit dem Knopf
+    // Zurück an dieselbe Stelle. Von anderen Seiten (Start, Alle Geräte) und über den Eintrag Ergebnisse beginnt der Weg neu.
+    class ErgStation { public string Pfad = ""; public int Ansicht, Bildlauf; public bool Vergleich; }
+    List<ErgStation> ergWeg = new List<ErgStation>();
+    void MerkeWeg()
+    {
+        ErgStation s = new ErgStation();
+        if (curPage == vergleichPage && vergleichPage >= 0 && dbHaken.Count > 1) s.Vergleich = true;
+        else if (curPage == ergebnisPage && erg != null) { s.Pfad = erg.Eintrag != null ? erg.Eintrag.Path : ""; s.Ansicht = ergReiter.Wahl; s.Bildlauf = -content.AutoScrollPosition.Y; }
+        else { ergWeg.Clear(); return; }
+        ergWeg.Add(s); if (ergWeg.Count > 30) ergWeg.RemoveAt(0);
+    }
+
+    // Lauf einer Station; leerer Pfad = Lauf dieses PCs, der nicht in der Datenbank steht. null, wenn es ihn nicht mehr gibt
+    ErgebnisDaten StationDaten(ErgStation s)
+    {
+        if (ergEigen != null && (ergEigen.Eintrag != null ? ergEigen.Eintrag.Path : "") == s.Pfad) return ergEigen;
+        foreach (DbEntry e in db) if (e.Path == s.Pfad) return ErgebnisAusEintrag(e);
+        return null;
+    }
+
+    internal void ErgZurueck()
+    {
+        if (running || ergebnisPage < 0) return;
+        while (ergWeg.Count > 0)
+        {
+            ErgStation s = ergWeg[ergWeg.Count - 1]; ergWeg.RemoveAt(ergWeg.Count - 1);
+            if (s.Vergleich) { if (AktuelleEintraege(vglLaeufe).Count < 2) continue; SetzeVergleich(new List<DbEntry>(vglLaeufe), false); return; }
+            ErgebnisDaten d = StationDaten(s); if (d == null) continue;      // inzwischen entfernt: die Station davor
+            WechsleLauf(d); ZeigeGewaehlten(s.Ansicht); content.AutoScrollPosition = new Point(0, s.Bildlauf); return;
+        }
+        SetzeZurueck(); OrdneErgebnis();
+    }
+
+    void SetzeZurueck()
+    {
+        if (btnErgZurueck == null) return;
+        bool da = ergWeg.Count > 0; ErgZeige(btnErgZurueck, da); if (!da) return;
+        ErgStation s = ergWeg[ergWeg.Count - 1]; string ziel = "zur vorher gezeigten Prüfung";
+        if (s.Vergleich) ziel = "zum Vergleich"; else foreach (DbEntry e in db) if (e.Path == s.Pfad) ziel = "zur Prüfung vom " + DatumKurz(e.Datum) + " (" + e.DisplayName + ")";
+        Tip(btnErgZurueck, "Zurück " + ziel + ".");
     }
 
     // Lauf eines anderen Geräts: ohne "Erneut messen" und ohne das Netzteil dieses PCs
@@ -493,7 +552,7 @@ public partial class DiagGui
         }
         if (l.Count > n) m.MenuItems.Add(new MenuItem(String.Format("{0} weitere in der Geräteliste ...", l.Count - n), delegate { OeffneGeraete(DbKey(erg.Eintrag)); }));
         if (n > 0) m.MenuItems.Add(new MenuItem("-"));
-        m.MenuItems.Add(new MenuItem("Lauf eines anderen Geräts wählen ...", delegate { OeffneGeraete(); }));
+        m.MenuItems.Add(new MenuItem("Prüfung eines anderen Geräts wählen ...", delegate { OeffneGeraete(); }));
         return m;
     }
     void ZeigeLaufwahl() { if (erg != null) LaufMenue().Show(btnErgLauf, new Point(0, btnErgLauf.Height + UI.S(2))); }
@@ -544,7 +603,7 @@ public partial class DiagGui
         DbEntry e = null;
         if (!String.IsNullOrEmpty(outDir))
             foreach (DbEntry dbe in db) { if (ErgebnisOrdnerPasst(outDir, dbe.Ordner)) { e = dbe; break; } }
-        ergEigen = ErgebnisAusLauf(e);
+        ergEigen = ErgebnisAusLauf(e); ergWeg.Clear(); SetzeZurueck();
         WechsleLauf(ergEigen); ergReiter.Setze(ANS_UEBERSICHT);
         FuelleErgebnis();
         ergBewegung = true;

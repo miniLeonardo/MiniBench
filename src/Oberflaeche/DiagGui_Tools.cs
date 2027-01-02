@@ -68,7 +68,7 @@ public partial class DiagGui
                 new string[] { "MSIAfterburner.exe" }, new string[] { "MSI Afterburner" },
                 new string[] { Path.Combine(pf86, @"MSI Afterburner\MSIAfterburner.exe"), Path.Combine(pf, @"MSI Afterburner\MSIAfterburner.exe") },
                 "https://www.msi.com/Landing/afterburner/graphics-cards", "Nur als Setup erhältlich; es braucht Administratorrechte und bietet RivaTuner Statistics Server (Overlay, Bildratenbegrenzung) zur Installation mit an."));
-            rw.Controls.Add(ToolZeile("Revo Uninstaller", "Gründlich deinstallieren, mit Resten.", UI.IcoEntfernen, "RevoUninstaller",
+            rw.Controls.Add(ToolZeile("Revo Uninstaller", "Programme vollständig deinstallieren, einschließlich Resten.", UI.IcoEntfernen, "RevoUninstaller",
                 new string[] { "RevoUPort.exe", "RevoUnin.exe", "RevoUninPro.exe", "RevoUninstaller_Portable.exe" }, new string[] { "Revo Uninstaller" },
                 new string[] { Path.Combine(pf, @"VS Revo Group\Revo Uninstaller\RevoUnin.exe"), Path.Combine(pf86, @"VS Revo Group\Revo Uninstaller\RevoUnin.exe"),
                     Path.Combine(pf, @"VS Revo Group\Revo Uninstaller Pro\RevoUninPro.exe"), Path.Combine(pf86, @"VS Revo Group\Revo Uninstaller Pro\RevoUninPro.exe") },
@@ -213,7 +213,7 @@ public partial class DiagGui
                 List<int> selIndices = AuswahlPakete(allWgBoxes);
                 if (selIndices.Count == 0)
                 {
-                    MessageBox.Show(this, "Bitte mindestens ein Programm zur Installation auswählen.", "Softwarepakete installieren", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, "Mindestens ein Programm zur Installation auswählen.", "Softwarepakete installieren", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 InstallWingetPackagesAsync(selIndices, allWgIds, allWgNames, lblWgStatus, btnInstallWg, allWgBoxes, lnkWgNone);
@@ -619,7 +619,7 @@ public partial class DiagGui
 
     public void InstallWingetPackagesAsync(List<int> selIndices, string[] allWgIds, string[] allWgNames, Label lblWgStatus, Button btnInstallWg, CheckBox[] allWgBoxes, LinkLabel lnkWgNone)
     {
-        if (running) { UI.Hinweis("Während eines Laufs werden keine Programme installiert.", "Softwarepakete installieren", this); return; }
+        if (running) { UI.Hinweis("Während einer Prüfung werden keine Programme installiert.", "Softwarepakete installieren", this); return; }
         if (HintergrundBelegt("Die Installation")) return;
         StringBuilder m = new StringBuilder();
         m.AppendLine("Diese Programme werden über winget installiert (Risikostufe Eingriff):");

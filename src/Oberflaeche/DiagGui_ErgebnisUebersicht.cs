@@ -107,10 +107,11 @@ public partial class DiagGui
         {
             double alt = erg.VorBench.OverallScore, d = alt > 0 ? (erg.Score - alt) / alt * 100 : 0; string t = Mal.Abstand(erg.Score, alt); Size m = Mal.PilleMass(g, t);
             Rectangle p = Mal.Pille(g, t, d >= 1 ? "ok" : d <= -5 ? "warn" : "skip", r.Right - UI.S(18) - m.Width, r.Y + UI.S(13));
-            l.Treffer(p, "Veränderung", "Veränderung der Punktzahl gegenüber dem Lauf vom " + DatumKurz(erg.VorBench.Datum) + " (" + Mal.Zahl(alt, 0) + " Punkte).", delegate { ergReiter.Waehle(ANS_VERLAUF); });
+            l.Treffer(p, "Veränderung", "Veränderung der Punktzahl gegenüber der Prüfung vom " + DatumKurz(erg.VorBench.Datum) + " (" + Mal.Zahl(alt, 0) + " Punkte).", delegate { ergReiter.Waehle(ANS_VERLAUF); });
         }
         List<double> xs = new List<double>(), ys = new List<double>(); DateTime erster = DateTime.MinValue;
-        foreach (DbEntry e in erg.Laeufe) { DateTime t = DatumVon(e.Datum); if (e.OverallScore <= 0 || t == DateTime.MinValue) continue; if (xs.Count == 0) erster = t; xs.Add((t - erster).TotalDays); ys.Add(e.OverallScore); if (erg.Eintrag != null && e.Path == erg.Eintrag.Path) break; }
+        // Immer alle Läufe (ab v4.26): Bis v4.25 endete die Linie beim gezeigten Lauf, beim ältesten fehlte sie und mit ihr der Weg zum Verlauf
+        int gezeigt = -1; foreach (DbEntry e in erg.Laeufe) { DateTime t = DatumVon(e.Datum); if (e.OverallScore <= 0 || t == DateTime.MinValue) continue; if (xs.Count == 0) erster = t; if (erg.Eintrag != null && e.Path == erg.Eintrag.Path) gezeigt = xs.Count; xs.Add((t - erster).TotalDays); ys.Add(e.OverallScore); }
         bool mini = xs.Count >= 2; int unten = mini ? UI.S(88) : 0;
         int d0 = Math.Min(i.Width, i.Height - unten - UI.S(4)); d0 = Math.Min(d0, UI.S(200));
         RectangleF b = new RectangleF(i.X + (i.Width - d0) / 2f, i.Y, d0, d0);
@@ -125,15 +126,15 @@ public partial class DiagGui
         int ty = (int)(b.Y + d0 * 0.78f);
         if (!double.IsNaN(ganz)) { Mal.Zeile(g, Mal.Zahl(ganz * l.Anteil, 0) + " %", Mal.F(11f, true), UI.Accent, new Rectangle((int)b.X, ty, d0, UI.S(22)), 0); Mal.Zeile(g, "der Referenz", Mal.F(9f, false), UI.Muted, new Rectangle((int)b.X, ty + UI.S(21), d0, hk), 0); }
         else Mal.Zeile(g, punkte ? "ohne Vergleich" : "kein Benchmark", Mal.F(9f, false), UI.Muted, new Rectangle((int)b.X, ty + UI.S(6), d0, hk), 0);
-        string erkl = punkte ? "Punktzahl aus Prozessor (alle Kerne), Grafik (Rendertest) und Arbeitsspeicher (Lesen); Prozessor und Grafik zählen doppelt." : "Dieser Lauf enthält keinen Benchmark, deshalb gibt es keine Punktzahl.";
+        string erkl = punkte ? "Punktzahl aus Prozessor (alle Kerne), Grafik (Rendertest) und Arbeitsspeicher (Lesen); Prozessor und Grafik zählen doppelt." : "Diese Prüfung enthält keinen Benchmark, deshalb gibt es keine Punktzahl.";
         if (!double.IsNaN(ganz)) erkl += " Der Bogen zeigt den Abstand zur Referenz, der Strich steht bei 100 %" + (erg.RefName.Length > 0 ? " = " + erg.RefName : "") + ". Unter 100 % heißt langsamer als die Referenz, nicht defekt. Ein Klick wählt eine andere Referenz.";
         l.Treffer(Rectangle.Round(b), double.IsNaN(ganz) ? "" : "Referenz wählen", erkl, double.IsNaN(ganz) ? null : (Action)delegate { ZeigeReferenzMenue(); });
         if (mini)
         {
             int zy = i.Bottom - unten + UI.S(6); Rectangle f = new Rectangle(i.X - UI.S(6), zy - UI.S(2), i.Width + UI.S(12), unten);
-            Mal.Text(g, String.Format("{0} Läufe seit {1}", xs.Count, TagText(erster)), Mal.F(9f, false), UI.Muted, i.X, zy);
-            Diagramm.Mini(g, new Rectangle(i.X, zy + UI.S(18), i.Width, unten - UI.S(26)), xs, ys, UI.Accent, double.NaN);
-            l.Treffer(f, "Miniverlauf", "Öffnet den Verlauf aller Läufe dieses Geräts.", delegate { ergReiter.Waehle(ANS_VERLAUF); });
+            Mal.Text(g, String.Format("{0} Prüfungen seit {1}", xs.Count, TagText(erster)), Mal.F(9f, false), UI.Muted, i.X, zy);
+            Diagramm.Mini(g, new Rectangle(i.X, zy + UI.S(18), i.Width, unten - UI.S(26)), xs, ys, UI.Accent, double.NaN, gezeigt);
+            l.Treffer(f, "Miniverlauf", "Öffnet den Verlauf aller Prüfungen dieses Geräts." + (gezeigt >= 0 ? " Der Punkt markiert die gezeigte Prüfung." : ""), delegate { ergReiter.Waehle(ANS_VERLAUF); });
         }
     }
 
@@ -163,7 +164,7 @@ public partial class DiagGui
         foreach (string s in g4)
         {
             string gruppe = s; Hauptwert v = h[s]; Rectangle t = k[s]; MaleHauptkachel(g, t, v, l.Anteil);
-            string tipp = (v.Geraet.Length > 0 ? v.Geraet + ". " : "") + (double.IsNaN(v.Pct) ? "" : Mal.Zahl(v.Pct, 0) + " % der Referenz, " + RatingWord(v.Pct) + ". ") + (v.Da ? "Öffnet alle Messwerte dieser Komponente." : "In diesem Lauf nicht gemessen.");
+            string tipp = (v.Geraet.Length > 0 ? v.Geraet + ". " : "") + (double.IsNaN(v.Pct) ? "" : Mal.Zahl(v.Pct, 0) + " % der Referenz, " + RatingWord(v.Pct) + ". ") + (v.Da ? "Öffnet alle Messwerte dieser Komponente." : "In dieser Prüfung nicht gemessen.");
             l.Treffer(t, "Kachel " + s, tipp, v.Da ? (Action)delegate { ergKomponente = gruppe; ergReiter.Waehle(ANS_MESSWERTE); } : null);
         }
         MaleWarnzeichen(l, g, erg.Infos, lage, k, delegate(int ziel) { ergBefund = ziel; ergReiter.Waehle(ANS_BEFUNDE); });
@@ -314,7 +315,7 @@ public partial class DiagGui
         int y = i.Y;
         if (erg.Wichtig == 0)
         {
-            string t = erg.NK < 0 ? "Die Befunde dieses Laufs sind nicht gespeichert." : erg.NK + erg.NW > 0 ? "Die Texte der Befunde sind bei diesem Lauf nicht gespeichert." : erg.NI > 0 ? "Keine kritischen Befunde und keine Warnungen. " + (erg.NI == 1 ? "1 Hinweis steht" : erg.NI + " Hinweise stehen") + " unter Befunde." : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.";
+            string t = erg.NK < 0 ? "Die Befunde dieser Prüfung sind nicht gespeichert." : erg.NK + erg.NW > 0 ? "Die Texte der Befunde sind bei dieser Prüfung nicht gespeichert." : erg.NI > 0 ? "Keine kritischen Befunde und keine Warnungen. " + (erg.NI == 1 ? "1 Hinweis steht" : erg.NI + " Hinweise stehen") + " unter Befunde." : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.";
             bool gut = erg.NK == 0 && erg.NW == 0; Rectangle q = new Rectangle(i.X, y, UI.S(36), UI.S(36)); Mal.Marke(g, gut ? UI.IcoCheck : UI.IcoInfo, gut ? "ok" : "skip", q);
             Mal.Absatz(g, t, Mal.F(9.5f, false), UI.Text, q.Right + UI.S(12), y + UI.S(8), i.Right - q.Right - UI.S(12), 3); return;
         }

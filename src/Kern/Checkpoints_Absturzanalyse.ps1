@@ -74,7 +74,7 @@ function Save-Partial([switch]$Force) {
     $script:PartialWrites++
     try {
         $sb = New-Object System.Text.StringBuilder
-        [void]$sb.AppendLine(('ZWISCHENSTAND, Lauf noch nicht abgeschlossen ({0:dd.MM.yyyy HH:mm:ss}, zuletzt: {1})' -f (Get-Date), $script:CpCurrent))
+        [void]$sb.AppendLine(('ZWISCHENSTAND, Prüfung noch nicht abgeschlossen ({0:dd.MM.yyyy HH:mm:ss}, zuletzt: {1})' -f (Get-Date), $script:CpCurrent))
         foreach ($f in $script:Findings) { [void]$sb.AppendLine(('  [{0,-8}] {1,-14} {2}' -f $f.Stufe, $f.Bereich, $f.Befund)) }
         [void]$sb.AppendLine()
         [void]$sb.Append($script:Report.ToString())
@@ -187,9 +187,9 @@ function Get-SkipSwitch([string]$Step) {
 function Invoke-CrashAnalysis {
     if (-not (Test-Path $script:CpFlag)) {
         if ($AnalyzeLastRun) {
-            Add-Section 'Absturzanalyse des letzten Laufs'
-            Add-Line '  Kein unterbrochener Lauf gefunden. Der letzte Lauf wurde regulär beendet oder es gab noch keinen.'
-            Write-Host '  Kein unterbrochener Lauf gefunden.' -ForegroundColor Green
+            Add-Section 'Absturzanalyse der letzten Prüfung'
+            Add-Line '  Keine unterbrochene Prüfung gefunden. Die letzte Prüfung wurde regulär beendet, oder es gab noch keine.'
+            Write-Host '  Keine unterbrochene Prüfung gefunden.' -ForegroundColor Green
         }
         return
     }
@@ -243,7 +243,7 @@ function Invoke-CrashAnalysis {
         if ($rebooted) { $cause += (' Der Neustart um {0:dd.MM. HH:mm} kam später und hat mit dem Abbruch nichts zu tun.' -f $boot) }
         $level = 'WARNUNG'
     } elseif (-not $rebooted) {
-        $cause = 'Seitdem gab es keinen Neustart. Der Lauf wurde vermutlich von Hand beendet (Fenster geschlossen oder Strg+C).'; $level = 'INFO'
+        $cause = 'Seitdem gab es keinen Neustart. Die Prüfung wurde vermutlich von Hand beendet (Fenster geschlossen oder Strg+C).'; $level = 'INFO'
     } elseif ($code) {
         $cause = 'Bluescreen mit Stoppcode 0x{0:X} {1}.' -f $code, (Get-BugcheckName $code)
     } elseif ($kp.Count) {
@@ -255,15 +255,15 @@ function Invoke-CrashAnalysis {
     } else {
         $cause = 'Seitdem wurde neu gestartet, Windows hat aber keine Ursache protokolliert.'; $level = 'WARNUNG'
     }
-    $hint = $(if ($psCrash.Count) { 'Programmfehler oder Treiberfehler beim Auslesen, kein Hinweis auf instabile Hardware. Der Abschnitt wird beim nächsten Lauf nicht ausgelassen.' } else { Get-TestHint $stepName })
+    $hint = $(if ($psCrash.Count) { 'Programmfehler oder Treiberfehler beim Auslesen, kein Hinweis auf instabile Hardware. Der Abschnitt wird bei der nächsten Prüfung nicht ausgelassen.' } else { Get-TestHint $stepName })
     $ausnahme = $(if ($psCrash.Count -and $flag -and $flag.OutputDir) { Get-WorkerExceptionText (Join-Path $flag.OutputDir 'Protokoll_ohne_Bericht.txt') } else { '' })
 
-    Add-Section 'Absturzanalyse des letzten Laufs'
+    Add-Section 'Absturzanalyse der letzten Prüfung'
     Add-Line ('  Ergebnis               : {0}' -f $cause)
     if ($level -ne 'INFO') { Add-Line ('  Einordnung             : {0}' -f $hint) }
     if ($ausnahme) { Add-Line ('  Fehlermeldung          : {0}' -f $ausnahme) }
     if ($smartBg -and $level -ne 'INFO') { Add-Line '  Zusätzlich aktiv       : SMART-Langtest im Hintergrund (Laufwerksfirmware)' }
-    Add-Line ('  Letzter Lauf gestartet : {0} (Version {1}, Modus {2})' -f $flag.Start, $flag.Version, $flag.Modus)
+    Add-Line ('  Letzte Prüfung vom     : {0} (Version {1}, Modus {2})' -f $flag.Start, $flag.Version, $flag.Modus)
     Add-Line ('  Letzter Checkpoint     : {0:dd.MM.yyyy HH:mm:ss}' -f $lastTime)
     Add-Line ('  Laufender Schritt      : {0}' -f $step)
     if ($pulse) { Add-Line ('  Letzter Messwert       : {0}' -f (($pulse -split '\|', 3)[2]).Trim()) }
@@ -284,12 +284,12 @@ function Invoke-CrashAnalysis {
     Add-Sub 'Letzte Checkpoints vor dem Abbruch'
     ($lines | Select-Object -Last 15) | Out-Report
 
-    Add-Finding $level 'Absturz' ('Letzter Lauf endete während "{0}" um {1:dd.MM. HH:mm:ss}: {2}' -f $stepName, $lastTime, $cause)
+    Add-Finding $level 'Absturz' ('Letzte Prüfung endete während "{0}" um {1:dd.MM. HH:mm:ss}: {2}' -f $stepName, $lastTime, $cause)
 
     Write-Host ''
     $col = @{ KRITISCH = 'Red'; WARNUNG = 'Yellow'; INFO = 'Cyan' }[$level]
     Write-Host ('  ' + ('!' * 76)) -ForegroundColor $col
-    Write-Host '   DER LETZTE DIAGNOSELAUF WURDE NICHT BEENDET' -ForegroundColor $col
+    Write-Host '   DIE LETZTE PRÜFUNG WURDE NICHT BEENDET' -ForegroundColor $col
     Write-Host ('   Schritt : {0}' -f $step) -ForegroundColor $col
     Write-Host ('   Zeit    : {0:dd.MM.yyyy HH:mm:ss}' -f $lastTime) -ForegroundColor $col
     Write-Host ('   Ursache : {0}' -f $cause) -ForegroundColor $col
@@ -314,13 +314,13 @@ function Invoke-CrashAnalysis {
         if ($sk -and (Test-StepEnabled $sk)) {
             # Ist der Abschnitt das Einzige, was dieser Lauf tun soll, läuft er trotzdem: sonst entstünde ein leerer Bericht
             if ((Get-EnabledStepCount) -le 1) {
-                Add-Line ('  Nicht übersprungen: {0} ist der einzige gewählte Schritt dieses Laufs.' -f $stepName)
-                Add-Finding INFO 'Absturz' ('Der letzte Lauf ist bei "{0}" abgestürzt. Der Abschnitt läuft trotzdem, weil er der einzige gewählte ist; stürzt der PC erneut ab, Kühlung, Netzteil und Stabilität prüfen.' -f $stepName)
+                Add-Line ('  Nicht übersprungen: {0} ist der einzige gewählte Schritt dieser Prüfung.' -f $stepName)
+                Add-Finding INFO 'Absturz' ('Die letzte Prüfung ist bei "{0}" abgestürzt. Der Abschnitt läuft trotzdem, weil er der einzige gewählte ist; stürzt der PC erneut ab, Kühlung, Netzteil und Stabilität prüfen.' -f $stepName)
             } else {
                 Disable-Step $sk
                 $script:SkippedByCrash = $stepName
-                Add-Line ('  Beim aktuellen Lauf übersprungen: {0}' -f $stepName)
-                Add-Finding INFO 'Absturz' ('Der Abschnitt "{0}" wird in diesem Lauf ausgelassen, weil der letzte Lauf dabei abgestürzt ist.' -f $stepName)
+                Add-Line ('  Bei der aktuellen Prüfung übersprungen: {0}' -f $stepName)
+                Add-Finding INFO 'Absturz' ('Der Abschnitt "{0}" wird in dieser Prüfung ausgelassen, weil die letzte Prüfung dabei abgestürzt ist.' -f $stepName)
             }
         }
     }

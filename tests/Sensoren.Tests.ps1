@@ -450,7 +450,7 @@ namespace LibreHardwareMonitor.PawnIo { public class PawnIo { public static bool
             MinibenchTest\Open-SensorLibrary $s $script:fakeDll -OhneDatentraeger
             $s.LhmStufen | Should -Match 'Grafik bleibt aus \(antwortete vorher nicht\)'
             $s.LhmStufen | Should -Match 'Mainboard \d'
-            ($s.Hinweise -join ' ') | Should -Match 'Grafik hat in diesem Lauf schon einmal nicht geantwortet'
+            ($s.Hinweise -join ' ') | Should -Match 'Grafik hat in dieser Prüfung schon einmal nicht geantwortet'
         } finally {
             Set-ModuleVar 'SensorOeffnenMs' $alt
             [LibreHardwareMonitor.Hardware.Computer]::EnableDelay.Clear()

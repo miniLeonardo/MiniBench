@@ -32,7 +32,7 @@ public partial class DiagGui
         if (erg.Infos.Count == 0)
         {
             Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Rectangle i = Mal.KarteMitTitel(g, k, "Befunde", "");
-            Diagramm.Leer(g, i, erg.NK < 0 ? "Zu diesem Lauf sind keine Befunde gespeichert: Er enthält keine Diagnose, oder der Berichtsordner fehlt." : erg.NK + erg.NW + erg.NI > 0 ? String.Format("Gemeldet wurden {0} kritische Befunde, {1} Warnungen und {2} Hinweise. Die Texte sind nicht gespeichert, weil der Berichtsordner dieses Laufs fehlt.", erg.NK, erg.NW, erg.NI) : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.");
+            Diagramm.Leer(g, i, erg.NK < 0 ? "Zu dieser Prüfung sind keine Befunde gespeichert: Sie enthält keine Diagnose, oder der Berichtsordner fehlt." : erg.NK + erg.NW + erg.NI > 0 ? String.Format("Gemeldet wurden {0} kritische Befunde, {1} Warnungen und {2} Hinweise. Die Texte sind nicht gespeichert, weil der Berichtsordner dieser Prüfung fehlt.", erg.NK, erg.NW, erg.NI) : "Keine kritischen Befunde, keine Warnungen und keine Hinweise.");
             return k.Bottom;
         }
         y += MaleZeitstrahl(l, g, w, gap);
@@ -135,7 +135,7 @@ public partial class DiagGui
         List<string> spuren = new List<string>(); foreach (string s in new string[] { "Stabilität", "Hardware", "Datenträger", "Grafik", "Dienste", "Programme", "Updates" }) foreach (BerichtEreignis e in alle) if (e.Zeit >= von && e.Zeit < ende && EreignisSpur(e.Pruefung) == s) { spuren.Add(s); break; }
         if (spuren.Count == 0) return 0;
         int zh = UI.S(34), h = UI.S(54) + UI.S(18) + spuren.Count * zh + UI.S(36); Rectangle k = new Rectangle(0, 0, w, h);
-        Rectangle i = Mal.KarteMitTitel(g, k, "Wann ist etwas passiert?", "letzte " + tage + " Tage, aus den Windows-Protokollen");
+        Rectangle i = Mal.KarteMitTitel(g, k, "Zeitliche Einordnung", "letzte " + tage + " Tage, aus den Windows-Protokollen");
         int nw = UI.S(120), x0 = i.X + nw, bw = i.Width - nw - UI.S(12), y0 = i.Y + UI.S(18); double ganz = (ende - von).TotalDays; Font f = Mal.F(9f, false); int fh = Mal.Zeilenhoehe(g, f);
         Func<DateTime, int> X = delegate(DateTime t) { return x0 + (int)Math.Round((t - von).TotalDays / ganz * bw); };
         for (int s = 0; s < spuren.Count; s++)
@@ -161,7 +161,7 @@ public partial class DiagGui
         if (vor >= von && vor < ende)
         {
             int x = X(vor); using (Pen n = new Pen(UI.Accent, UI.SF(1.2f))) { n.DashPattern = new float[] { 3f, 3f }; g.DrawLine(n, x, i.Y + UI.S(2), x, unten); }
-            string t = "voriger Lauf " + vor.ToString("dd.MM.", CultureInfo.InvariantCulture); int tw = Mal.Breite(g, t, f); Mal.Text(g, t, f, UI.Accent, x + UI.S(6) + tw > i.Right ? x - UI.S(6) - tw : x + UI.S(6), i.Y);
+            string t = "vorige Prüfung " + vor.ToString("dd.MM.", CultureInfo.InvariantCulture); int tw = Mal.Breite(g, t, f); Mal.Text(g, t, f, UI.Accent, x + UI.S(6) + tw > i.Right ? x - UI.S(6) - tw : x + UI.S(6), i.Y);
         }
         int teile = Math.Min(tage, bw >= UI.S(600) ? 4 : 2);
         for (int n = 0; n <= teile; n++) { DateTime t = von.AddDays(Math.Round((ganz - 1) * n / teile)); Mal.Zeile(g, t.ToString("dd.MM.", CultureInfo.InvariantCulture), f, UI.Muted, new Rectangle(X(t) - UI.S(30) + (n == 0 ? UI.S(14) : 0), unten + UI.S(4), UI.S(60), fh), 0); }
@@ -180,7 +180,7 @@ public partial class DiagGui
             Rectangle pi = Mal.Pille(gg, b.StufeWort, b.StufeFarbe, x, y);
             if (erg.VorBefunde != null)
             {
-                bool alt = erg.VorBefunde.ContainsKey(BefundHilfe.Schluessel(b.Bereich, b.Text)); string t = alt ? "schon beim Lauf vom " + DatumKurz(erg.VorDiagnose.Datum) : "neu seit dem Lauf vom " + DatumKurz(erg.VorDiagnose.Datum);
+                bool alt = erg.VorBefunde.ContainsKey(BefundHilfe.Schluessel(b.Bereich, b.Text)); string t = alt ? "schon bei der Prüfung vom " + DatumKurz(erg.VorDiagnose.Datum) : "neu seit der Prüfung vom " + DatumKurz(erg.VorDiagnose.Datum);
                 Mal.Zeile(gg, t, Mal.F(9f, false), UI.Muted, new Rectangle(pi.Right + UI.S(10), pi.Y, x + w - pi.Right - UI.S(10), pi.Height), -1);
             }
             y = pi.Bottom + UI.S(10);
@@ -198,7 +198,7 @@ public partial class DiagGui
                 }
                 y += UI.S(8);
             }
-            else if (!b.Wichtig) y += Mal.Absatz(gg, "Nur zur Information, es ist nichts zu tun.", Mal.F(9.5f, false), UI.Text, x, y, w, 0) + UI.S(12);
+            else if (!b.Wichtig) y += Mal.Absatz(gg, "Nur zur Information, kein Handlungsbedarf.", Mal.F(9.5f, false), UI.Text, x, y, w, 0) + UI.S(12);
             int kx = x, kh = 0; bool eigen = !ErgFremd;
             if (b.Seite >= 0 && eigen) { int s = b.Seite; Rectangle k = Diagramm.Knopf(z, gg, b.SeiteText, kx, y, true, "Seite", "Wechselt auf die Seite, die bei diesem Befund weiterhilft. Dort startet nichts von selbst.", delegate { ShowPage(s); }); kx = k.Right + UI.S(8); kh = k.Height; }
             int a = AbschnittIndex(b.Abschnitt);
@@ -261,7 +261,7 @@ public partial class DiagGui
         if (m.Success)
         {
             double ist = LaufBericht.ZahlDe(m.Groups[1].Value), soll = LaufBericht.ZahlDe(m.Groups[3].Value);
-            if (ist > 0 && soll > ist) return MaleZweiWerte(g, x, y, w, m.Groups[1].Value + " " + m.Groups[2].Value + " in diesem Lauf", Mal.Zahl(soll, 0) + " " + m.Groups[2].Value + " im Median früherer Läufe", ist / soll, b.Komponente.Length > 0 ? Mal.Komponente(b.Komponente) : UI.Accent);
+            if (ist > 0 && soll > ist) return MaleZweiWerte(g, x, y, w, m.Groups[1].Value + " " + m.Groups[2].Value + " in dieser Prüfung", Mal.Zahl(soll, 0) + " " + m.Groups[2].Value + " im Median früherer Prüfungen", ist / soll, b.Komponente.Length > 0 ? Mal.Komponente(b.Komponente) : UI.Accent);
         }
         // Freier Platz: Volume aus dem Bericht
         m = Finde(b.Text, @"Laufwerk ([A-Z]): nur ([\d.,]+) % frei \(([^)]+)\)");

@@ -250,7 +250,7 @@ public partial class DiagGui
             UI.Hinweis(UpdateOhnePruefsummeText(AvailableUpdateVersion), "Minibench-Update", this);
             return;
         }
-        if (running) { UI.Hinweis("Während eines Laufs ist kein Update möglich.", "Minibench-Update", this); return; }
+        if (running) { UI.Hinweis("Während einer Prüfung ist kein Update möglich.", "Minibench-Update", this); return; }
         if (HintergrundBelegt("Das Update")) return;
 
         string msg = "Update auf Version " + AvailableUpdateVersion + " jetzt herunterladen und LMB.exe austauschen?\r\n\r\n" +
@@ -324,7 +324,7 @@ public partial class DiagGui
             }
             string meldung;
             if (!PruefeUpdateDatei(targetExe, sha256, out meldung)) { UI.Hinweis(meldung, "Update-Sicherheitsfehler", this); return; }
-            if (running) { try { File.Delete(targetExe); } catch { } UI.Hinweis("Während eines Laufs ist kein Update möglich.", "Minibench-Update", this); return; }
+            if (running) { try { File.Delete(targetExe); } catch { } UI.Hinweis("Während einer Prüfung ist kein Update möglich.", "Minibench-Update", this); return; }
             ExecuteSelfReplace(targetExe);
         };
         try { wc.DownloadFileAsync(new Uri(url), targetExe); }

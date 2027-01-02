@@ -88,11 +88,11 @@ public partial class DiagGui
         if (m.Count == 0)
         {
             lblSel.Text = "Noch kein Ablauf gewählt"; lblSel.ForeColor = UI.Muted; btnStart.Enabled = false;
-            Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul anhaken.");
+            Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul auswählen.");
             return;
         }
         // ab v4.14: Hintergrundarbeit (System-Umzug, winget, Update) sperrt den Start sichtbar, nicht erst nach dem Klick
-        string sperre = HintergrundSperre("Der Lauf");
+        string sperre = HintergrundSperre("Die Prüfung");
         if (sperre.Length > 0)
         {
             lblSel.Text = HintergrundKurz(); lblSel.ForeColor = UI.Muted; btnStart.Enabled = false;
@@ -115,7 +115,7 @@ public partial class DiagGui
     internal void StartRun()
     {
         // ab v4.11: nicht neben System-Umzug, winget oder Update-Download (Vorgabe 7)
-        if (HintergrundBelegt("Der Lauf")) return;
+        if (HintergrundBelegt("Die Prüfung")) return;
         List<string> mods = SelectedModules();
         if (mods.Count == 0) return;
         // Live-Ansicht und Lauf greifen auf dieselben Sensoren und denselben Treiber zu
@@ -238,7 +238,7 @@ public partial class DiagGui
         {
             if (runOutDir.Length == 0 || !Directory.Exists(runOutDir)) return "";
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine("LEOS MINIBENCH " + version + ": LAUF OHNE BERICHT");
+            sb.AppendLine("LEOS MINIBENCH " + version + ": PRÜFUNG OHNE BERICHT");
             sb.AppendLine("Computer   : " + Environment.MachineName + ", Benutzer " + Environment.UserName);
             sb.AppendLine("Gestartet  : " + runStarted.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("Beendet    : " + DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) + (cancelled ? " (abgebrochen)" : ", Rückgabecode " + code));

@@ -85,8 +85,8 @@ public class Verbrauch
         else { int riegel = Riegel(e.Ram); if (cpuLeer > 0) v.Schaetze(e, v.Leer, cpuLeer, Null(gpuLeer), gpu, riegel, true); if (cpuVoll > 0) v.Schaetze(e, v.Voll, cpuVoll, Null(gpuVoll), gpu, riegel, false); }
         // Nur mit eigenen Messwerten: Leerlauf braucht Prozessor und, falls vorhanden, Grafikkarte
         if (double.IsNaN(cpuLeer)) Fehlt(v.Leer, "Die Leistung des Prozessors im Leerlauf wurde nicht gemessen."); else if (karte && double.IsNaN(gpuLeer)) Fehlt(v.Leer, "Die Leistung der Grafikkarte im Leerlauf wurde nicht gemessen.");
-        if (double.IsNaN(cpuVoll)) Fehlt(v.Voll, "Die Leistung des Prozessors unter Last wurde nicht gemessen."); else if (!v.Voll.Da) Fehlt(v.Voll, "Zu diesem Lauf ist kein Verbrauch unter Last gespeichert.");
-        if (!v.Leer.Da && v.Leer.Grund.Length == 0) Fehlt(v.Leer, "Zu diesem Lauf ist kein Verbrauch im Leerlauf gespeichert.");
+        if (double.IsNaN(cpuVoll)) Fehlt(v.Voll, "Die Leistung des Prozessors unter Last wurde nicht gemessen."); else if (!v.Voll.Da) Fehlt(v.Voll, "Zu dieser Prüfung ist kein Verbrauch unter Last gespeichert.");
+        if (!v.Leer.Da && v.Leer.Grund.Length == 0) Fehlt(v.Leer, "Zu dieser Prüfung ist kein Verbrauch im Leerlauf gespeichert.");
         double mt = e.Get("CPU|MT"), fps = e.Get("GPU|REND"), s;
         if (mt > 0 && cpuVoll > 0) { s = e.FeldZahl("Sensoren.Verbrauch.Effizienz.CpuMT_PerWatt"); v.EffCpu = s > 0 ? s : Math.Round(mt / cpuVoll, 1); }
         // Bis v3.6x stand hier ein Wert in Punkten je Watt (über 10); er passt nicht zu Bildern je Watt

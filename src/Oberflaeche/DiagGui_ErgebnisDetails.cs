@@ -71,7 +71,7 @@ public partial class DiagGui
     int MaleDetails(Leinwand l, Graphics g, int w)
     {
         int gap = UI.S(14), y = 0; LaufBericht b = erg.Bericht;
-        if (DetailAnzahl == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(120)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Details", ""), erg.Ordner.Length == 0 ? "Der Berichtsordner dieses Laufs ist auf diesem Datenträger nicht vorhanden. Gezeigt werden kann nur, was in der Datenbank steht (Übersicht, Messwerte, Verlauf)." : "Im Berichtsordner liegt kein Textbericht und keine KI-Datei. Der HTML-Bericht ist über Weitergeben erreichbar."); return k.Bottom; }
+        if (DetailAnzahl == 0) { Rectangle k = new Rectangle(0, 0, w, UI.S(120)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Details", ""), erg.Ordner.Length == 0 ? "Der Berichtsordner dieser Prüfung ist auf diesem Datenträger nicht vorhanden. Gezeigt werden kann nur, was in der Datenbank steht (Übersicht, Messwerte, Verlauf)." : "Im Berichtsordner liegen weder Textbericht noch KI-Datei. Der HTML-Bericht ist über Exportieren erreichbar."); return k.Bottom; }
         List<KeyValuePair<string, int>> mz = ModulZeiten(b); if (b.Zeiten.Count > 0 && mz.Count > 0) y += MaleAblauf(l, g, w, mz) + gap;
 
         List<int> folge = DetailFolge(); int n = folge.Count; if (ergAbschnitt < 0) ergAbschnitt = folge[0]; ergAbschnitt = Math.Min(n - 1, ergAbschnitt); int a = ergAbschnitt; string titel = DetailTitel(a);
@@ -100,7 +100,7 @@ public partial class DiagGui
         int ty = y + UI.S(16), kb = 0;
         if (roh.Length > 0) { string t = ergRohtext ? "Aufbereitet anzeigen" : "Rohtext anzeigen"; kb = Mal.Breite(g, t, Mal.F(9.75f, false)) + UI.S(30); Diagramm.Knopf(l, g, t, rechts.Right - p - kb, y + UI.S(12), false, "Rohtext", ergRohtext ? "Zeigt den Abschnitt wieder als Tabellen und Kacheln." : "Zeigt den Abschnitt als Text, wie er im Bericht steht, zum Markieren und Kopieren.", delegate { ergRohtext = !ergRohtext; OrdneErgebnis(true); }); }
         Mal.Zeile(g, titel, Mal.F(12f, true), UI.Text, new Rectangle(x0 + p, ty, rw - 2 * p - kb - UI.S(10), UI.S(26)), -1);
-        if (b.Anonym) Mal.Zeile(g, "Namen und Seriennummern stehen als Platzhalter, weil die Zuordnung zu diesem Lauf fehlt.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
+        if (b.Anonym) Mal.Zeile(g, "Namen und Seriennummern stehen als Platzhalter, weil die Zuordnung zu dieser Prüfung fehlt.", Mal.F(9f, false), UI.Muted, new Rectangle(x0 + p, y + UI.S(50), rw - 2 * p, UI.S(20)), -1);
         if (ergRohtext)
         {
             ergRohPlatz = new Rectangle(x0 + p + UI.S(8), y + kopf + UI.S(8), rw - 2 * p - UI.S(16), h - kopf - p - UI.S(16)); Mal.Flaeche(g, new Rectangle(x0 + p, y + kopf, rw - 2 * p, h - kopf - p), Mal.Grund, 6);
@@ -205,7 +205,7 @@ public partial class DiagGui
     static readonly string[][] steckGruppen = new string[][] {
         new string[] { "Gerät", "Computer", "System", "Mainboard", "BIOS/UEFI", "Prozessor", "Arbeitsspeicher", "Grafik", "Datenträger", "Akku" },
         new string[] { "Windows", "Betriebssystem", "Windows installiert", "Aktivierung", "Sicherheit", "Laufzeit", "Systemstart", "Zuverlässigkeit" },
-        new string[] { "Messung", "Erstellt", "Module", "Risikostufe", "Ergebnis", "Stromverbrauch (Peak)", "Ablauf", "Prüfungen", "Standby", "Standby-Sperre" } };
+        new string[] { "Messung", "Erstellt", "Module", "Risikostufe", "Ergebnis", "Stromverbrauch (Peak)", "Ablauf", "Prüfungen", "Prüfpunkte", "Standby", "Standby-Sperre" } };
     int MaleSteckbrief(Leinwand l, Graphics g, int x, int y, int w)
     {
         int y0 = y; List<string[]> alle = new List<string[]>();
@@ -305,7 +305,7 @@ public partial class DiagGui
     int MaleTests(Leinwand l, Graphics g, int x, int y, int w)
     {
         int y0 = y, zh = UI.S(34); List<string[]> t = erg.Bericht.Tests; int ok = 0; foreach (string[] z in t) if (z[1] == "OK" || z[1].StartsWith("Bestanden", StringComparison.OrdinalIgnoreCase)) ok++;
-        y += Mal.Absatz(g, String.Format("{0} Prüfungen, davon {1} ohne Beanstandung.", t.Count, ok), Mal.F(9.5f, false), UI.Muted, x, y, w, 0) + UI.S(8); int wn = w * 34 / 100, wp = UI.S(130);
+        y += Mal.Absatz(g, String.Format("{0} Prüfpunkte, davon {1} ohne Beanstandung.", t.Count, ok), Mal.F(9.5f, false), UI.Muted, x, y, w, 0) + UI.S(8); int wn = w * 34 / 100, wp = UI.S(130);
         foreach (string[] z in t)
         {
             using (Pen p = new Pen(UI.Line)) g.DrawLine(p, x, y, x + w, y); string s = z[1].ToUpperInvariant(), st = s == "OK" || s.StartsWith("BESTANDEN", StringComparison.Ordinal) ? "ok" : s.StartsWith("FEHL", StringComparison.Ordinal) || s.StartsWith("KRIT", StringComparison.Ordinal) ? "crit" : s.StartsWith("WARN", StringComparison.Ordinal) || s.StartsWith("AUFF", StringComparison.Ordinal) ? "warn" : "skip";

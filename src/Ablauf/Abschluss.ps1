@@ -125,7 +125,7 @@ function Invoke-ResidueCheck {
     elseif ($script:Sens -and $script:Sens.Treiber -match 'wieder entfernt') { [void]$removed.Add('Treiber: PawnIO wieder entfernt') }
     elseif ($script:Sens -and $script:Sens.Treiber -match 'noch installiert') { [void]$left.Add(('Treiber: {0}' -f $script:Sens.Treiber)) }
     # ab v2.8: bewusst angelegt im Modul Optimierung
-    if ($script:OptDduKept) { [void]$kept.Add(('DDU für den nächsten Neustart: {0} (löscht sich nach dem Lauf von DDU selbst)' -f $script:OptDduKept)) }
+    if ($script:OptDduKept) { [void]$kept.Add(('DDU für den nächsten Neustart: {0} (löscht sich nach der Prüfung von DDU selbst)' -f $script:OptDduKept)) }
     if (Test-OptMaintenanceTasksPresent) { [void]$kept.Add(('Geplante Aufgaben {0} (Modul Optimierung, regelmäßige Bereinigung; entfernen über die Seite Änderungen)' -f $script:OptTaskFolder)) }
     # auf Wunsch behalten (Wahl je Gerät in Geraete.json): kein Rückstand, aber im Bericht genannt
     if (Test-KeptTool 'PawnIO') { if (-not @($kept | Where-Object { $_ -match 'PawnIO' }).Count) { [void]$kept.Add('Treiber: PawnIO (auf Wunsch behalten)') } }
@@ -139,7 +139,7 @@ function Invoke-ResidueCheck {
     if ($left.Count) { Add-Line '  Verblieben:'; $left | ForEach-Object { Add-Line ('    ' + $_) }; Add-Finding INFO 'System' ('Auf dem PC sind noch Dateien des Werkzeugs vorhanden: {0}' -f ($left -join '; ')) }
     if (-not $removed.Count -and -not $left.Count -and -not $kept.Count) { Add-Line '  Keine Dateien des Werkzeugs auf diesem PC gefunden.' }
     Add-Line ('  Alle Berichte und Daten liegen im Datenordner: {0}' -f $script:DataDir)
-    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieses Laufs: {0}. Er wird gelöscht, sobald die Laufdatei im Datenordner liegt; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
+    if ($script:WorkDir) { Add-Line ('  Lokaler Arbeitsordner dieser Prüfung: {0}. Er wird gelöscht, sobald die Ergebnisdatei im Datenordner liegt; ein Rest fällt beim nächsten Start auf.' -f $script:WorkDir) }
     Add-Line '  Nicht entfernbar und nicht entfernt werden Spuren, die Windows selbst anlegt: Ereignisprotokolle, Prefetch-Einträge,'
     Add-Line '  CBS- und DISM-Protokolle (bei Integritätsprüfung und Reparatur) sowie der WinSAT-Datenspeicher (bei WinSAT).'
     $keptTxt = $(if ($kept.Count) { ', {0} Hilfswerkzeug(e) auf Wunsch behalten' -f $kept.Count } else { '' })
@@ -153,7 +153,7 @@ function Test-ModuleResults {
         param([string]$Pattern)
         $e = @($script:SectionErrors | Where-Object { $_.Abschnitt -match $Pattern })
         if ($e.Count) { return ('Abschnitt abgebrochen: {0}' -f $e[0].Meldung) }
-        if ($script:SkippedByCrash -and $script:SkippedByCrash -match $Pattern) { return 'nach einem Absturz im letzten Lauf übersprungen' }
+        if ($script:SkippedByCrash -and $script:SkippedByCrash -match $Pattern) { return 'nach einem Absturz in der letzten Prüfung übersprungen' }
         return 'kein Schritt ausgeführt'
     }
     $miss = @()
@@ -163,7 +163,7 @@ function Test-ModuleResults {
     if ($ModOpt -and -not @($script:OptLog).Count) { $miss += [pscustomobject]@{ Modul = 'Optimierung'; Grund = (& $why '^Optimierung') } }
     if ($ModDiag -and -not $AnalyzeLastRun -and -not $script:Facts.Count -and -not @($script:TestResults | Where-Object { $_.Test -ne 'Rückstandskontrolle' }).Count) { $miss += [pscustomobject]@{ Modul = 'Diagnose'; Grund = (& $why '.') } }
     foreach ($m in $miss) {
-        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Lauf wiederholen; bleibt es so, die Laufdatei prüfen (Checkpoint.log in den Rohdaten).' -f $m.Modul, $m.Grund)
+        Add-Finding WARNUNG 'Ablauf' ('Das Modul {0} hat kein Ergebnis geliefert ({1}). Prüfung wiederholen; bleibt es so, die Ergebnisdatei prüfen (Checkpoint.log in den Rohdaten).' -f $m.Modul, $m.Grund)
         Add-TestResult $m.Modul 'Fehler' $m.Grund
         Add-Section ('{0}: kein Ergebnis' -f $m.Modul)
         Add-Line ('  {0}' -f $m.Grund)
@@ -175,18 +175,18 @@ $script:WriteInfo = $null
 try { $script:WriteInfo = Get-WriteDelta $script:WriteStart (Get-VolumeWriteCounter $OutputDir) } catch { }
 Add-Sub 'Schreibzugriffe auf den Datenträger des Datenordners'
 if ($script:WriteInfo) {
-    Add-Line ('  {0} ({1}): {2:N0} Schreibvorgänge, {3:N1} MB in {4:N0} Sekunden (laut Windows, ohne die Berichtsdateien am Ende des Laufs)' -f $script:WriteInfo.Laufwerk, $script:WriteInfo.Art, $script:WriteInfo.Vorgaenge, $script:WriteInfo.MB, $script:WriteInfo.Sekunden)
+    Add-Line ('  {0} ({1}): {2:N0} Schreibvorgänge, {3:N1} MB in {4:N0} Sekunden (laut Windows, ohne die Berichtsdateien am Ende der Prüfung)' -f $script:WriteInfo.Laufwerk, $script:WriteInfo.Art, $script:WriteInfo.Vorgaenge, $script:WriteInfo.MB, $script:WriteInfo.Sekunden)
     $script:Facts['Schreibzugriffe Datenordner'] = ('{0:N0} Vorgänge, {1:N1} MB auf {2} ({3})' -f $script:WriteInfo.Vorgaenge, $script:WriteInfo.MB, $script:WriteInfo.Laufwerk, $script:WriteInfo.Art)
 } else { Add-Line '  Nicht messbar (Leistungszähler für das Laufwerk nicht verfügbar).' }
 Add-Line ('  Eigene Schreibvorgänge: {0} Checkpoint-Blöcke, {1} Zwischenstände; Rohdaten im lokalen Arbeitsordner{2}.' -f $script:CpWrites, $script:PartialWrites, $(if ($script:WorkDir) { '' } else { ' nicht verfügbar, daher direkt im Berichtsordner' }))
 
 # Standby-Sperre im Bericht vermerken
-Add-Sub 'Standby während des Laufs'
-Add-Line ('  Standby-Sperre: {0}. Der Bildschirm durfte ausgehen; am Laufende wieder aufgehoben.' -f $script:StandbyText)
+Add-Sub 'Standby während der Prüfung'
+Add-Line ('  Standby-Sperre: {0}. Der Bildschirm durfte ausgehen; am Ende der Prüfung wieder aufgehoben.' -f $script:StandbyText)
 $script:Facts['Standby-Sperre'] = ('{0}, Bildschirm durfte ausgehen' -f $script:StandbyText)
 
 $script:StepNo = [math]::Max((Get-PlannedSteps), $script:StepNo + 1)
-Show-Overall 'Laufdatei und Datenbankeintrag werden geschrieben'
+Show-Overall 'Ergebnisdatei und Datenbankeintrag werden geschrieben'
 Hide-Sub
 $EndTime = Get-Date
 $order = @{ KRITISCH = 0; WARNUNG = 1; INFO = 2 }
@@ -216,7 +216,7 @@ $head = New-Object System.Text.StringBuilder
 [void]$head.AppendLine(('  Standby      : Sperre {0}, Bildschirm durfte ausgehen' -f $script:StandbyText))
 if ($script:FastMode) { [void]$head.AppendLine(('  Ablauf       : schneller Modus, parallel liefen {0}' -f $(if ($script:BgJobs.Count) { (@($script:BgJobs.Values | ForEach-Object { '{0} ({1})' -f $_.Titel, $(if ($_.Start -and $_.Ende) { '{0:mm\:ss}' -f ($_.Ende - $_.Start) } else { $_.Status }) })) -join ', ' } else { 'keine Prüfungen (nichts Parallelisierbares gewählt)' }))) }
 if ($ModDiag -and -not $AnalyzeLastRun) {
-    [void]$head.AppendLine(('  Prüfungen    : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')))
+    [void]$head.AppendLine(('  Prüfpunkte   : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')))
 }
 [void]$head.AppendLine(('  Ausgabe      : {0}' -f $OutputDir))
 if ($script:DataDir) { [void]$head.AppendLine(('  Datenordner  : {0}' -f $script:DataDir)) }
@@ -261,7 +261,7 @@ try {
     Remove-Item -LiteralPath (Join-Path $OutputDir 'Fehler.txt') -Force -ErrorAction SilentlyContinue
     $reportFile = $laufdatei
 } catch {
-    Write-Warning ('Laufdatei konnte nicht geschrieben werden, Bericht und Rohdaten liegen einzeln im Ordner: {0}' -f $_.Exception.Message)
+    Write-Warning ('Ergebnisdatei konnte nicht geschrieben werden, Bericht und Rohdaten liegen einzeln im Ordner: {0}' -f $_.Exception.Message)
     Remove-Item -LiteralPath $laufdatei -Force -ErrorAction SilentlyContinue
     $laufdatei = ''
     $reportFile = Join-Path $OutputDir 'Diagnosebericht.txt'

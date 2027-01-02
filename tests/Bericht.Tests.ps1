@@ -161,7 +161,7 @@ Describe 'HTML-Bericht: Aufbau, Navigation, Befundfilter und Benchmark' {
     }
     It 'Referenz in diesem Lauf gespeichert: Hinweis statt Prozentwerten' {
         $h = New-TestBericht -Benchmark -RefGespeichert
-        $h | Should -Match 'Dieser Lauf wurde als Referenz gespeichert; ab dem nächsten Lauf ist dieser PC 100 %\.'
+        $h | Should -Match 'Diese Prüfung wurde als Referenz gespeichert; ab der nächsten Prüfung ist dieser PC 100 %\.'
         (New-TestBericht -Benchmark) | Should -Match 'Keine Referenz festgelegt'
     }
     It 'Vergleichsdashboard: Link mit diesem PC, das Dashboard wertet den Parameter system aus' {
@@ -883,7 +883,7 @@ Describe 'Geräte-Verlauf und Abschnitt Seit dem letzten Lauf (v3.87)' {
         }
 
         $html = MinibenchTest\New-RunHistoryHtml
-        $html | Should -Match 'Seit dem letzten Lauf'
+        $html | Should -Match 'Seit der letzten Prüfung'
         $html | Should -Match 'BIOS: F2 &rarr; <b>F3</b>'
         $html | Should -Match 'Grafiktreiber: 560.94 &rarr; <b>566.03</b>'
         $html | Should -Match 'Windows: Build 22631 &rarr; <b>Build 26100</b>'

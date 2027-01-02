@@ -31,7 +31,7 @@ public partial class DiagGui
         if (!hb && !hl)
         {
             Rectangle k = new Rectangle(0, 0, w, UI.S(120)); bool hatte = erg.Eintrag != null && (erg.Eintrag.Module.IndexOf("Benchmark", StringComparison.Ordinal) >= 0 || erg.Eintrag.Module.IndexOf("Lasttest", StringComparison.Ordinal) >= 0);
-            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu diesem Lauf fehlen die Sensorkurven: Die Rohdaten liegen nicht im Berichtsordner, oder der Lauf stammt aus einer Version, die sie noch nicht gespeichert hat." : "Dieser Lauf enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
+            Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), hatte ? "Zu dieser Prüfung fehlen die Sensorkurven: Die Rohdaten liegen nicht im Berichtsordner, oder die Prüfung stammt aus einer Version, die sie noch nicht gespeichert hat." : "Diese Prüfung enthält weder Benchmark noch Lasttest. Sensorkurven entstehen nur während dieser beiden Module."); return k.Bottom;
         }
         bool last = hl && (ergSensorLast || !hb); BerichtVerlauf v = last ? vl : vb;
         y += MaleSensorKacheln(l, g, w, gap, v, last) + gap;
@@ -71,7 +71,7 @@ public partial class DiagGui
             Rectangle i = Mal.KarteMitTitel(g, k, t, ""); Diagramm.Legende(g, re, i.X + Mal.Breite(g, t, Mal.F(11f, true)) + UI.S(14), i.Right, k.Y + UI.S(16)); Diagramm.Kurve(l, g, i, v.T, re, double.NaN, "", true, true, kopf, teile, false);
             if (n % 2 == 1 || allein) y += k.Height + gap;
         }
-        if (temp.Count == 0 && weitere.Count == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Keine Werte", ""), "Die Sensoren haben in diesem Lauf keine Werte geliefert."); y += k.Height + gap; }
+        if (temp.Count == 0 && weitere.Count == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Keine Werte", ""), "Die Sensoren haben in dieser Prüfung keine Werte geliefert."); y += k.Height + gap; }
         y += last ? MaleLastErgebnis(l, g, y, w, gap) : MaleSensorTabelle(l, g, y, w, gap, v);
         // Quelle der Werte
         string q = erg.Eintrag != null ? erg.Eintrag.FeldText(last ? "Sensoren.Last.Quelle" : "Sensoren.Benchmark.Quelle") : ""; if (q.Length > 0) y += Mal.Absatz(g, q, Mal.F(9f, false), UI.Muted, UI.S(4), y, w - UI.S(8), 0) + UI.S(8); else y -= gap;

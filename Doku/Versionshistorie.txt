@@ -5,6 +5,15 @@ Neueste Version zuerst. Einzelheiten je Version in Doku\Änderungen_vX.Y.txt (ab
 keine Änderungsdateien mehr; die Einträge nennen nur, was im Quelltext und in den Änderungen zu 2.2 belegt ist.
 Die Liste steht auch im Programm (Info-Knopf oben rechts, Quelle: src\Oberflaeche\Versionen.cs).
 
+VERSION 4.26  (02.01.2027)  ERGEBNISSE MIT WEG ZURÜCK, PRÜFUNG STATT LAUF, EXPORTIEREN
+======================================================================================
+• Behoben, Ergebnisse: Wer eine ältere Prüfung öffnete, fand nicht mehr zurück, weil die Diagramme bei der gezeigten Prüfung endeten. Jetzt zeigen sie immer alle Prüfungen und heben die gezeigte hervor.
+• Neu, Ergebnisse: Der Knopf „Zurück“ oben links führt zur vorher gezeigten Prüfung, in dieselbe Ansicht oder in den Vergleich.
+• Bezeichnungen: Ein Programmdurchgang heißt jetzt „Prüfung“ statt „Lauf“, die Einzelschritte der Diagnose heißen „Prüfpunkte“. Dateinamen und ältere Ergebnisse bleiben unverändert.
+• Bezeichnungen: „Weitergeben“ heißt jetzt „Exportieren“, mit Bericht, Ergebnisdatei und Minibench-Paket an einer Stelle.
+• Texte: Hinweise, Anleitungen und Befunde sind einheitlich und sachlich formuliert.
+• Behoben, Texte: Die Startseite nannte jede Änderung umkehrbar. Eingriffe sichert nur der Wiederherstellungspunkt ab, das steht jetzt dort.
+
 VERSION 4.25  (31.12.2026)  ALLE ERGEBNISSE IM PROGRAMMFENSTER, GEBÜNDELTE BEFUNDE
 ==================================================================================
 • Voller Release nach sechs Vorabversionen. Wer von 4.18 kommt, bekommt auch alles aus 4.19 bis 4.24; die Einträge darunter nennen die Einzelheiten.

@@ -53,23 +53,23 @@ public partial class DiagGui
         gerLeiste = new CardPanel(); gerLeiste.Padding = new Padding(0); gerLeiste.Width = UI.S(GerBreite); gerLeiste.Visible = false;
         gerStreifen = new GeraeteStreifen(); gerStreifen.Width = UI.S(GerStreifenBreite); gerStreifen.Dock = DockStyle.Left; gerStreifen.Visible = false;
         gerStreifen.Click += delegate { if (gerStand == GER_DARUEBER) { gerOffen = false; OrdneGeraete(); } else OeffneGeraete(); };
-        Tip(gerStreifen, "Öffnet die Liste aller Geräte und Läufe.");
+        Tip(gerStreifen, "Öffnet die Liste aller Geräte und Prüfungen.");
 
         lblGerTitel = Lbl("Geräte", 11.5f, true, UI.Text); lblGerAnzahl = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblGerAnzahl.AutoSize = false; lblGerAnzahl.AutoEllipsis = true; lblGerAnzahl.TextAlign = ContentAlignment.MiddleLeft;
         btnGerZu = UI.Secondary("\uE76B"); btnGerZu.Font = new Font(UI.SymbolFontFamily, 8.5f); btnGerZu.AutoSize = false; btnGerZu.Padding = new Padding(0); btnGerZu.AccessibleName = "Geräteliste einklappen";
         btnGerZu.Click += delegate { KlappeGeraeteZu(); }; Tip(btnGerZu, "Klappt die Geräteliste ein. Der Streifen am Rand öffnet sie wieder.");
         btnGerTabelle = UI.Secondary("Tabelle"); btnGerTabelle.Click += delegate { ShowPage(9); };
-        Tip(btnGerTabelle, "Zeigt alle Geräte und Läufe als breite Tabelle mit Messwerten, nach jeder Spalte sortierbar.");
+        Tip(btnGerTabelle, "Zeigt alle Geräte und Prüfungen als breite Tabelle mit Messwerten, nach jeder Spalte sortierbar.");
         btnGerVerwalten = UI.Secondary("Verwalten  \u25BE"); btnGerVerwalten.Click += delegate { VerwaltenMenue().Show(btnGerVerwalten, new Point(0, btnGerVerwalten.Height + UI.S(2))); };
-        Tip(btnGerVerwalten, "Läufe importieren, mit dem Netzlaufwerk abgleichen und aufräumen, Liste sortieren. Was einem Lauf gilt, steht im Kontextmenü der Liste (rechte Maustaste).");
+        Tip(btnGerVerwalten, "Prüfungen importieren, mit dem Netzlaufwerk abgleichen, aufräumen und die Liste sortieren. Aktionen für eine einzelne Prüfung stehen im Kontextmenü der Liste (rechte Maustaste).");
         foreach (Button b in new Button[] { btnGerTabelle, btnGerVerwalten }) { b.Font = new Font("Segoe UI", 9f); b.Padding = new Padding(UI.S(4), UI.S(1), UI.S(4), UI.S(1)); }
         txtGerSuche = new TextBox(); txtGerSuche.BorderStyle = BorderStyle.FixedSingle; txtGerSuche.BackColor = UI.Panel; txtGerSuche.ForeColor = UI.Text; txtGerSuche.Font = new Font("Segoe UI", 9.5f); txtGerSuche.AccessibleName = "Geräte suchen";
         txtGerSuche.TextChanged += delegate { FillGeraete(); };
         txtGerSuche.HandleCreated += delegate { try { SendeText(txtGerSuche.Handle, 0x1501, (IntPtr)1, "Gerät oder Bauteil suchen"); } catch { } };
-        Tip(txtGerSuche, "Zeigt nur Geräte und Läufe, die alle eingegebenen Wörter enthalten: Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke oder Datum (31.12.2026).");
+        Tip(txtGerSuche, "Zeigt nur Geräte und Prüfungen, die alle eingegebenen Wörter enthalten: Name, Prozessor, Grafik, Arbeitsspeicher, Laufwerke oder Datum (31.12.2026).");
 
-        lvGer = new ZeilenListe(); lvGer.Tipp = tip; lvGer.Rahmen = false; lvGer.Zeichner = ZeichneGeraetezeile; lvGer.ZeilenHoehe = UI.S(48); lvGer.AccessibleName = "Geräte und Läufe";
-        Tip(lvGer, "Klick auf ein Gerät zeigt den Lauf, dessen Punkte in der Zeile stehen, der Pfeil klappt alle Läufe auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten wählen, Enter öffnet, Leertaste hakt an, F2 benennt um, Entf entfernt einen Lauf (mit Rückfrage).");
+        lvGer = new ZeilenListe(); lvGer.Tipp = tip; lvGer.Rahmen = false; lvGer.Zeichner = ZeichneGeraetezeile; lvGer.ZeilenHoehe = UI.S(48); lvGer.AccessibleName = "Geräte und Prüfungen";
+        Tip(lvGer, "Ein Klick auf ein Gerät zeigt die Prüfung, deren Punkte in der Zeile stehen, der Pfeil klappt alle Prüfungen auf. Zwei oder mehr Haken zeigen den Vergleich. Tasten: Pfeiltasten markieren, Enter öffnet, Leertaste setzt den Haken, F2 benennt um, Entf entfernt eine Prüfung (mit Rückfrage).");
         lvGer.HakenGeklickt += delegate(ListenZeile z) { if (SchalteHaken((DbZeile)z)) WendeHakenAn(); };
         lvGer.AufklappGeklickt += delegate(ListenZeile z) { ToggleGroup(((DbZeile)z).Key); };
         // Die linke Maustaste öffnet, die rechte markiert nur für das Kontextmenü; mit den Pfeiltasten öffnet erst Enter
@@ -79,9 +79,9 @@ public partial class DiagGui
         lvGer.ContextMenu = DbMenue(true);
 
         lblGerBand = Lbl("", UI.SchriftHinweis, true, UI.Accent); lblGerBand.Tag = "accent"; lblGerBand.AutoSize = false; lblGerBand.AutoEllipsis = true; lblGerBand.TextAlign = ContentAlignment.MiddleLeft;
-        lnkGerAuf = KartenVerweis("Aufheben"); lnkGerAuf.Margin = new Padding(0); lnkGerAuf.LinkClicked += delegate { HebeHakenAuf(); }; Tip(lnkGerAuf, "Entfernt alle Haken. Ein gezeigter Vergleich endet, rechts steht wieder ein einzelner Lauf.");
+        lnkGerAuf = KartenVerweis("Aufheben"); lnkGerAuf.Margin = new Padding(0); lnkGerAuf.LinkClicked += delegate { HebeHakenAuf(); }; Tip(lnkGerAuf, "Entfernt alle Haken. Ein gezeigter Vergleich endet, rechts steht wieder eine einzelne Prüfung.");
         btnGerVergleich = UI.Primary("Vergleich zeigen"); btnGerVergleich.AutoSize = false; btnGerVergleich.Font = new Font("Segoe UI Semibold", 9f); btnGerVergleich.Padding = new Padding(0); btnGerVergleich.Click += delegate { VergleicheAusListe(); };
-        Tip(btnGerVergleich, "Zeigt die angehakten Läufe nebeneinander, höchstens sechs. Ist nur einer angehakt, kommt der gezeigte Lauf dazu.");
+        Tip(btnGerVergleich, "Zeigt die ausgewählten Prüfungen nebeneinander, höchstens sechs. Ist nur eine ausgewählt, wird die gezeigte Prüfung ergänzt.");
         lblGerMeldung = Lbl("", UI.SchriftHinweis, false, UI.Muted); lblGerMeldung.AutoSize = false;
         if (lblDbPath != null) lblDbPath.TextChanged += delegate { OrdneGerInhalt(); };
 
@@ -210,8 +210,8 @@ public partial class DiagGui
                     if (k.Offen) foreach (DbEntry e in refs) { DbZeile l = NeueDbZeile(e, e.DisplayName, "REF", false, 1); l.Hoehe = UI.S(44); SperreOhneWerte(l); lvGer.Zeilen.Add(l); }
                 }
             }
-            lvGer.Leer = woerter.Length > 0 ? "Kein Gerät passt zur Suche." : "Noch keine Läufe gespeichert.";
-            SetText(lblGerAnzahl, woerter.Length > 0 ? treffer + " von " + geraete : geraete + "  \u00B7  " + Mehrzahl(laeufe, "Lauf", "Läufe"));
+            lvGer.Leer = woerter.Length > 0 ? "Kein Gerät passt zur Suche." : "Noch keine Prüfungen gespeichert.";
+            SetText(lblGerAnzahl, woerter.Length > 0 ? treffer + " von " + geraete : geraete + "  \u00B7  " + Mehrzahl(laeufe, "Prüfung", "Prüfungen"));
             lvGer.Aktualisiere();
         }
         finally { fuelltGeraete = false; }
@@ -244,9 +244,9 @@ public partial class DiagGui
 
         List<DbEntry> an = VergleichbareHaken(); int n = an.Count; bool vergleich = curPage == vergleichPage;
         gerBandDa = dbHaken.Count > 0;
-        SetText(lblGerBand, vergleich ? Mehrzahl(vglLaeufe.Count, "Lauf", "Läufe") + " im Vergleich" : dbHaken.Count == 1 ? "1 Lauf angehakt" : dbHaken.Count + " Läufe angehakt");
+        SetText(lblGerBand, vergleich ? Mehrzahl(vglLaeufe.Count, "Prüfung", "Prüfungen") + " im Vergleich" : dbHaken.Count == 1 ? "1 Prüfung ausgewählt" : dbHaken.Count + " Prüfungen ausgewählt");
         bool dazu = n == 1 && erg != null && erg.Eintrag != null && erg.Eintrag.HasBench && erg.Eintrag.Path != an[0].Path;
-        SetText(btnGerVergleich, n == 1 ? "Mit gezeigtem Lauf vergleichen" : "Vergleich zeigen");
+        SetText(btnGerVergleich, n == 1 ? "Mit gezeigter Prüfung vergleichen" : "Vergleich zeigen");
         ErgZeige(lblGerBand, gerBandDa); ErgZeige(lnkGerAuf, gerBandDa); ErgZeige(btnGerVergleich, gerBandDa && !vergleich && (n > 1 || dazu));
         OrdneGerInhalt(); lvGer.Invalidate();
     }
@@ -340,12 +340,12 @@ public partial class DiagGui
     internal ContextMenu VerwaltenMenue()
     {
         ContextMenu m = new ContextMenu();
-        m.MenuItems.Add(new MenuItem("Läufe importieren ...", delegate { ImportRuns(); }));
+        m.MenuItems.Add(new MenuItem("Prüfungen importieren ...", delegate { ImportRuns(); }));
         m.MenuItems.Add(new MenuItem("Aktualisieren und abgleichen", delegate { RefreshAndSync(); }));
         MenuItem auf = new MenuItem("Aufräumen ...", delegate { CleanData(); }); auf.Enabled = dataDir.Length > 0; m.MenuItems.Add(auf);
         m.MenuItems.Add(new MenuItem("HTML-Dashboard aller Geräte im Browser", delegate { HtmlDashboard(new List<string>(), false); }));
         m.MenuItems.Add(new MenuItem("-"));
-        MenuItem s = new MenuItem("Sortieren nach"); foreach (string[] x in new string[][] { new string[] { "Datum", "Letztem Lauf" }, new string[] { "Punkte", "Punkten" }, new string[] { "Name", "Namen" } }) { string w = x[0]; MenuItem i = new MenuItem(x[1], delegate { gerSort = w; FillGeraete(); }); i.RadioCheck = true; i.Checked = gerSort == w; s.MenuItems.Add(i); } m.MenuItems.Add(s);
+        MenuItem s = new MenuItem("Sortieren nach"); foreach (string[] x in new string[][] { new string[] { "Datum", "Letzte Prüfung" }, new string[] { "Punkte", "Punkten" }, new string[] { "Name", "Namen" } }) { string w = x[0]; MenuItem i = new MenuItem(x[1], delegate { gerSort = w; FillGeraete(); }); i.RadioCheck = true; i.Checked = gerSort == w; s.MenuItems.Add(i); } m.MenuItems.Add(s);
         List<string> k = GetExpandableKeys(); MenuItem a = new MenuItem("Alle aufklappen", delegate { SetAllGroupsCollapsed(false); }), z = new MenuItem("Alle einklappen", delegate { SetAllGroupsCollapsed(true); }); a.Enabled = k.Count > expandedGroups.Count; z.Enabled = expandedGroups.Count > 0; m.MenuItems.Add(a); m.MenuItems.Add(z);
         return m;
     }

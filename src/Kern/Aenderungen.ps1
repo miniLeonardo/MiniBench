@@ -436,7 +436,7 @@ function New-RestorePointLogged([string]$Modul, [string]$Beschreibung) {
         $no = $(if ($rp) { [string]$rp.SequenceNumber } else { '' })
         $txt = $(if ($rp) { 'angelegt: {0} (Nr. {1})' -f $rp.Description, $rp.SequenceNumber } else { 'angelegt' })
         [void](Add-ChangeRecord -Modul $Modul -Schritt 'Wiederherstellungspunkt' -Titel ('Wiederherstellungspunkt vor dem Modul {0}' -f $Modul) -Risiko 'Lesen' -Art 'Wiederherstellungspunkt' `
-            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $no }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieses Laufs rückgängig' -f $no) -NurHinweis)
+            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $no }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieser Prüfung rückgängig' -f $no) -NurHinweis)
         return [pscustomobject]@{ Ok = $true; Text = $txt; Nummer = $no }
     } catch {
         return [pscustomobject]@{ Ok = $false; Text = $_.Exception.Message; Nummer = '' }

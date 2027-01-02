@@ -667,12 +667,12 @@ Describe 'Datenpflege und Archivierung' {
         $p | Should -Match 'Berichte[\\/]PC1_20261003_1332 -> Lasttest_vor_v2\.67[\\/]Berichte'
         $p | Should -Match 'PC1_20261003_150000\.json -> Kurz[\\/]Datenbank: Lasttest nach 20 s von Hand beendet'
         $p | Should -Match 'Berichte[\\/]PC1_20261003_1459 -> Kurz[\\/]Berichte'
-        $p | Should -Match 'PC1_20261003_153000\.json -> Kurz[\\/]Datenbank: Lauf ohne Messergebnis'
+        $p | Should -Match 'PC1_20261003_153000\.json -> Kurz[\\/]Datenbank: Prüfung ohne Messergebnis'
         $p | Should -Match 'PC1_20261003_154000\.json -> Kurz[\\/]Datenbank: Funktionstest'
-        $p | Should -Match 'Berichte[\\/]PC1_20261003_1413 -> Unvollstaendig[\\/]Berichte: Lauf ohne Bericht'
+        $p | Should -Match 'Berichte[\\/]PC1_20261003_1413 -> Unvollstaendig[\\/]Berichte: Prüfung ohne Bericht'
         $p | Should -Match 'Berichte[\\/]PC1_20261002_1302 -> Unvollstaendig[\\/]Berichte: leerer Berichtsordner'
         $p | Should -Match 'Berichte[\\/]PC3_20261001_1808 -> Lasttest_vor_v2\.67[\\/]Berichte: Lasttest aus v2\.3'
-        $p | Should -Match 'Vergleich_last\.html -> Lasttest_vor_v2\.67[\\/]Vergleiche: Systemvergleich mit Läufen, die ins Archiv gehen \(PC1_20261003_133426\.json\)'
+        $p | Should -Match 'Vergleich_last\.html -> Lasttest_vor_v2\.67[\\/]Vergleiche: Systemvergleich mit Prüfungen, die ins Archiv gehen \(PC1_20261003_133426\.json\)'
         foreach ($keep in 'PC2_20261002_090000', 'PC1_20261003_142535', 'PC1_20261003_151000', 'PC1_20261003_152000', 'PC1_20261003_1600', 'Vergleich_neu', 'Vergleich_alt', 'PC1_20261003_1421', 'PC2_20261002_0900', 'PC1_20261002_125328', 'PC1_20261002_1225', 'LIZZZ_20260930_161500', 'PC3_20261001_1700', 'Referenz') { $p | Should -Not -Match $keep -Because $keep }
         $r.Verschoben | Should -Be 0
         Join-Path $root 'Datenbank/PC1_20261002_125328.json' | Should -Exist
@@ -705,7 +705,7 @@ Describe 'Datenpflege und Archivierung' {
         Join-Path $root 'Laufzeit/PC2' | Should -Not -Exist
         Join-Path $root 'Laufzeit/PC1/laufend.json' | Should -Exist
         [IO.File]::ReadAllText((Join-Path $a 'Datenpflege.log')) | Should -Match 'Lasttest_vor_v2\.67'
-        $r.Kurz | Should -Be '1 Lasttest vor v2.67, 3 kurze Läufe, 2 unvollständige Läufe, 2 ungenutzte Dateien von smartmontools ins Archiv verschoben'
+        $r.Kurz | Should -Be '1 Lasttest vor v2.67, 3 kurze Prüfungen, 2 unvollständige Prüfungen, 2 ungenutzte Dateien von smartmontools ins Archiv verschoben'
         $r2 = MinibenchTest\Invoke-Datenpflege -DataDir $root
         $r2.Verschoben | Should -Be 0
         $r2.Kurz | Should -Be 'nichts zu archivieren'
@@ -929,7 +929,7 @@ Describe 'Lauf importieren und Verknüpfung (.minibench, .zip, .json, Ordner)' {
         $f = Join-Path (New-TestDir 'laufdatei') 'Lauf_20261231_1507.txt'
         $text = "$r`r`n#  LEOS MINIBENCH 4.24: ERGEBNIS EINES LAUFS`r`n$r`r`nx`r`n`r`n$r`r`n#  ÜBERBLICK`r`n$r`r`nErstellt : 31.12.2026 15:07 bis 15:16 Uhr`r`n`r`n$r`r`n#  DATENBANKEINTRAG (JSON)`r`n$r`r`n$js`r`n"
         [IO.File]::WriteAllText($f, $text, [Text.Encoding]::UTF8)
-        MinibenchTest\Import-SingleRunItem $f | Should -Match 'keine vollständige Laufdatei'
+        MinibenchTest\Import-SingleRunItem $f | Should -Match 'keine vollständige Ergebnisdatei'
         [IO.File]::WriteAllText($f, ($text + "`r`n$r`r`n#  ENDE DER DATEN`r`n$r`r`n"), [Text.Encoding]::UTF8)
         MinibenchTest\Import-SingleRunItem $f | Should -Match 'erfolgreich importiert'
         $neu = @(Get-ChildItem -LiteralPath $env.DbDir -Filter "$($Pc)_20261231*.json"); $neu.Count | Should -Be 1

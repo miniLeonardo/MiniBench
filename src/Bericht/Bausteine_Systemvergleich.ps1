@@ -272,7 +272,7 @@ function New-CompareReport([string[]]$Paths) {
 
     $notes = @()
     if (@($sys | ForEach-Object { $_.Messdauer } | Select-Object -Unique).Count -gt 1) { $notes += 'Die Messdauer unterscheidet sich (kurz, normal oder unbekannt bei Importen). Kurze Messungen fallen meist einige Prozent niedriger aus.' }
-    if (@($sys | Where-Object { $_.Quelle -like 'Import*' }).Count) { $notes += 'Importierte Läufe älterer Versionen enthalten nicht alle Messgrößen.' }
+    if (@($sys | Where-Object { $_.Quelle -like 'Import*' }).Count) { $notes += 'Importierte Prüfungen älterer Versionen enthalten nicht alle Messgrößen.' }
     if ($notes.Count) { [void]$sb.Append(('<p class="note">{0}</p>' -f (ConvertTo-HtmlText ($notes -join ' ')))) }
 
     if ($ovRows.Count) {
@@ -318,7 +318,7 @@ function New-CompareReport([string[]]$Paths) {
 
     # Befunde je System
     $cls = @{ KRITISCH = 'crit'; WARNUNG = 'warn'; INFO = 'info' }
-    [void]$sb.Append('<section class="box"><h2>Befunde der Läufe</h2>')
+    [void]$sb.Append('<section class="box"><h2>Befunde der Prüfungen</h2>')
     for ($i = 0; $i -lt $sys.Count; $i++) {
         $s = $sys[$i]; $list = @($s.Befunde.Liste | Where-Object { $_ })
         [void]$sb.Append(('<details><summary><i class="sw c{0}"></i>{1} <span class="gref">{2} Einträge</span></summary>' -f ($i % 6), (ConvertTo-HtmlText $s.Label), $list.Count))
@@ -495,7 +495,7 @@ function Get-DeviceRunComparison {
             $estYears = [math]::Round($remDays / 365.25, 1)
             $projText = ('Geschätzte Hochrechnung basierend auf dem bisherigen Schreibaufkommen: voraussichtlich ca. {0:N1} Jahre Restlebensdauer (aktueller Verbrauch: {1:N0} %).' -f $estYears, $curUsed)
         } else {
-            $projText = ('Geschätzte Hochrechnung basierend auf dem bisherigen Schreibaufkommen: minimaler Verschleiß zwischen den Läufen ({0:N0} % verbraucht, Restlebensdauer > 10 Jahre).' -f $curUsed)
+            $projText = ('Geschätzte Hochrechnung basierend auf dem bisherigen Schreibaufkommen: minimaler Verschleiß zwischen den Prüfungen ({0:N0} % verbraucht, Restlebensdauer > 10 Jahre).' -f $curUsed)
         }
         $ssdWearObj = [pscustomobject]@{
             HasWearData    = $true
@@ -568,11 +568,11 @@ function New-RunHistoryHtml {
     if (-not $comp -or -not $comp.HasHistory) { return '' }
 
     $sb = New-Object System.Text.StringBuilder
-    $timeNote = if ($comp.TimeSpanDays -gt 0) { ('vor {0:N0} Tagen am {1}' -f $comp.TimeSpanDays, $comp.PrevDate) } else { ('Lauf vom {0}' -f $comp.PrevDate) }
+    $timeNote = if ($comp.TimeSpanDays -gt 0) { ('vor {0:N0} Tagen am {1}' -f $comp.TimeSpanDays, $comp.PrevDate) } else { ('Prüfung vom {0}' -f $comp.PrevDate) }
     $compParam = [System.Uri]::EscapeDataString($env:COMPUTERNAME)
 
     [void]$sb.Append('<section class="box" data-section="benchmark">')
-    [void]$sb.Append(('<div class="bar"><h2>Seit dem letzten Lauf ({0})</h2><a href="../Dashboard.html?mode=history&system={1}" class="tab-btn btn-dash" target="_blank" style="margin-left:auto; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-weight:600; padding:4px 10px; border-radius:4px; font-size:12px;">Geräte-Verlauf im Dashboard öffnen &rarr;</a></div>' -f
+    [void]$sb.Append(('<div class="bar"><h2>Seit der letzten Prüfung ({0})</h2><a href="../Dashboard.html?mode=history&system={1}" class="tab-btn btn-dash" target="_blank" style="margin-left:auto; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-weight:600; padding:4px 10px; border-radius:4px; font-size:12px;">Geräte-Verlauf im Dashboard öffnen &rarr;</a></div>' -f
         (ConvertTo-HtmlText $timeNote), $compParam))
 
     if ($comp.InventoryChanges.Count) {
@@ -585,7 +585,7 @@ function New-RunHistoryHtml {
     }
 
     if ($comp.MetricDeltas.Count) {
-        [void]$sb.Append('<div class="tw"><table><thead><tr><th>Kernmesswert</th><th class="r">Voriger Lauf</th><th class="r">Aktueller Lauf</th><th>Abweichung</th></tr></thead><tbody>')
+        [void]$sb.Append('<div class="tw"><table><thead><tr><th>Kernmesswert</th><th class="r">Vorige Prüfung</th><th class="r">Aktuelle Prüfung</th><th>Abweichung</th></tr></thead><tbody>')
         foreach ($m in $comp.MetricDeltas) {
             $badgeCls = switch ($m.BadgeCls) { 'ok' { 'badge ok' } 'warn' { 'badge warn' } default { 'badge neutral' } }
             [void]$sb.Append(('<tr><td><b>{0}</b></td><td class="num r">{1}</td><td class="num r"><b>{2}</b></td><td><span class="{3}">{4}{5:N1} %</span></td></tr>' -f

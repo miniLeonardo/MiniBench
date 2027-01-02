@@ -303,7 +303,7 @@ public partial class DiagGui
                 rowTheme.Controls.Add(rb);
             }
             Tip(rbDark, "Dunkles Farbschema."); Tip(rbLight, "Helles Farbschema.");
-            Zeile(gAll, "Farbschema", "Gilt ab dem Schließen. Der Knopf mit der Sonne oben rechts schaltet ebenfalls um.", rowTheme);
+            Zeile(gAll, "Farbschema", "Wird beim Schließen übernommen. Das Sonnensymbol oben rechts schaltet ebenfalls um.", rowTheme);
 
             // ab v4.07: Akzentfarbe (wirkt sofort) und Animationen
             FlowLayoutPanel rowAkzent = new FlowLayoutPanel(); rowAkzent.AutoSize = true; rowAkzent.WrapContents = false; rowAkzent.BackColor = UI.Panel; rowAkzent.Margin = new Padding(0);
@@ -338,7 +338,7 @@ public partial class DiagGui
             Tip(tgUpd, "Prüft beim Start im Hintergrund, ob eine neuere Version vorliegt. Heruntergeladen wird nur auf Nachfrage.");
             FlowLayoutPanel fUpd = Zeile(gAll, "Nach Updates suchen", "Beim Start höchstens alle zwei Stunden bei GitHub, heruntergeladen wird nur auf Nachfrage. Installiert: " + this.version + (HasUpdateAvailable ? ", verfügbar: " + AvailableUpdateVersion.TrimStart('v') : "") + ".", tgUpd);
             LinkLabel lnkUpd = new LinkLabel(); lnkUpd.Text = "Jetzt suchen"; lnkUpd.AutoSize = true; lnkUpd.LinkColor = UI.Accent; lnkUpd.ActiveLinkColor = UI.AccentHover; lnkUpd.LinkBehavior = LinkBehavior.HoverUnderline; lnkUpd.Margin = new Padding(0, UI.S(4), 0, 0);
-            lnkUpd.LinkClicked += delegate { StartUpdateCheck(true); lnkUpd.Text = "Prüfung läuft, das Ergebnis erscheint gleich"; lnkUpd.Enabled = false; };
+            lnkUpd.LinkClicked += delegate { StartUpdateCheck(true); lnkUpd.Text = "Suche läuft, das Ergebnis erscheint in Kürze"; lnkUpd.Enabled = false; };
             Tip(lnkUpd, "Fragt sofort bei GitHub nach einer neueren Version.");
             fUpd.Controls.Add(lnkUpd);
 
@@ -357,7 +357,7 @@ public partial class DiagGui
 
             ToggleSwitch tgAnon = new ToggleSwitch(); tgAnon.Checked = chkAnon != null && chkAnon.Checked;
             Tip(tgAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne durch neutrale Platzhalter.");
-            Zeile(gDat, "Laufdatei anonymisieren", "Die Datei, die jeder Lauf anlegt, enthält Platzhalter statt Namen und Seriennummern und lässt sich so in ein KI-Modell hochladen. Die Ergebnisseite zeigt trotzdem die echten Namen.", tgAnon);
+            Zeile(gDat, "Ergebnisdatei anonymisieren", "Die Ergebnisdatei jeder Prüfung enthält Platzhalter statt Namen und Seriennummern und lässt sich so in ein KI-Modell hochladen. Die Ergebnisseite zeigt weiterhin die echten Namen.", tgAnon);
 
             // Über
             TableLayoutPanel gUeber = Gruppe("Über");

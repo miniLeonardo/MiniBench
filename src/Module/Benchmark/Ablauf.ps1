@@ -74,9 +74,9 @@ function Initialize-Bench {
         if ($j -and $j.Werte) { $script:CmpSystems += [pscustomobject]@{ Path = $f; Name = [string]$j.Name; Computer = [string]$j.Computer; Datum = [string]$j.Datum; Werte = (ConvertTo-ValueTable $j.Werte) } }
         else { Add-Line ('  Vergleichssystem nicht lesbar: {0}' -f $f) }
     }
-    Add-Line '  Index 100 = typischer Wert für diese Hardwareklasse. Vergleich = Median der letzten Läufe auf diesem PC.'
-    if ($ReferenzSpeichern -and -not (Test-HasReference)) { Add-Line '  Dieser Lauf wird als Referenz gespeichert: Ab dem nächsten Lauf ist dieser PC 100 %, in diesem Bericht entfallen die Prozentwerte.' }
-    if ($ReferenzSpeichern -and (Test-HasReference)) { Add-Line ('  Dieser Lauf ersetzt am Ende die Referenz {0}; die Prozentwerte in diesem Bericht beziehen sich noch auf sie.' -f $script:Ref.Name) }
+    Add-Line '  Index 100 = typischer Wert für diese Hardwareklasse. Vergleich = Median der letzten Prüfungen auf diesem PC.'
+    if ($ReferenzSpeichern -and -not (Test-HasReference)) { Add-Line '  Diese Prüfung wird als Referenz gespeichert: Ab der nächsten Prüfung ist dieser PC 100 %, in diesem Bericht entfallen die Prozentwerte.' }
+    if ($ReferenzSpeichern -and (Test-HasReference)) { Add-Line ('  Diese Prüfung ersetzt am Ende die Referenz {0}; die Prozentwerte in diesem Bericht beziehen sich noch auf sie.' -f $script:Ref.Name) }
     if (Test-HasReference) { Add-Line ('  Referenz 100 % = {0}{1}. Laufwerke werden mit der gleichen Klasse der Referenz verglichen.' -f $script:Ref.Name, $(if ($script:Ref.Datum) { ', gespeichert am ' + $(try { [datetime]::ParseExact([string]$script:Ref.Datum, 'yyyy-MM-dd', $script:Inv).ToString('dd.MM.yyyy') } catch { $script:Ref.Datum }) } else { '' })) }
     else { Add-Line '  Keine Referenz festgelegt, Prozentwerte entfallen. Zur Referenz wird ein PC mit dem Haken "Dieses System als Referenz festlegen".' }
     if ($script:CmpSystems.Count) { Add-Line ('  Eingeblendete Vergleichssysteme: {0}' -f (($script:CmpSystems | ForEach-Object { '{0} ({1})' -f $_.Computer, $_.Datum }) -join ', ')) }
@@ -729,7 +729,7 @@ Invoke-Section 'Benchmark: Auswertung und Vergleich' {
             $script:BenchResults | Select-Object @{n = 'Computer'; e = { $env:COMPUTERNAME } }, @{n = 'Modell'; e = { $script:Facts['System'] } }, @{n = 'Datum'; e = { (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv) } },
                 Gruppe, Komponente, Messung, @{n = 'Wert'; e = { $_.Wert.ToString($inv) } }, Einheit, Index, Status, Referenz, Vergleich, Hinweis |
                 Export-Csv -Path (Join-Path $RawDir 'Benchmark.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8
-            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv in den Rohdaten der Laufdatei'
+            Add-Line '  Rohwerte für den Vergleich mehrerer PCs: Benchmark.csv in den Rohdaten der Ergebnisdatei'
         } catch { }
         $bw = @($script:BenchResults | Where-Object Status -eq 'Warnung').Count
         $grps = @($script:BenchGroupOrder | Where-Object { (Get-BenchGroup $_).Anzahl })

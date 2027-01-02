@@ -186,7 +186,7 @@ public partial class DiagGui
         lblOptCatDesc.Margin = new Padding(0, UI.S(2), 0, 0);
         lblOptCatCount = Lbl("", UI.SchriftHinweis, true, UI.Muted);
         lblOptCatCount.Margin = new Padding(0, UI.S(4), 0, 0);
-        Tip(lblOptCatCount, "Gewählt: wird beim nächsten Lauf geändert. Bereits aktiv: ist auf diesem PC schon so eingestellt, Schalter gesperrt.");
+        Tip(lblOptCatCount, "Gewählt: wird beim nächsten Start geändert. Bereits aktiv: auf diesem PC schon so eingestellt, Schalter gesperrt.");
         titleBox.Controls.Add(lblOptCatTitle);
         titleBox.Controls.Add(lblOptCatDesc);
         titleBox.Controls.Add(lblOptCatCount);
@@ -635,7 +635,7 @@ public partial class DiagGui
             FlowLayoutPanel p = new FlowLayoutPanel(); p.FlowDirection = FlowDirection.TopDown; p.AutoSize = true; p.WrapContents = false; p.Dock = DockStyle.Fill;
             bool ein = punkte != null && punkte.Exists(delegate(StartPunkt x) { return x.IstEingriff; });
             Label h = new Label(); h.AutoSize = true; h.Font = new Font("Segoe UI Semibold", 11f); h.Margin = new Padding(0, 0, 0, UI.S(10));
-            h.Text = ein ? "Dieser Lauf verändert das System" : "Bitte vor dem Start prüfen";
+            h.Text = ein ? "Der gewählte Ablauf verändert das System" : "Vor dem Start prüfen";
             p.Controls.Add(h);
             Label l = new Label(); l.AutoSize = true; l.MaximumSize = new Size(UI.S(560), 0); l.Margin = new Padding(0, 0, 0, UI.S(12)); l.Text = text; l.UseMnemonic = false;
             p.Controls.Add(l);

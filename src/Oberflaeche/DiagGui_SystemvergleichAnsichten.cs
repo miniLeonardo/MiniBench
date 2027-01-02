@@ -54,7 +54,7 @@ public partial class DiagGui
 
     int MaleVglMesswerte(Leinwand l, Graphics g, int w)
     {
-        int n = vglLaeufe.Count, gap = UI.S(14), y = 0, zh = UI.S(46), kopf = UI.S(30); Rectangle a = Diagramm.Wahl(l, g, "Alle Messwerte", !vglNurAbweichung, 0, 0, "Alle Messwerte", "Zeigt jeden Messwert.", delegate { vglNurAbweichung = false; OrdneVergleich(true); }); a = Diagramm.Wahl(l, g, "Nur Unterschiede ab 10 %", vglNurAbweichung, a.Right + UI.S(8), 0, "Nur Unterschiede", "Blendet Zeilen aus, in denen alle Läufe weniger als 10 % auseinanderliegen.", delegate { vglNurAbweichung = true; OrdneVergleich(true); });
+        int n = vglLaeufe.Count, gap = UI.S(14), y = 0, zh = UI.S(46), kopf = UI.S(30); Rectangle a = Diagramm.Wahl(l, g, "Alle Messwerte", !vglNurAbweichung, 0, 0, "Alle Messwerte", "Zeigt jeden Messwert.", delegate { vglNurAbweichung = false; OrdneVergleich(true); }); a = Diagramm.Wahl(l, g, "Nur Unterschiede ab 10 %", vglNurAbweichung, a.Right + UI.S(8), 0, "Nur Unterschiede", "Blendet Zeilen aus, in denen alle Prüfungen weniger als 10 % auseinanderliegen.", delegate { vglNurAbweichung = true; OrdneVergleich(true); });
         Mal.Zeile(g, w > UI.S(820) ? "Balken: Anteil am besten Wert. Grün hinterlegt: bester Wert. Prozent: Abstand zur Basis" : "Grün hinterlegt: bester Wert", Mal.F(9f, false), UI.Muted, new Rectangle(a.Right + UI.S(12), 0, w - a.Right - UI.S(12), a.Height), 1); y = a.Height + gap; int gezeigt = 0;
         foreach (KeyValuePair<string, List<object>> gr in VglTabelle())
         {
@@ -84,7 +84,7 @@ public partial class DiagGui
             }
             y += k.Height + gap;
         }
-        if (gezeigt == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), vglNurAbweichung ? "Kein Messwert liegt 10 % oder mehr auseinander." : "Diese Läufe enthalten keine Messwerte."); y += k.Height + gap; }
+        if (gezeigt == 0) { Rectangle k = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Messwerte", ""), vglNurAbweichung ? "Kein Messwert liegt 10 % oder mehr auseinander." : "Diese Prüfungen enthalten keine Messwerte."); y += k.Height + gap; }
         return y - gap;
     }
 
@@ -99,9 +99,9 @@ public partial class DiagGui
     int MaleVglSensoren(Leinwand l, Graphics g, int w)
     {
         int n = vglLaeufe.Count, gap = UI.S(14); BerichtVerlauf[] vl = new BerichtVerlauf[n], vb = new BerichtVerlauf[n]; bool hl = false, hb = false; for (int i = 0; i < n; i++) { LaufBericht b = VglDaten(i).Bericht; vl[i] = b.VerlaufLasttest; vb[i] = b.VerlaufBenchmark; hl |= vl[i].Anzahl > 1; hb |= vb[i].Anzahl > 1; }
-        if (!hl && !hb) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), "Zu keinem dieser Läufe sind Sensorkurven gespeichert."); return k.Bottom; }
+        if (!hl && !hb) { Rectangle k = new Rectangle(0, 0, w, UI.S(110)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k, "Sensoren", ""), "Zu keiner dieser Prüfungen sind Sensorkurven gespeichert."); return k.Bottom; }
         bool last = hl && (vglSensorLast || !hb); BerichtVerlauf[] v = last ? vl : vb; int x = 0, y = 0; Rectangle kn = Rectangle.Empty;
-        if (hl) { kn = Diagramm.Wahl(l, g, "Lasttest", last, x, 0, "Lasttest", "Kurven während des Lasttests.", delegate { vglSensorLast = true; OrdneVergleich(true); }); x = kn.Right + UI.S(8); } if (hb) kn = Diagramm.Wahl(l, g, "Benchmark", !last, x, 0, "Benchmark", "Kurven während des Benchmarks. Die Abschnitte sind je Lauf verschieden lang.", delegate { vglSensorLast = false; OrdneVergleich(true); });
+        if (hl) { kn = Diagramm.Wahl(l, g, "Lasttest", last, x, 0, "Lasttest", "Kurven während des Lasttests.", delegate { vglSensorLast = true; OrdneVergleich(true); }); x = kn.Right + UI.S(8); } if (hb) kn = Diagramm.Wahl(l, g, "Benchmark", !last, x, 0, "Benchmark", "Kurven während des Benchmarks. Die Abschnitte sind je Prüfung verschieden lang.", delegate { vglSensorLast = false; OrdneVergleich(true); });
         string ohne = ""; double ende = 0; for (int i = 0; i < n; i++) if (v[i].Anzahl > 1) ende = Math.Max(ende, v[i].T[v[i].Anzahl - 1] - v[i].T[0]); else ohne += (ohne.Length > 0 ? ", " : "") + VglName(i);
         Mal.Zeile(g, ohne.Length > 0 ? "Ohne Kurven: " + ohne : "Zeit ab Beginn der Messung", Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), 0, w - kn.Right - UI.S(12), kn.Height), 1); y = kn.Height + gap;
         // Farben der Läufe einmal oben, damit die Diagramme ohne eigene Legende auskommen
@@ -157,9 +157,9 @@ public partial class DiagGui
         }
         List<object[]> z = new List<object[]>(); foreach (string s in folge) { BefundInfo erster = null; int zahl = 0, rang = 9; foreach (BefundInfo b in alle[s]) if (b != null) { zahl++; int r = b.Stufe == "KRITISCH" ? 0 : b.Stufe == "WARNUNG" ? 1 : 2; if (r < rang) { rang = r; erster = b; } } if (rang == 2) hinweise++; if (rang < 2 || vglMitHinweisen) z.Add(new object[] { rang * 100 - zahl, z.Count, erster, alle[s] }); }
         z.Sort(delegate(object[] a, object[] b) { int c = ((int)a[0]).CompareTo((int)b[0]); return c != 0 ? c : ((int)a[1]).CompareTo((int)b[1]); });
-        Rectangle kn = Diagramm.Wahl(l, g, "Kritisch und Warnungen", !vglMitHinweisen, 0, 0, "Ohne Hinweise", "Zeigt nur Befunde, bei denen etwas zu tun ist.", delegate { vglMitHinweisen = false; OrdneVergleich(true); }); if (hinweise > 0) kn = Diagramm.Wahl(l, g, "Mit " + hinweise + " Hinweisen", vglMitHinweisen, kn.Right + UI.S(8), 0, "Mit Hinweisen", "Zeigt auch reine Hinweise.", delegate { vglMitHinweisen = true; OrdneVergleich(true); });
+        Rectangle kn = Diagramm.Wahl(l, g, "Kritisch und Warnungen", !vglMitHinweisen, 0, 0, "Ohne Hinweise", "Zeigt nur Befunde mit Handlungsbedarf.", delegate { vglMitHinweisen = false; OrdneVergleich(true); }); if (hinweise > 0) kn = Diagramm.Wahl(l, g, "Mit " + hinweise + " Hinweisen", vglMitHinweisen, kn.Right + UI.S(8), 0, "Mit Hinweisen", "Zeigt auch reine Hinweise.", delegate { vglMitHinweisen = true; OrdneVergleich(true); });
         if (ohne.Length > 0) Mal.Zeile(g, "Ohne gespeicherte Befunde: " + ohne, Mal.F(9f, false), UI.Muted, new Rectangle(kn.Right + UI.S(12), 0, w - kn.Right - UI.S(12), kn.Height), 1); int y = kn.Height + gap;
-        if (z.Count == 0) { Rectangle k0 = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k0, "Befunde", ""), alle.Count > 0 ? "Keine kritischen Befunde und keine Warnungen." : "Zu diesen Läufen sind keine Befunde gespeichert."); return k0.Bottom; }
+        if (z.Count == 0) { Rectangle k0 = new Rectangle(0, y, w, UI.S(100)); Diagramm.Leer(g, Mal.KarteMitTitel(g, k0, "Befunde", ""), alle.Count > 0 ? "Keine kritischen Befunde und keine Warnungen." : "Zu diesen Prüfungen sind keine Befunde gespeichert."); return k0.Bottom; }
         int p = UI.S(18), ws = Math.Min(UI.S(130), (w - 2 * p) * 60 / 100 / n), w0 = w - 2 * p - n * ws, zh = UI.S(46), kopf = UI.S(34); Rectangle k = new Rectangle(0, y, w, UI.S(8) + kopf + z.Count * zh + UI.S(8)); Mal.Karte(g, k); int zy = y + UI.S(8); MaleVglKopf(l, g, "Befund", p, zy, w0, ws, kopf, false); zy += kopf;
         foreach (object[] o in z)
         {

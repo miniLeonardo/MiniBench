@@ -11,6 +11,13 @@ public static class Versionshistorie
     }
 
     public static readonly Eintrag[] Liste = new Eintrag[] {
+        new Eintrag("4.26", "02.01.2027", "Ergebnisse mit Weg zurück, Prüfung statt Lauf, Exportieren",
+            "• Behoben, Ergebnisse: Wer eine ältere Prüfung öffnete, fand nicht mehr zurück, weil die Diagramme bei der gezeigten Prüfung endeten. Jetzt zeigen sie immer alle Prüfungen und heben die gezeigte hervor.\r\n" +
+            "• Neu, Ergebnisse: Der Knopf „Zurück“ oben links führt zur vorher gezeigten Prüfung, in dieselbe Ansicht oder in den Vergleich.\r\n" +
+            "• Bezeichnungen: Ein Programmdurchgang heißt jetzt „Prüfung“ statt „Lauf“, die Einzelschritte der Diagnose heißen „Prüfpunkte“. Dateinamen und ältere Ergebnisse bleiben unverändert.\r\n" +
+            "• Bezeichnungen: „Weitergeben“ heißt jetzt „Exportieren“, mit Bericht, Ergebnisdatei und Minibench-Paket an einer Stelle.\r\n" +
+            "• Texte: Hinweise, Anleitungen und Befunde sind einheitlich und sachlich formuliert.\r\n" +
+            "• Behoben, Texte: Die Startseite nannte jede Änderung umkehrbar. Eingriffe sichert nur der Wiederherstellungspunkt ab, das steht jetzt dort."),
         new Eintrag("4.25", "31.12.2026", "Alle Ergebnisse im Programmfenster, gebündelte Befunde",
             "• Voller Release nach sechs Vorabversionen. Wer von 4.18 kommt, bekommt auch alles aus 4.19 bis 4.24; die Einträge darunter nennen die Einzelheiten.\r\n" +
             "• Neu seit 4.18: Bericht, Verlauf und Vergleich stehen im Programmfenster. Links die Liste aller Geräte und Läufe, rechts Übersicht, Befunde, Messwerte, Sensoren, Energie, Verlauf und Details. Die Startseite zeigt die verbauten Teile.\r\n" +

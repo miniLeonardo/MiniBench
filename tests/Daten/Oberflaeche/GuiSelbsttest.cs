@@ -122,6 +122,7 @@ public static class GuiSelbsttest
         Fall("Sensoren.Abschnitte", SensorAbschnitte);
         Fall("Details.Gruppen", DetailGruppen);
         Fall("Ergebnis.Laufwahl", ErgebnisLaufwahl);
+        Fall("Ergebnis.Rueckweg", ErgebnisRueckweg);
         Fall("Vergleich.Seite", VergleichSeite);
         Fall("Vergleich.Ansichten", VergleichAnsichten);
         Fall("Verbrauch.Modell", VerbrauchModell);
@@ -1283,8 +1284,8 @@ public static class GuiSelbsttest
                 Ist(g.rbVoll.Checked && g.segUmfang.Selected == 1, "Vorgabe Vollständig");
                 Ist(g.diagRows.Length == 8 && g.diagChk.Length == 8, "acht Prüfungen");
                 foreach (SettingRow r in g.diagRows) Ist(r.Checked && r.Icon.Length > 0 && r.Title.Length > 0 && r.Description.Length > 0, "Zeile mit Symbol, Kurztitel, Beschreibung: " + r.Title);
-                Ist(g.diagSeite.Anzahl.Text == "8 von 8 Prüfungen", g.diagSeite.Anzahl.Text);
-                Ist(g.segUmfang.Unterzeile(0).StartsWith("4 Prüfungen") && g.segUmfang.Unterzeile(1).StartsWith("8 Prüfungen"), "Felder nennen Anzahl und Dauer: " + g.segUmfang.Unterzeile(0));
+                Ist(g.diagSeite.Anzahl.Text == "8 von 8 Prüfpunkte", g.diagSeite.Anzahl.Text);
+                Ist(g.segUmfang.Unterzeile(0).StartsWith("4 Prüfpunkte") && g.segUmfang.Unterzeile(1).StartsWith("8 Prüfpunkte"), "Felder nennen Anzahl und Dauer: " + g.segUmfang.Unterzeile(0));
                 int voll = g.ModuleMinutes(0);
                 Ist(voll == 14 - 5, "Vollständig parallel 9 Min.: " + voll);
                 g.chkFast.Checked = false;
@@ -1295,7 +1296,7 @@ public static class GuiSelbsttest
                 Ist(g.rbSchnell.Checked && !g.rbVoll.Checked, "Schnell gewählt");
                 Ist(g.diagRows[0].Checked && g.diagRows[1].Checked && !g.diagRows[2].Checked && !g.diagRows[3].Checked && !g.diagRows[4].Checked && g.diagRows[5].Checked && g.diagRows[6].Checked && !g.diagRows[7].Checked, "Profil Schnell stellt die Schalter");
                 Ist(g.rbSchnell.Checked, "das Profil bleibt Schnell, auch wenn es Schalter umgestellt hat");
-                Ist(g.diagSeite.Anzahl.Text == "4 von 8 Prüfungen", g.diagSeite.Anzahl.Text);
+                Ist(g.diagSeite.Anzahl.Text == "4 von 8 Prüfpunkte", g.diagSeite.Anzahl.Text);
                 // Schalter umlegen -> eigene Auswahl, die anderen Schalter bleiben
                 g.diagRows[2].Toggle.UserToggle();
                 Ist(g.rbCustom.Checked && g.segUmfang.Selected == 2, "umgelegter Schalter wechselt zur eigenen Auswahl");
@@ -1560,16 +1561,16 @@ public static class GuiSelbsttest
                 DbEntry e = Lauf(g, "2026-11-10 14:20");
                 string t = Ansicht(g, e, 0);
                 Ist(t.Contains("32.433") && t.Contains("SMART-Gesamtstatus FAILED") && t.Contains("Temperatur im Lasttest") && t.Contains("103 %"), "Übersicht: Punkte, Befund, Temperatur, Prozent: " + t);
-                t = Ansicht(g, e, 1); Ist(t.Contains("Wann ist etwas passiert?") && t.Contains("Was tun") && t.Contains("Schnellstart ist aktiv"), "Befunde: Zeitachse, Schritte, auch Hinweise");
+                t = Ansicht(g, e, 1); Ist(t.Contains("Zeitliche Einordnung") && t.Contains("Was tun") && t.Contains("Schnellstart ist aktiv"), "Befunde: Zeitachse, Schritte, auch Hinweise");
                 Ist(g.ergFlaeche.Klicke("Filter Warnungen") && !Gemalt(g.ergFlaeche).Contains("Schnellstart ist aktiv") && g.erg.Infos[g.ergBefund].Stufe == "WARNUNG", "Filter zeigt nur Warnungen und wählt eine aus");
                 Ist(g.ergFlaeche.Klicke("Filter Alle") && Gemalt(g.ergFlaeche).Contains("Schnellstart ist aktiv"), "Filter aufgehoben");
-                Ist(g.ergFlaeche.Klicke("Befund 1") && g.ergBefund == 1 && Gemalt(g.ergFlaeche).Contains("schon beim Lauf vom 08.11.2026"), "Klick wählt den Befund, schon im Lauf davor");
+                Ist(g.ergFlaeche.Klicke("Befund 1") && g.ergBefund == 1 && Gemalt(g.ergFlaeche).Contains("schon bei der Prüfung vom 08.11.2026"), "Klick wählt den Befund, schon im Lauf davor");
                 Ist(g.ergFlaeche.Klicke("Befund 2") && Gemalt(g.ergFlaeche).Contains("neu seit"), "neu gegenüber dem Lauf davor");
                 t = Ansicht(g, e, 2); Ist(t.Contains("Mehrkern") && t.Contains("Unter allen Geräten") && t.Contains("Gegen Referenz"), "Messwerte");
                 Ist(DiagGui.TagKurz(new DateTime(2026, 11, 8), new DateTime(2026, 12, 4)) == "08.11." && DiagGui.TagKurz(new DateTime(2020, 11, 8), new DateTime(2026, 12, 4)) == "08.11.20", "Tag mit Jahr, sobald die Läufe in verschiedenen Jahren liegen"); string felder = ""; foreach (Leinwand.Feld f in g.ergFlaeche.Felder) felder += f.Name + (f.Klick != null ? "*" : "") + ","; Ist(g.ergFlaeche.Klicke("Komponente GPU") && g.ergKomponente == "GPU", "Klick wählt die Komponente: " + felder); t = Gemalt(g.ergFlaeche); Ist(t.Contains("131,2 FPS") && t.Contains("n/v") && !t.Contains("0,0 FPS"), "Grafik: fehlender 1-%-Low-Wert ist nicht 0");
                 t = Ansicht(g, e, 3); Ist(g.ergFlaeche.Kurven.Count > 0 && t.Contains("74 °C"), "Sensoren: Kurven und Höchstwert");
                 t = Ansicht(g, e, 4); Ist(t.Contains("Stromverbrauch") && t.Contains("fehlen Messwerte"), "Energie: ohne Leistungswerte steht das da");
-                t = Ansicht(g, e, 5); Ist(t.Contains("Geändert seit dem Lauf davor") && t.Contains("21.10.2026 17:36"), "Verlauf: alle Läufe");
+                t = Ansicht(g, e, 5); Ist(t.Contains("Geändert seit der Prüfung davor") && t.Contains("21.10.2026 17:36"), "Verlauf: alle Läufe");
                 t = Ansicht(g, e, 6); Ist(t.Contains("Steckbrief") && g.ergFlaeche.Klicke("Abschnitt 0"), "Details beginnen mit dem Steckbrief"); t = Gemalt(g.ergFlaeche); Ist(t.Contains("Computername") && t.Contains("PC-MUSTER") && g.ergFlaeche.Klicke("Abschnitt 2"), "Details"); t = Gemalt(g.ergFlaeche);
                 Ist(t.Contains("Seriennummer") && t.Contains("in Ordnung") && !t.Contains("FriendlyName") && !t.Contains("Healthy"), "Tabellen mit deutschen Spalten und Werten");
                 Ist(g.ergebnisAufbauten > 0 && g.erg.Ordner.Length > 0 && g.erg.Html.Length == 0, "kein HTML-Bericht nötig");
@@ -1821,6 +1822,53 @@ public static class GuiSelbsttest
         finally { Raeume(d); }
     }
 
+    // ab v4.26: Von einem älteren Lauf führt der Weg zurück, im Diagramm, über den Miniverlauf und mit dem Knopf Zurück. Bis v4.25
+    // endeten beide Diagramme beim gezeigten Lauf; beim ältesten blieb nichts mehr anzuklicken.
+    static bool KlickeSaeule(DiagGui g, string tag) { Gemalt(g.ergFlaeche); foreach (Leinwand.Feld f in g.ergFlaeche.Felder) if (f.Klick != null && f.Name.StartsWith("Säule ") && f.Tipp.Contains("vom " + tag)) { f.Klick(); return true; } return false; }
+    static void ErgebnisRueckweg()
+    {
+        Ist(DiagGui.SaeulenAb(3, 6, 0) == 0 && DiagGui.SaeulenAb(8, 6, 7) == 2 && DiagGui.SaeulenAb(8, 6, 2) == 2 && DiagGui.SaeulenAb(8, 6, -1) == 2 && DiagGui.SaeulenAb(8, 6, 0) == 0, "Ausschnitt nahe am Ende");
+        Ist(DiagGui.SaeulenAb(20, 6, 10) == 7 && DiagGui.SaeulenAb(20, 6, 1) == 0 && DiagGui.SaeulenAb(20, 6, 13) == 10, "gezeigter Lauf in der Mitte");
+        string d = NeuerDatenordner();
+        try
+        {
+            string[] tage = new string[] { "2026-11-01 10:00", "2026-11-02 10:00", "2026-11-03 10:00", "2026-11-04 10:00", "2026-11-05 10:00", "2026-11-06 10:00", "2026-11-07 10:00", "2026-11-08 10:00", "2026-11-09 10:00" };
+            foreach (string t in tage) SchreibeLauf(d, t, true, true);
+            using (DiagGui g = NeueOberflaeche(d, null))
+            {
+                g.ZeigeLetztesErgebnis(); Ist(!g.ErgSoll(g.btnErgZurueck), "zu Beginn kein Rückweg");
+                g.ergReiter.Waehle(2); g.ergFlaeche.Klicke("Messwert CPU|ST"); Ist(Gemalt(g.ergFlaeche).Contains("In den letzten"), "Säulen der letzten Läufe");
+                Ist(KlickeSaeule(g, "06.11.") && g.erg.Datum == "2026-11-06 10:00" && g.ergReiter.Wahl == 2, "Klick auf eine Säule zeigt den Lauf: " + g.erg.Datum);
+                string s = Gemalt(g.ergFlaeche); string felder = ""; foreach (Leinwand.Feld f in g.ergFlaeche.Felder) felder += f.Name + " (" + f.Tipp + "), ";
+                Ist(g.ErgSoll(g.btnErgZurueck) && g.tip.GetToolTip(g.btnErgZurueck).Contains("09.11."), "Knopf Zurück nennt das Ziel: " + g.tip.GetToolTip(g.btnErgZurueck));
+                Ist(KlickeSaeule(g, "09.11.") && g.erg.Datum == "2026-11-09 10:00", "neuere Säulen bleiben anklickbar: " + felder);
+                // der älteste Lauf: Säulen und Miniverlauf bleiben, der Miniverlauf öffnet den Verlauf
+                g.ZeigeLauf(Lauf(g, tage[0]), 2); s = Gemalt(g.ergFlaeche); Ist(s.Contains("von 9 Prüfungen") && KlickeSaeule(g, "02.11."), "ältester Lauf zeigt neuere Säulen: " + s);
+                s = Ansicht(g, Lauf(g, tage[0]), 0); Ist(s.Contains("9 Prüfungen seit") && g.ergFlaeche.Klicke("Miniverlauf") && g.ergReiter.Wahl == 5, "Miniverlauf auch beim ältesten Lauf: " + s);
+                // Rückweg Station für Station, mit der Ansicht; entfernte Läufe werden übersprungen
+                g.ZeigeLetztesErgebnis(); g.ergReiter.Waehle(5); g.ZeigeLauf(Lauf(g, tage[3]), 0); g.ZeigeLauf(Lauf(g, tage[1]), 1);
+                System.IO.File.Delete(Lauf(g, tage[3]).Path); g.ReloadDb();
+                g.btnErgZurueck.PerformClick(); if (g.erg.Datum != tage[8]) g.ErgZurueck();
+                Ist(g.erg.Datum == tage[8] && g.ergReiter.Wahl == 5 && !g.ErgSoll(g.btnErgZurueck), "zurück zum letzten Lauf in die Ansicht Verlauf, danach kein Ziel mehr: " + g.erg.Datum + ", " + g.ergReiter.Wahl);
+                // derselbe Lauf noch einmal: keine Station
+                g.ZeigeLauf(Lauf(g, tage[8]), 2); Ist(!g.ErgSoll(g.btnErgZurueck), "derselbe Lauf ist kein Schritt");
+                // aus dem Vergleich geöffnet: zurück zum Vergleich
+                g.ZeigeVergleich(new List<DbEntry>(new DbEntry[] { Lauf(g, tage[8]), Lauf(g, tage[0]) })); Ist(g.curPage == g.vergleichPage, "Vergleich offen");
+                g.ZeigeLauf(Lauf(g, tage[0]), 0); Ist(g.curPage == g.ergebnisPage && g.tip.GetToolTip(g.btnErgZurueck).Contains("Vergleich"), "Ziel Vergleich: " + g.tip.GetToolTip(g.btnErgZurueck));
+                g.ErgZurueck(); Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2, "zurück im Vergleich");
+                g.ZeigeLetztesErgebnis(); Ist(!g.ErgSoll(g.btnErgZurueck), "Eintrag Ergebnisse beginnt neu"); g.ErgZurueck(); Ist(g.erg.Datum == tage[8], "ohne Ziel ohne Wirkung");
+                g.ZeigeLauf(Lauf(g, tage[0]), 0); Ist(g.btnErgZurueck.Right <= g.lblDashTitle.Left && g.lblDashTitle.Right <= g.btnErgLauf.Left + 2, "Kopf: Zurück, Titel, Auswahl ohne Überdeckung: " + g.btnErgZurueck.Bounds + g.lblDashTitle.Bounds + g.btnErgLauf.Bounds);
+                Ist(g.lblDashMeta.Width >= UI.S(150) && g.lblDashMeta.Bottom <= g.ergReiter.Top && (g.lblDashMeta.Left >= g.btnErgLauf.Right || g.lblDashMeta.Top >= g.btnErgLauf.Bottom), "Angabe zum Gerät lesbar: " + g.lblDashMeta.Bounds);
+            }
+        }
+        finally { Raeume(d); }
+        // Befunde mit altem und neuem Wortlaut gelten als derselbe Befund, ihre Auswertung versteht beide
+        string a = BefundHilfe.Schluessel("Leistung", "CPU Mehrkern: 23 % schlechter als bei früheren Läufen auf diesem PC (1)."), b = BefundHilfe.Schluessel("Leistung", "CPU Mehrkern: 19 % schlechter als bei früheren Prüfungen auf diesem PC (2).");
+        Ist(a == b, "Schlüssel alt und neu: " + a + " / " + b);
+        Ist(BefundHilfe.Schluessel("Absturz", "Letzter Lauf endete während \"X\" um 01.11.: Grund") == BefundHilfe.Schluessel("Absturz", "Letzte Prüfung endete während \"X\" um 02.11.: Grund"), "Absturz alt und neu");
+        foreach (string w in new string[] { "Läufen", "Prüfungen" }) { string n; double p; Ist(BefundHilfe.Rueckstand("CPU Mehrkern: 23 % schlechter als bei früheren " + w + " auf diesem PC (1).", out n, out p) && n == "CPU Mehrkern" && p == 23, "Rückstand gelesen: " + w); Ist(BefundHilfe.Erklaere("WARNUNG", "Leistung", "Datenträger Muster SSD (C:) 4K zufällig QD1: 22 % schlechter als bei früheren " + w + " auf diesem PC (1).").Titel == "4K zufällig QD1: 22 % langsamer als früher", "Überschrift: " + w); }
+    }
+
     // ab v4.21: Ein Klick auf einen Messwert zeigt Rang und Verlauf dieses Werts
     static void ErgebnisMesswertwahl()
     {
@@ -1831,7 +1879,7 @@ public static class GuiSelbsttest
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 Ansicht(g, Lauf(g, "2026-11-10 14:20"), 2); Ist(g.ergFlaeche.Klicke("Messwert CPU|ST") && g.ergMess == "CPU|ST" && Gemalt(g.ergFlaeche).Contains("3.086"), "Messwert gewählt: " + g.ergMess);
-                string t = Gemalt(g.ergFlaeche); Ist(t.Contains("Rechenleistung eines einzelnen Kerns") && t.Contains("Unter allen Geräten") && t.Contains("Dieser Lauf"), "Zeile klappt Erläuterung, Rang und Verlauf auf: " + t);
+                string t = Gemalt(g.ergFlaeche); Ist(t.Contains("Rechenleistung eines einzelnen Kerns") && t.Contains("Unter allen Geräten") && t.Contains("Diese Prüfung"), "Zeile klappt Erläuterung, Rang und Verlauf auf: " + t);
                 // ab v4.25: ein zweiter Klick klappt zu, ein Klick auf eine andere Zeile öffnet diese
                 Ist(g.ergFlaeche.Klicke("Messwert CPU|ST") && !Gemalt(g.ergFlaeche).Contains("Unter allen Geräten"), "zweiter Klick klappt zu");
                 Ist(g.ergFlaeche.Klicke("Messwert CPU|MT") && Gemalt(g.ergFlaeche).Contains("Rechenleistung aller Kerne"), "andere Zeile öffnen");
@@ -2030,7 +2078,7 @@ public static class GuiSelbsttest
             }
             l = DbEntry.Load(System.IO.Path.Combine(d, "Datenbank"));
             Ist(l.Count == 7, "Einträge im Format 1 und 2 nebeneinander: " + l.Count);
-            foreach (DbEntry e in l) if (e.Computer == "TORRENT") Ist(!e.HatVergleich && e.NW >= 0 && e.BefundListe.Count > 0, "Eintrag im Format 1: Befunde gelesen, kein Vergleich");
+            foreach (DbEntry e in l) if (System.IO.Path.GetFileName(e.Path).StartsWith("TORRENT_20260930")) Ist(!e.HatVergleich && e.NW >= 0 && e.BefundListe.Count > 0, "Eintrag im Format 1: Befunde gelesen, kein Vergleich");
         }
         finally { Raeume(d); }
     }
@@ -2119,7 +2167,7 @@ public static class GuiSelbsttest
                 Klick(g.btnUmzugScan);
                 Ist(g.hintergrund != null && g.hintergrund.Beschreibung.Contains("Schnell-Scan"), "Scan belegt die Hintergrundarbeit");
                 Ist(g.btnUmzugScan.Text == "Scan abbrechen" && g.btnUmzugScan.Enabled, "Knopf bricht ab: " + g.btnUmzugScan.Text);
-                Ist(g.HintergrundSperre("Der Lauf").Contains("Schnell-Scan"), "Lauf wartet auf den Scan");
+                Ist(g.HintergrundSperre("Die Prüfung").Contains("Schnell-Scan"), "Lauf wartet auf den Scan");
                 Ist(g.tip.GetToolTip(g.btnUmzugScan).Contains("Bricht"), "Hinweis am Abbruchknopf");
                 Klick(g.btnUmzugScan);
                 Ist(WarteBis(delegate { return g.hintergrund == null; }, 5000), "Abbruch beendet die Hintergrundarbeit");
@@ -2291,7 +2339,7 @@ public static class GuiSelbsttest
                 Ist(Zaehle(g.lvChg, "eintrag") == 3, "Einträge entstehen beim Aufklappen der Maßnahme");
                 g.ChgHakenUm(ChgErste(g, "eintrag"));
                 Ist(ChgErste(g, "massnahme").Haken == 2 && ChgErste(g, "lauf").Haken == 2 && g.chgHaken.Count == 1, "ein Eintrag: Maßnahme und Lauf teilweise");
-                Ist(g.chgSeite.BandSichtbar && g.btnUndo.Enabled && g.chgSeite.BandText.Text == "1 Änderung angehakt", "Band: " + g.chgSeite.BandText.Text);
+                Ist(g.chgSeite.BandSichtbar && g.btnUndo.Enabled && g.chgSeite.BandText.Text == "1 Änderung ausgewählt", "Band: " + g.chgSeite.BandText.Text);
                 g.ChgHakenUm(ChgErste(g, "massnahme"));
                 Ist(ChgErste(g, "massnahme").Haken == 1 && g.chgHaken.Count == 3, "Haken an der Maßnahme wählt alle ihre Einträge");
                 g.ChgHakenUm(ChgErste(g, "lauf"));
@@ -2368,7 +2416,7 @@ public static class GuiSelbsttest
             {
                 g.running = true;
                 g.SensorenFuerLaufVorbereiten();
-                Ist(g.btnLive.Text == "Zurück zum Lauf" && g.btnLive.Enabled && g.chartLive.WindowSec == 0, "Knopf führt zurück zum Lauf, Kurve über den ganzen Lauf");
+                Ist(g.btnLive.Text == "Zurück zur Prüfung" && g.btnLive.Enabled && g.chartLive.WindowSec == 0, "Knopf führt zurück zum Lauf, Kurve über den ganzen Lauf");
                 StringBuilder log = new StringBuilder();
                 g.HandleLine("@@SENSDEF|0|CPU|Core i5-6600K|Temperatur|CPU Package|°C|LHM", log);
                 g.HandleLine("@@SENSDEF|1|GPU|GeForce GTX 1060 6GB|Temperatur|GPU Core|°C|LHM", log);
@@ -2437,7 +2485,7 @@ public static class GuiSelbsttest
                 g.Size = new Size(UI.S(1500), UI.S(900)); g.ZeigeErgebnisse(true); string ich = System.Environment.MachineName;
                 Ist(g.gerStand == DiagGui.GER_DANEBEN && EigeneSichtbarkeit(g.gerLeiste) && !EigeneSichtbarkeit(g.gerStreifen) && g.gerLeiste.Parent == g.contentHost, "breites Fenster: Liste daneben, Stand " + g.gerStand);
                 Ist(g.lvGer.Zeilen.Count == 3 && ((DiagGui.DbZeile)g.lvGer.Zeilen[0]).Name == ich && ((DiagGui.DbZeile)g.lvGer.Zeilen[1]).Name == "FREMD" && ((DiagGui.DbZeile)g.lvGer.Zeilen[2]).Name == "ALT", "dieser PC oben, danach nach letztem Lauf");
-                Ist(g.lvGer.Markiert.Count == 1 && g.lvGer.Markiert[0] == g.lvGer.Zeilen[0] && g.lblGerAnzahl.Text.StartsWith("3") && g.lblGerAnzahl.Text.EndsWith("5 Läufe"), "gezeigtes Gerät markiert: " + g.lblGerAnzahl.Text);
+                Ist(g.lvGer.Markiert.Count == 1 && g.lvGer.Markiert[0] == g.lvGer.Zeilen[0] && g.lblGerAnzahl.Text.StartsWith("3") && g.lblGerAnzahl.Text.EndsWith("5 Prüfungen"), "gezeigtes Gerät markiert: " + g.lblGerAnzahl.Text);
                 g.ergReiter.Waehle(2); g.lvGer.LoeseOeffnen(GerGeraet(g, "FREMD"));
                 Ist(g.curPage == g.ergebnisPage && g.erg.Datum == "2026-11-20 10:00" && g.ergReiter.Wahl == 2 && g.lvGer.Markiert.Count == 1 && ((DiagGui.DbZeile)g.lvGer.Markiert[0]).Name == "FREMD", "anderes Gerät rechts, der Reiter bleibt");
                 g.lvGer.LoeseAufklappen(GerGeraet(g, ich)); Ist(GerZeile(g, "2026-11-02 19:05") != null, "aufgeklappt stehen die Läufe darunter"); g.lvGer.LoeseOeffnen(GerZeile(g, "2026-11-02 19:05")); Ist(g.erg.Datum == "2026-11-02 19:05" && g.lvGer.Markiert[0] == GerZeile(g, "2026-11-02 19:05"), "älterer Lauf gezeigt und markiert");
@@ -2475,9 +2523,9 @@ public static class GuiSelbsttest
                 using (ContextMenu m = g.DbMenue(true))
                 {
                     g.ZeigeLauf(Lauf(g, "2026-11-12 09:00"), -1); auf.Invoke(m, new object[] { EventArgs.Empty });
-                    foreach (MenuItem i in m.MenuItems) if (i.Text == "Vergleichen" || i.Text.StartsWith("Als ")) Ist(!i.Enabled, "ohne Benchmark gesperrt: " + i.Text);
+                    foreach (MenuItem i in m.MenuItems) if (i.Text == "Vergleichen" || i.Text.StartsWith("Als Referenz")) Ist(!i.Enabled, "ohne Benchmark gesperrt: " + i.Text);
                     g.ZeigeLauf(Lauf(g, "2026-11-10 14:20"), -1); auf.Invoke(m, new object[] { EventArgs.Empty });
-                    foreach (MenuItem i in m.MenuItems) if (i.Text == "Vergleichen" || i.Text.StartsWith("Als ")) Ist(i.Enabled, "mit Benchmark wählbar: " + i.Text);
+                    foreach (MenuItem i in m.MenuItems) if (i.Text == "Vergleichen" || i.Text.StartsWith("Als Referenz")) Ist(i.Enabled, "mit Benchmark wählbar: " + i.Text);
                 }
             }
             DbEntry last = new DbEntry(), diag = new DbEntry(); last.Module = "Lasttest"; last.Befunde = "0 / 0 / 0"; diag.Module = "Diagnose + Benchmark"; diag.Befunde = "1 / 10 / 7";
@@ -2536,14 +2584,14 @@ public static class GuiSelbsttest
             {
                 Mal.Mitschrift = new System.Collections.Generic.List<string>(); g.startPc.Neu(); string s = String.Join("|", Mal.Mitschrift.ToArray()); Mal.Mitschrift = null;
                 Ist(g.startPc.FehlerText.Length == 0, "ohne Lauf: " + g.startPc.FehlerText);
-                Ist(s.Contains("Ryzen 7 2700|") && s.Contains("Radeon RX 6800") && s.Contains("32 GB DDR4-3200") && s.Contains("2 Module") && s.Contains("|GPU") && s.Contains("Noch kein Lauf"), "neuer PC: " + s);
+                Ist(s.Contains("Ryzen 7 2700|") && s.Contains("Radeon RX 6800") && s.Contains("32 GB DDR4-3200") && s.Contains("2 Module") && s.Contains("|GPU") && s.Contains("noch keine Prüfung"), "neuer PC: " + s);
                 foreach (string f in new string[] { "CPU", "RAM", "GPU", "Laufwerke" }) Ist(g.startPc.HatFeld("Bauteil " + f), "Feld " + f); Ist(!g.startPc.HatFeld("Ergebnis"), "ohne Lauf kein Verweis auf ein Ergebnis");
             }
             SchreibeLauf(d, "2026-11-10 14:20", true, true);
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 Mal.Mitschrift = new System.Collections.Generic.List<string>(); g.startPc.Neu(); string s = String.Join("|", Mal.Mitschrift.ToArray()); Mal.Mitschrift = null;
-                Ist(g.startPc.FehlerText.Length == 0 && s.Contains("Letzter Lauf 10.11.2026 14:20") && !s.Contains("GB/s") && !s.Contains("FPS"), "geprüfter PC ohne Messwerte je Bauteil: " + s + g.startPc.FehlerText);
+                Ist(g.startPc.FehlerText.Length == 0 && s.Contains("Letzte Prüfung 10.11.2026 14:20") && !s.Contains("GB/s") && !s.Contains("FPS"), "geprüfter PC ohne Messwerte je Bauteil: " + s + g.startPc.FehlerText);
                 Ist(g.startPc.Klicke("Ergebnis") && g.curPage == g.ergebnisPage && g.ergReiter.Wahl == DiagGui.ANS_UEBERSICHT, "Ergebnis ansehen führt zur Übersicht");
                 g.ShowPage(0); Ist(g.startPc.Klicke("Bauteil GPU") && g.curPage == g.ergebnisPage && g.ergReiter.Wahl == DiagGui.ANS_MESSWERTE && g.ergKomponente == "GPU", "Bauteil führt zu seinen Messwerten");
                 if (g.startPc.HatFeld("Befunde")) { g.ShowPage(0); Ist(g.startPc.Klicke("Befunde") && g.ergReiter.Wahl == DiagGui.ANS_BEFUNDE, "Befunde führen zu den Befunden"); }
@@ -2571,8 +2619,8 @@ public static class GuiSelbsttest
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 string ich = System.Environment.MachineName; g.Size = new Size(UI.S(1500), UI.S(900)); g.ZeigeErgebnisse(true);
-                g.lvGer.LoeseHaken(GerGeraet(g, "FREMD")); Ist(g.curPage == g.ergebnisPage && g.lblGerBand.Text == "1 Lauf angehakt" && g.btnGerVergleich.Text == "Mit gezeigtem Lauf vergleichen", "ein Haken: noch kein Vergleich, Angebot mit dem gezeigten Lauf: " + g.btnGerVergleich.Text);
-                g.lvGer.LoeseHaken(GerGeraet(g, "ALT")); Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.lblGerBand.Text == "2 Läufe im Vergleich" && g.lvGer.Markiert.Count == 0, "zwei Haken: Vergleich rechts"); DbEntry basis = g.vglLaeufe[0];
+                g.lvGer.LoeseHaken(GerGeraet(g, "FREMD")); Ist(g.curPage == g.ergebnisPage && g.lblGerBand.Text == "1 Prüfung ausgewählt" && g.btnGerVergleich.Text == "Mit gezeigter Prüfung vergleichen", "ein Haken: noch kein Vergleich, Angebot mit dem gezeigten Lauf: " + g.btnGerVergleich.Text);
+                g.lvGer.LoeseHaken(GerGeraet(g, "ALT")); Ist(g.curPage == g.vergleichPage && g.vglLaeufe.Count == 2 && g.lblGerBand.Text == "2 Prüfungen im Vergleich" && g.lvGer.Markiert.Count == 0, "zwei Haken: Vergleich rechts"); DbEntry basis = g.vglLaeufe[0];
                 g.vglReiter.Waehle(DiagGui.VGL_MESSWERTE); g.lvGer.LoeseHaken(GerGeraet(g, ich)); Ist(g.vglLaeufe.Count == 3 && g.vglLaeufe[0] == basis && g.vglReiter.Wahl == DiagGui.VGL_MESSWERTE, "dritter Lauf kommt dazu, Basis und Reiter bleiben");
                 g.VglEntfernen(2); Ist(g.dbHaken.Count == 2 && GerGeraet(g, ich).Haken == 0, "rechts entfernt: der Haken links entfällt"); g.VglDazu(Lauf(g, "2026-11-02 19:05")); Ist(g.dbHaken.Count == 3 && GerGeraet(g, ich).Haken == 2, "rechts hinzugefügt: Gerät teilweise angehakt");
                 g.lvGer.LoeseOeffnen(GerGeraet(g, "FREMD")); Ist(g.curPage == g.ergebnisPage && g.dbHaken.Count == 3 && g.btnGerVergleich.Text == "Vergleich zeigen", "Klick zeigt einen Lauf allein, die Haken bleiben"); g.btnGerVergleich.PerformClick();
@@ -2625,14 +2673,14 @@ public static class GuiSelbsttest
             {
                 DiagGui.DbZeile kopf = DbErste(g, true);
                 Ist(g.lvDb.Zeilen.Count == 1 && kopf.Geraet && kopf.Anzahl == 3 && kopf.Aufklappbar && kopf.Neu.Datum == "2026-11-10 14:20" && kopf.Bench.Datum == "2026-11-10 14:20", "ein Gerät mit drei Läufen, Messwerte aus dem neuesten Lauf mit Benchmark");
-                Ist(g.dbSeite.Anzahl.Text.StartsWith("1 Gerät") && g.dbSeite.Anzahl.Text.EndsWith("3 Läufe"), "Kopf: " + g.dbSeite.Anzahl.Text);
+                Ist(g.dbSeite.Anzahl.Text.StartsWith("1 Gerät") && g.dbSeite.Anzahl.Text.EndsWith("3 Prüfungen"), "Kopf: " + g.dbSeite.Anzahl.Text);
                 Ist(!g.dbSeite.BandSichtbar && !g.btnDashboard.Enabled && g.SelectedDbEntry() == null && !g.DbSoll(g.btnOpenReport) && !g.DbSoll(g.lnkDbDelete), "ohne Haken und Markierung keine Aktionen");
                 // ab v4.16: Die Seite steht im Hintergrund; die Aktionen dürfen trotzdem nicht selbst sichtbar bleiben (lagen bis v4.15 beim ersten Öffnen übereinander)
                 Ist(!EigeneSichtbarkeit(g.btnOpenReport) && !EigeneSichtbarkeit(g.lnkDbName) && !EigeneSichtbarkeit(g.lnkDbDelete), "Aktionen ohne Markierung verborgen, auch solange die Seite im Hintergrund steht");
                 g.lvDb.LoeseAufklappen(DbErste(g, true));
                 Ist(g.lvDb.Zeilen.Count == 4 && DbLauf(g, 0).E.Datum == "2026-11-10 14:20" && DbLauf(g, 1).E.Datum == "2026-11-02 19:05", "aufgeklappt folgen alle Läufe, auch der neueste");
                 g.lvDb.LoeseHaken(DbErste(g, true)); g.lvDb.LoeseHaken(DbLauf(g, 1));
-                Ist(g.dbHaken.Count == 2 && g.dbSeite.BandSichtbar && g.btnDashboard.Enabled && g.btnDashboard.Text == "Vergleichen (2)" && g.dbSeite.BandText.Text == "2 Läufe angehakt", "Band: " + g.dbSeite.BandText.Text + " / " + g.btnDashboard.Text);
+                Ist(g.dbHaken.Count == 2 && g.dbSeite.BandSichtbar && g.btnDashboard.Enabled && g.btnDashboard.Text == "Vergleichen (2)" && g.dbSeite.BandText.Text == "2 Prüfungen ausgewählt", "Band: " + g.dbSeite.BandText.Text + " / " + g.btnDashboard.Text);
                 g.lvDb.Markiere(DbLauf(g, 1), true);
                 Ist(g.SelectedDbEntry() != null && g.SelectedDbEntry().Datum == "2026-11-02 19:05" && g.DbMarkierte().Count == 1, "Markierung liefert den Lauf");
                 // die Seite steht im Hintergrund (Visible der Kinder ist falsch): Die Aktionen gelten trotzdem als sichtbar und werden geordnet
@@ -2714,11 +2762,11 @@ public static class GuiSelbsttest
             using (DiagGui g = NeueOberflaeche(d, null))
             {
                 UI.Meldungsprotokoll = m; UI.MeldungsAntwort = false;
-                Ist(g.HintergrundSperre("Der Lauf") == "" && g.hintergrund == null, "ohne Hintergrundarbeit frei");
+                Ist(g.HintergrundSperre("Die Prüfung") == "" && g.hintergrund == null, "ohne Hintergrundarbeit frei");
                 DiagGui.HintergrundArbeit h = g.HintergrundBeginnen("Die Sicherung für den System-Umzug");
                 Ist(h != null && g.HintergrundBeginnen("Die Installation über winget") == null && g.hintergrund == h, "höchstens eine Hintergrundarbeit");
                 g.StartRun();
-                Ist(m.Count == 1 && m[0].Contains("Die Sicherung für den System-Umzug läuft noch") && m[0].Contains("Der Lauf startet erst danach") && !g.running, "Lauf verweigert: " + (m.Count > 0 ? m[0] : "keine Meldung"));
+                Ist(m.Count == 1 && m[0].Contains("Die Sicherung für den System-Umzug läuft noch") && m[0].Contains("Die Prüfung startet erst danach") && !g.running, "Lauf verweigert: " + (m.Count > 0 ? m[0] : "keine Meldung"));
                 g.StartLive();
                 Ist(m.Count == 2 && m[1].Contains("Die Live-Ansicht startet erst danach") && !g.liveRunning, "Live-Ansicht verweigert");
                 bool abgebrochen = false;
@@ -2731,7 +2779,7 @@ public static class GuiSelbsttest
                 g.OnClosing(g, e);
                 Ist(!e.Cancel && abgebrochen && h.Abgebrochen && g.hintergrund == null, "Ja beendet die Hintergrundarbeit");
                 g.HintergrundEnde(h);
-                Ist(g.HintergrundSperre("Der Lauf") == "", "danach wieder frei");
+                Ist(g.HintergrundSperre("Die Prüfung") == "", "danach wieder frei");
             }
         }
         finally { UI.Meldungsprotokoll = null; UI.MeldungsAntwort = false; Raeume(d); }
@@ -2854,7 +2902,7 @@ public static class GuiSelbsttest
                 Ist(kopf != null && kopf.Geraet && kopf.Anzahl == 2 && kopf.Neu.Datum == "2026-11-12 09:00", "Gerät mit zwei Läufen, zuletzt am 12.11.");
                 Ist(kopf.Bench != null && kopf.Bench.Datum == "2026-11-10 14:20" && kopf.E == kopf.Bench && !kopf.Blass, "Messwerte aus dem Lauf mit Benchmark, Zeile nicht blass");
                 Ist(kopf.Befund != null && kopf.Befund.Datum == "2026-11-10 14:20", "Befunde aus dem neuesten Lauf mit Befunden");
-                Ist(kopf.Hinweis.Contains("zuletzt") && kopf.Hinweis.Contains("Messwerte aus dem Lauf vom"), "Hinweis nennt, woher die Werte stammen: " + kopf.Hinweis);
+                Ist(kopf.Hinweis.Contains("zuletzt") && kopf.Hinweis.Contains("Messwerte aus der Prüfung vom"), "Hinweis nennt, woher die Werte stammen: " + kopf.Hinweis);
                 Ist(DiagGui.DbGeraetWert(new List<DbEntry> { kopf.Neu, kopf.Bench }, 1) == kopf.Neu && DiagGui.DbGeraetWert(new List<DbEntry> { kopf.Neu, kopf.Bench }, 6) == kopf.Bench, "Datum vom neuesten Lauf, CPU-Wert vom Lauf mit Benchmark");
                 g.lvDb.LoeseHaken(kopf);
                 Ist(g.dbHaken.Count == 1 && g.btnDashboard.Enabled && g.btnDashboard.Text == "Vergleichen (1)", "Haken am Gerät: " + g.btnDashboard.Text);
@@ -2892,10 +2940,10 @@ public static class GuiSelbsttest
                 Ist(g.dbHaken.Count == 1 && g.DbTaste(Keys.Space) && g.dbHaken.Count == 3, "teilweise angehakt: alle werden gesetzt");
                 g.dbHaken.Clear(); g.FillDbList();
                 g.lvDb.MarkiereMehrere(new List<ListenZeile> { g.lvDb.Zeilen[2], g.lvDb.Zeilen[3] });
-                Ist(g.DbTaste(Keys.Delete) && m.Count == 1 && m[0].StartsWith("Läufe entfernen|Diese 2 Läufe entfernen?") && m[0].Contains("2026-11-02 19:05") && m[0].Contains("2026-10-21 17:36"), "Entf fragt für beide markierten Läufe: " + (m.Count > 0 ? m[0] : "keine Meldung"));
+                Ist(g.DbTaste(Keys.Delete) && m.Count == 1 && m[0].StartsWith("Prüfungen entfernen|Diese 2 Prüfungen entfernen?") && m[0].Contains("2026-11-02 19:05") && m[0].Contains("2026-10-21 17:36"), "Entf fragt für beide markierten Läufe: " + (m.Count > 0 ? m[0] : "keine Meldung"));
                 Ist(g.db.Count == 3, "ohne Zustimmung wird nichts entfernt");
                 g.lvDb.LoeseHaken(g.lvDb.Zeilen[0]);
-                Ist(g.DbTaste(Keys.Delete) && m.Count == 2 && m[1].StartsWith("Läufe entfernen|Diesen Lauf entfernen?") && m[1].Contains("2026-11-10 14:20"), "angehakte Läufe gehen vor markierten");
+                Ist(g.DbTaste(Keys.Delete) && m.Count == 2 && m[1].StartsWith("Prüfungen entfernen|Diese Prüfung entfernen?") && m[1].Contains("2026-11-10 14:20"), "angehakte Läufe gehen vor markierten");
                 // Verdrahtung: die Taste erreicht DbTaste über KeyDown der Liste
                 g.dbHaken.Clear(); g.FillDbList();
                 g.lvDb.MarkiereMehrere(new List<ListenZeile>(g.lvDb.Zeilen));
@@ -2952,7 +3000,7 @@ public static class GuiSelbsttest
                 string vorher = g.lblSel.Text;
                 DiagGui.HintergrundArbeit h = g.HintergrundBeginnen("Die Sicherung für den System-Umzug");
                 Ist(!g.btnStart.Enabled && g.lblSel.Text == "Die Sicherung für den System-Umzug läuft noch, Start danach möglich", "Fußzeile: " + g.lblSel.Text);
-                Ist(g.tip.GetToolTip(g.btnStart).Contains("Der Lauf startet erst danach"), "Hinweis am Startknopf: " + g.tip.GetToolTip(g.btnStart));
+                Ist(g.tip.GetToolTip(g.btnStart).Contains("Die Prüfung startet erst danach"), "Hinweis am Startknopf: " + g.tip.GetToolTip(g.btnStart));
                 Ist(!g.btnLive.Enabled && g.tip.GetToolTip(g.btnLive).Contains("Die Live-Ansicht startet erst danach") && g.lblSensInfo.Text.StartsWith("Die Sicherung für den System-Umzug läuft noch"), "Live-Ansicht gesperrt: " + g.lblSensInfo.Text);
                 g.HintergrundEnde(h);
                 Ist(g.btnStart.Enabled && g.lblSel.Text == vorher && g.btnLive.Enabled && g.tip.GetToolTip(g.btnLive).StartsWith("Startet oder beendet") && g.lblSensInfo.Text == "Live-Ansicht nicht gestartet.", "frei: Live " + g.btnLive.Enabled + " Info " + g.lblSensInfo.Text + " Tipp " + g.tip.GetToolTip(g.btnLive));

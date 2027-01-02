@@ -30,7 +30,7 @@ tests               Pester-Tests nach Fachgebieten (keine Dateien je Version): A
                     Bericht, Datenbank, Lauf (Gesamtläufe, nur mit -Gesamtlauf), Messung, Modulvertrag, Oberflaeche,
                     Optimierung, Praxistest, Release, Risiko, Sensoren, Werkzeuge. Testdaten unter tests\Daten.
                     Start: Testen.cmd, einzelne Dateien: Testen.cmd -Datei Oberflaeche,Release.
-                    Auf ULB-PC10039 läuft Pester 6.2 (Benutzerprofil); die Tests müssen mit Pester 5 und 6 laufen.
+                    Auf ULB-PC10039 läuft Pester 6.2, auf TORRENT 6.3 (Benutzerprofil); die Tests müssen mit Pester 5 und 6 laufen.
                     Die Oberfläche wird je Testlauf einmal übersetzt (Get-GuiUebersetzung in tests\Hilfen.ps1) und mit
                     tests\Daten\Oberflaeche\GuiSelbsttest.cs geprüft; neue Verhaltensprüfungen der Oberfläche dort.
                     Aufnahmen aller Seiten hell und dunkel: tests\Aufnahmen.ps1 (nach Änderungen an der Oberfläche ansehen).
@@ -54,7 +54,8 @@ Minibench-Daten     Datenordner neben der exe: Berichte, Datenbank (JSON, PC-Dia
    Installationen (winget), Netzlaufwerke und Werkzeugstarts aus der Oberfläche.
 4. Keine Reste auf fremden PCs: Rückstandskontrolle am Laufende. Der Nutzer kann Hilfswerkzeuge je Gerät behalten.
 5. Fremdwerkzeuge nur portabel, frei weitergebbar und mit fester Prüfsumme im Manifest.
-6. Texte in Oberfläche und Bericht auf Deutsch, sachlich, ohne Spiegelstriche als Aufzählung, ohne Werbesprache.
+6. Texte in Oberfläche und Bericht auf Deutsch, sachlich und unpersönlich (weder du noch Sie), ohne Umgangssprache, ohne
+   Versionsangaben in Hinweisen, ohne Spiegelstriche als Aufzählung, ohne Werbesprache.
 7. Messungen (Benchmark, Lasttest) laufen nie parallel zu anderer Last.
 8. Jedes neue Bedienelement bekommt einen Hinweis beim Überfahren (Tip(...)); Oberflaeche.Tests.ps1 prüft das.
 9. Macht eine Änderung Lasttestergebnisse unvergleichbar, $script:MessreiheAb in Kern\Datenpflege.ps1 anheben.
@@ -82,7 +83,9 @@ Minibench-Daten     Datenordner neben der exe: Berichte, Datenbank (JSON, PC-Dia
     Knopfdruck oder über `-MedianAktualisieren`. Welche Referenz gilt, wählt der Nutzer auf der Ergebnisseite
     (Einstellung „Referenz“, ab v4.21). Die Prozentrechnung steht zweimal, in Referenz_Vergleich.ps1 und Referenz.cs:
     immer beide ändern (Auswertung.Tests.ps1 vergleicht sie).
-19. Einheitliche Fachbegriffe (Glossar): *Lauf* = eine Programmausführung; *System / Gerät* = ein physischer PC;
+19. Einheitliche Fachbegriffe (Glossar, sichtbare Texte ab v4.26): *Prüfung* = eine Programmausführung (bis v4.25 „Lauf“; im
+    Quelltext, in Dateinamen, Parametern und Datenbankfeldern bleibt Lauf); *Prüfpunkt* = Einzelschritt der Diagnose;
+    *Ergebnisdatei* = Lauf_*.txt; *Exportieren* (nicht Weitergeben); *ausgewählt* (nicht angehakt); *System / Gerät* = ein physischer PC;
     *Modul* = Hauptbestandteil (Diagnose, Benchmark, Lasttest, Wartung, Optimierung); *Aufgabe* = Einzelschritt in der Wartung;
     *Einstellung* = Option in der Optimierung; *Vorlage* = gespeicherte Gesamtauswahl (der Begriff „Voreinstellung“ entfällt);
     *Ablauf* = gewählte Module in Ausführungsreihenfolge.

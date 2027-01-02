@@ -9,10 +9,10 @@ public partial class DiagGui
     {
         List<WeitergabeArt> r = new List<WeitergabeArt>(); if (erg == null) return r; string txt = erg.Ordner.Length > 0 ? System.IO.Path.Combine(erg.Ordner, "Diagnosebericht.txt") : "", stamm = System.Text.RegularExpressions.Regex.Replace(erg.Name, @"[^\w\-]+", "_").Trim('_') + "_" + DatumVon(erg.Datum).ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
         string offen = "Enthält Namen von PC und Benutzer sowie Seriennummern."; WeitergabeArt a;
-        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zum Mitgeben und Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; string n = erg.Name; a.Erzeuge = delegate { return BerichtHtml.Erzeuge(b, n); }; } a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Bericht (HTML)"; a.Kurz = "Zur Weitergabe und zum Drucken"; a.Symbol = UI.IcoDokument; a.Datei = File.Exists(erg.Html) ? erg.Html : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; string n = erg.Name; a.Erzeuge = delegate { return BerichtHtml.Erzeuge(b, n); }; } a.Filter = "HTML-Datei (*.html)|*.html"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".html"; r.Add(a);
         a = new WeitergabeArt(); a.Titel = "Bericht (Text)"; a.Kurz = "Für Ticket oder E-Mail"; a.Symbol = "\uE8E4"; a.Datei = File.Exists(txt) ? txt : ""; if (a.Datei.Length == 0 && erg.Bericht.HatText) { LaufBericht b = erg.Bericht; a.Erzeuge = delegate { return b.Rohtext.Replace("\r\n", "\n").Replace("\n", "\r\n"); }; } a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = offen; a.Vorschlag = "Bericht_" + stamm + ".txt"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "Laufdatei"; a.Kurz = "Alles, auch für eine KI"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Eine Datei mit Bericht, Rohdaten und Auftrag für ein KI-Modell. Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, außer die Einstellung dafür war beim Lauf ausgeschaltet."; a.Vorschlag = erg.Ki.Length > 0 && System.IO.Path.GetFileName(erg.Ki).StartsWith("Lauf_", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(erg.Ki) : "KI-Analyse_" + stamm + ".txt"; r.Add(a);
-        a = new WeitergabeArt(); a.Titel = "Lauf als Paket"; a.Kurz = "Für ein anderes Minibench"; a.Symbol = "\uE7B8"; a.Datei = erg.Eintrag != null && File.Exists(erg.Eintrag.Path) ? erg.Eintrag.Path : Directory.Exists(erg.Ordner) ? erg.Ordner : ""; a.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip"; a.Privat = "Datenbankeintrag und Berichtsordner. " + offen; a.Vorschlag = stamm + ".minibench"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Ergebnisdatei"; a.Kurz = "Vollständig, für KI-Auswertung"; a.Symbol = UI.IcoSearch; a.Datei = File.Exists(erg.Ki) ? erg.Ki : ""; a.Filter = "Textdatei (*.txt)|*.txt"; a.Privat = "Eine Datei mit Bericht, Rohdaten und Auftrag für ein KI-Modell. Namen, Adressen und Seriennummern sind durch Platzhalter ersetzt, sofern die Anonymisierung bei der Prüfung eingeschaltet war."; a.Vorschlag = erg.Ki.Length > 0 && System.IO.Path.GetFileName(erg.Ki).StartsWith("Lauf_", StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(erg.Ki) : "KI-Analyse_" + stamm + ".txt"; r.Add(a);
+        a = new WeitergabeArt(); a.Titel = "Minibench-Paket"; a.Kurz = "Import in eine andere Installation"; a.Symbol = "\uE7B8"; a.Datei = erg.Eintrag != null && File.Exists(erg.Eintrag.Path) ? erg.Eintrag.Path : Directory.Exists(erg.Ordner) ? erg.Ordner : ""; a.Filter = "Minibench-Paket (*.minibench)|*.minibench|ZIP-Archiv (*.zip)|*.zip"; a.Privat = "Datenbankeintrag und Berichtsordner. " + offen; a.Vorschlag = stamm + ".minibench"; r.Add(a);
         return r;
     }
 
@@ -21,12 +21,12 @@ public partial class DiagGui
     internal Form BaueWeitergeben()
     {
         List<WeitergabeArt> arten = Weitergaben(); int wahl = 0; for (int i = arten.Count - 1; i >= 0; i--) if (arten[i].Da) wahl = i;
-        Form f = new Form(); f.Text = "Lauf weitergeben"; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.CenterParent; f.Font = new Font("Segoe UI", UI.SchriftText); f.ClientSize = new Size(UI.S(800), UI.S(448));
-        Leinwand l = new Leinwand(); l.Name = "Weitergeben"; l.BackColor = UI.Bg; l.Tipp = tip; l.AccessibleName = "Art der Weitergabe"; l.Bounds = new Rectangle(0, 0, f.ClientSize.Width, UI.S(384));
+        Form f = new Form(); f.Text = "Prüfung exportieren"; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.CenterParent; f.Font = new Font("Segoe UI", UI.SchriftText); f.ClientSize = new Size(UI.S(800), UI.S(448));
+        Leinwand l = new Leinwand(); l.Name = "Weitergeben"; l.BackColor = UI.Bg; l.Tipp = tip; l.AccessibleName = "Exportformat"; l.Bounds = new Rectangle(0, 0, f.ClientSize.Width, UI.S(384));
         Panel rand = new Panel(); rand.Bounds = new Rectangle(0, l.Bottom, UI.S(270), f.ClientSize.Height - l.Bottom);     // linke Spalte neben den Knöpfen
-        Tip(l, "Art der Weitergabe wählen.");
+        Tip(l, "Exportformat wählen.");
         Button zu = UI.Secondary("Abbrechen"), auf = UI.Secondary("Im Browser öffnen"), sp = UI.Primary("Speichern unter ..."); zu.DialogResult = DialogResult.Cancel; f.CancelButton = zu;
-        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert die gewählte Fassung an einem Ort deiner Wahl. Die Laufdatei bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
+        Tip(zu, "Schließt den Dialog, ohne etwas zu speichern."); Tip(sp, "Speichert das gewählte Format an einem frei wählbaren Ort. Die Ergebnisdatei bleibt im Berichtsordner."); Tip(auf, "Öffnet die Datei ohne Kopie.");
         Action knoepfe = delegate
         {
             WeitergabeArt a = arten[wahl]; auf.Text = wahl == 0 ? "Im Browser öffnen" : wahl == 3 ? "Ordner öffnen" : "Öffnen"; auf.Enabled = a.Da && (wahl != 3 || Directory.Exists(erg.Ordner)); sp.Enabled = a.Da; int x = f.ClientSize.Width - UI.S(24), y = UI.S(396);
@@ -35,12 +35,12 @@ public partial class DiagGui
         l.Zeichner = delegate(Leinwand z, Graphics g, int w)
         {
             int vw = UI.S(270), h = UI.S(384); Mal.Flaeche(g, new Rectangle(0, 0, vw, h), Mal.Grund, 0); MaleVorschau(g, new Rectangle(UI.S(36), UI.S(30), vw - UI.S(72), UI.S(270)), wahl); Mal.Zeile(g, "Schema: " + arten[wahl].Titel, Mal.F(9f, false), UI.Muted, new Rectangle(0, UI.S(312), vw, UI.S(20)), 0);
-            int x = vw + UI.S(26), b = w - x - UI.S(26), y = UI.S(22); y += Mal.Absatz(g, "Lauf weitergeben", Mal.F(14f, true), UI.Text, x, y, b, 1); Mal.Zeile(g, erg.Name + ", " + DatumKurz(erg.Datum), Mal.F(9.5f, false), UI.Muted, new Rectangle(x, y, b, UI.S(22)), -1); y += UI.S(34); int gap = UI.S(12), kw = (b - gap) / 2, kh = UI.S(104);
+            int x = vw + UI.S(26), b = w - x - UI.S(26), y = UI.S(22); y += Mal.Absatz(g, "Prüfung exportieren", Mal.F(14f, true), UI.Text, x, y, b, 1); Mal.Zeile(g, erg.Name + ", " + DatumKurz(erg.Datum), Mal.F(9.5f, false), UI.Muted, new Rectangle(x, y, b, UI.S(22)), -1); y += UI.S(34); int gap = UI.S(12), kw = (b - gap) / 2, kh = UI.S(104);
             for (int i = 0; i < arten.Count; i++)
             {
                 WeitergabeArt a = arten[i]; Rectangle r = new Rectangle(x + (i % 2) * (kw + gap), y + (i / 2) * (kh + gap), kw, kh); bool an = i == wahl; Mal.Flaeche(g, r, an ? UI.AccentSoft : UI.Panel, 10); Mal.Rand(g, r, an ? UI.Accent : UI.Line, 10, an ? UI.SF(2f) : 1f); Color c = a.Da ? UI.Accent : UI.Muted;
                 Mal.Symbol(g, a.Symbol, 15f, c, new Rectangle(r.X + UI.S(14), r.Y + UI.S(12), UI.S(26), UI.S(26))); Rectangle k = new Rectangle(r.Right - UI.S(30), r.Y + UI.S(14), UI.S(16), UI.S(16)); using (Pen p = new Pen(an ? UI.Accent : UI.Muted, UI.SF(1.5f))) g.DrawEllipse(p, k); if (an) Mal.Flaeche(g, Rectangle.Inflate(k, -UI.S(4), -UI.S(4)), UI.Accent, 20);
-                Mal.Zeile(g, a.Titel, Mal.F(10f, true), a.Da ? UI.Text : UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(46), kw - UI.S(28), UI.S(22)), -1); Mal.Zeile(g, a.Da ? a.Kurz : "für diesen Lauf nicht vorhanden", Mal.F(9f, false), UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(68), kw - UI.S(28), UI.S(20)), -1);
+                Mal.Zeile(g, a.Titel, Mal.F(10f, true), a.Da ? UI.Text : UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(46), kw - UI.S(28), UI.S(22)), -1); Mal.Zeile(g, a.Da ? a.Kurz : "für diese Prüfung nicht vorhanden", Mal.F(9f, false), UI.Muted, new Rectangle(r.X + UI.S(16), r.Y + UI.S(68), kw - UI.S(28), UI.S(20)), -1);
                 int ziel = i; Leinwand.Feld t = z.Treffer(r, "Art " + i, a.Titel + ". " + a.Privat, a.Da ? (Action)delegate { wahl = ziel; z.Neu(); knoepfe(); } : null); t.Radius = 10;
             }
             y += 2 * kh + gap + UI.S(14); Mal.Absatz(g, arten[wahl].Privat, Mal.F(9f, false), UI.Text, x, y, b, 3); return h;
@@ -59,13 +59,13 @@ public partial class DiagGui
             if (paket)
             {
                 f.Cursor = Cursors.WaitCursor; List<string> zeilen; string res = ""; try { res = RunHelper("-ExportLauf " + Q(a.Datei) + " -ExportZiel " + Q(d.FileName), out zeilen); } finally { f.Cursor = Cursors.Default; }
-                UI.Hinweis(zeilen.Count > 0 ? String.Join("\r\n", zeilen.ToArray()) : res.StartsWith("1") ? "Paket gespeichert." : "Das Paket konnte nicht gespeichert werden.", "Lauf weitergeben", f); return res.StartsWith("1");
+                UI.Hinweis(zeilen.Count > 0 ? String.Join("\r\n", zeilen.ToArray()) : res.StartsWith("1") ? "Paket gespeichert." : "Das Paket konnte nicht gespeichert werden.", "Prüfung exportieren", f); return res.StartsWith("1");
             }
-            if (a.Datei.Length == 0) { try { File.WriteAllText(d.FileName, a.Erzeuge(), new UTF8Encoding(true)); return true; } catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; } }
+            if (a.Datei.Length == 0) { try { File.WriteAllText(d.FileName, a.Erzeuge(), new UTF8Encoding(true)); return true; } catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Prüfung exportieren", f); return false; } }
             // Speichern über das Original im Berichtsordner würde es nur mit sich selbst überschreiben
             if (String.Equals(System.IO.Path.GetFullPath(d.FileName), System.IO.Path.GetFullPath(a.Datei), StringComparison.OrdinalIgnoreCase)) return true;
             try { File.Copy(a.Datei, d.FileName, true); return true; }
-            catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Lauf weitergeben", f); return false; }
+            catch (Exception ex) { UI.Hinweis("Speichern nicht möglich: " + ex.Message, "Prüfung exportieren", f); return false; }
         }
     }
 
@@ -73,7 +73,7 @@ public partial class DiagGui
     string SchreibeAnsicht(string name, string inhalt)
     {
         try { string o = System.IO.Path.Combine(System.IO.Path.Combine(dataDir, "Cache"), "Ansicht"); Directory.CreateDirectory(o); string f = System.IO.Path.Combine(o, name); File.WriteAllText(f, inhalt, new UTF8Encoding(true)); return f; }
-        catch (Exception ex) { UI.Hinweis("Die Ansicht konnte nicht erstellt werden: " + ex.Message, "Lauf weitergeben", this); return ""; }
+        catch (Exception ex) { UI.Hinweis("Die Ansicht konnte nicht erstellt werden: " + ex.Message, "Prüfung exportieren", this); return ""; }
     }
 
     // Schematische Vorschau der Datei (kein Inhalt des Laufs)
@@ -83,7 +83,7 @@ public partial class DiagGui
         if (art == 3)
         {
             Rectangle k = new Rectangle(r.X + r.Width / 4, r.Y + r.Height / 4, r.Width / 2, r.Height * 2 / 5); Mal.Flaeche(g, k, Color.FromArgb(214, 178, 122), 4); Mal.Flaeche(g, new Rectangle(k.X, k.Y, k.Width, k.Height / 4), Color.FromArgb(190, 150, 92), 4); Mal.Flaeche(g, new Rectangle(k.X + k.Width / 2 - k.Width / 14, k.Y, k.Width / 7, k.Height / 2), Color.FromArgb(240, 226, 196), 2);
-            Mal.Zeile(g, "Laufdatei und", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Datenbankeintrag", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
+            Mal.Zeile(g, "Ergebnisdatei und", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(14), r.Width, UI.S(16)), 0); Mal.Zeile(g, "Datenbankeintrag", Mal.F(8f, false), dunkel, new Rectangle(r.X, k.Bottom + UI.S(30), r.Width, UI.S(16)), 0); return;
         }
         double[] zl = new double[] { 1, 0.82, 0.93, 0.66, 1, 0.76, 0.9, 0.58, 0.97, 0.7, 0.88, 0.8, 0.95, 0.62 }; int zh = UI.S(5), za = UI.S(14);
         if (art == 0)

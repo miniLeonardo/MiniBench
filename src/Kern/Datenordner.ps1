@@ -204,14 +204,14 @@ function Restore-StaleWorkDirs([string]$Fallback = '') {
                     else {
                         Compress-Archive -Path (Join-Path $raw '*') -DestinationPath $zip -Force -ErrorAction Stop
                         $safe = (Test-Path -LiteralPath $zip)
-                        $msg = ('Rohdaten eines abgebrochenen Laufs gesichert nach {0}{1}' -f $zip, $(if ($dest -ne $tgt) { ' (ursprünglicher Berichtsordner {0} nicht erreichbar)' -f $tgt } else { '' }))
+                        $msg = ('Rohdaten einer abgebrochenen Prüfung gesichert nach {0}{1}' -f $zip, $(if ($dest -ne $tgt) { ' (ursprünglicher Berichtsordner {0} nicht erreichbar)' -f $tgt } else { '' }))
                     }
                 } else { $msg = 'kein Berichtsordner erreichbar' }
             }
         } catch { $safe = $false; $msg = ('Sichern fehlgeschlagen: {0}' -f $_.Exception.Message) }
-        if (-not $safe) { $out.Add(('Arbeitsordner eines abgebrochenen Laufs behalten, weil seine Rohdaten nicht gesichert sind (nicht entfernbar ohne Datenverlust): {0} ({1})' -f $d.FullName, $msg)); continue }
-        try { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop; $out.Add(('Arbeitsordner eines abgebrochenen Laufs entfernt: {0}{1}' -f $d.FullName, $(if ($msg) { ' (' + $msg + ')' } else { '' }))) }
-        catch { $out.Add(('Arbeitsordner eines abgebrochenen Laufs nicht entfernbar: {0} ({1})' -f $d.FullName, $_.Exception.Message)) }
+        if (-not $safe) { $out.Add(('Arbeitsordner einer abgebrochenen Prüfung behalten, weil seine Rohdaten nicht gesichert sind (nicht entfernbar ohne Datenverlust): {0} ({1})' -f $d.FullName, $msg)); continue }
+        try { Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction Stop; $out.Add(('Arbeitsordner einer abgebrochenen Prüfung entfernt: {0}{1}' -f $d.FullName, $(if ($msg) { ' (' + $msg + ')' } else { '' }))) }
+        catch { $out.Add(('Arbeitsordner einer abgebrochenen Prüfung nicht entfernbar: {0} ({1})' -f $d.FullName, $_.Exception.Message)) }
     }
     return $out.ToArray()
 }

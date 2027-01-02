@@ -228,7 +228,7 @@ public partial class DiagGui
 
     Control BuildUmzugPage()
     {
-        FlowLayoutPanel f = Page("System-Umzug & Neuinstallation", "Sichert pers\u00F6nliche Dateien, Desktop-Layout und Programme vor einer Neuinstallation und stellt sie mit 1 Klick wieder her.", -1);
+        FlowLayoutPanel f = Page("System-Umzug & Neuinstallation", "Sichert persönliche Dateien, Desktop-Layout und Programmprofile vor einer Neuinstallation und erstellt ein Skript zur Wiederherstellung.", -1);
         umzugSeite = NeueModulSeite(f);
 
         // 1. Umfang, links: Benutzer-Bibliotheken (Größe je Ordner nach dem Schnell-Scan)
@@ -289,9 +289,9 @@ public partial class DiagGui
             if (!zWlanClear.Checked) return;
             DialogResult dr = MessageBox.Show(this,
                 "Sicherheits-Warnung:\r\n\r\n" +
-                "Wenn Sie diese Option aktivieren, werden alle gespeicherten WLAN-Passw\u00F6rter unverschl\u00FCsselt im Klartext in den exportierten XML-Dateien auf dem Zielmedium gespeichert.\r\n\r\n" +
+                "Mit dieser Option werden alle gespeicherten WLAN-Passwörter unverschlüsselt im Klartext in den exportierten XML-Dateien auf dem Zielmedium gespeichert.\r\n\r\n" +
                 "Jeder mit Zugriff auf das Zielmedium kann diese Passw\u00F6rter einsehen.\r\n\r\n" +
-                "M\u00F6chten Sie WLAN-Passw\u00F6rter wirklich im Klartext sichern?",
+                "WLAN-Passwörter im Klartext sichern?",
                 "WLAN-Passw\u00F6rter im Klartext sichern",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning);
@@ -308,7 +308,7 @@ public partial class DiagGui
         ZeilenKarte kZiel = umzugSeite.Karte("Zielmedium", false);
         DarkComboBox cmbDest = new DarkComboBox();
         cmbDest.Margin = new Padding(0, 0, 0, UI.S(8));
-        Tip(cmbDest, "W\u00E4hlen Sie das Ziellaufwerk oder die Netzwerkfreigabe f\u00FCr die Sicherung aus.");
+        Tip(cmbDest, "Ziellaufwerk oder Netzwerkfreigabe für die Sicherung wählen.");
         kZiel.Zeile(cmbDest);
 
         Button btnBrowse = UI.Secondary("Durchsuchen \u2026");
@@ -342,7 +342,7 @@ public partial class DiagGui
         btnStartUmzug.Font = new Font("Segoe UI Semibold", 10f);
         btnStartUmzug.Padding = new Padding(UI.S(14), UI.S(4), UI.S(14), UI.S(4));
         btnStartUmzug.Margin = new Padding(0, 0, UI.S(8), 0);
-        Tip(btnStartUmzug, "Startet die Erstellung der System-Umzug-Sicherung und des autarken Wiederherstellungsskripts auf dem gew\u00E4hlten Zielmedium.");
+        Tip(btnStartUmzug, "Erstellt die Sicherung und das Wiederherstellungsskript auf dem gewählten Zielmedium.");
         Button btnStartScan = UI.Secondary("Schnell-Scan");
         btnStartScan.Margin = new Padding(0);
         btnStartScan.Padding = new Padding(UI.S(12), UI.S(4), UI.S(12), UI.S(4));
@@ -355,7 +355,7 @@ public partial class DiagGui
         lblScanInfo.Margin = new Padding(0, 0, 0, UI.S(4));
         Tip(lblScanInfo, "Status des Vorab-Scans der installierten Anwendungen und Verzeichnisse.");
         kSich.Frei(lblScanInfo);
-        Label hSich = Lbl("Alle gew\u00E4hlten Daten und Profile werden in ein autarkes 1-Klick-Wiederherstellungspaket gespiegelt.", 8.5f, false, UI.Muted);
+        Label hSich = Lbl("Alle gewählten Daten und Profile werden in ein eigenständiges Wiederherstellungspaket kopiert.", 8.5f, false, UI.Muted);
         hSich.Margin = new Padding(0, 0, 0, UI.S(2));
         kSich.Frei(hSich);
 
@@ -462,7 +462,7 @@ public partial class DiagGui
             if (cmbDest.Items.Count > 0) cmbDest.SelectedIndex = 0;
             else
             {
-                cmbDest.Items.Add("Kein Wechsellaufwerk gefunden (bitte USB-Stick einstecken oder Durchsuchen)");
+                cmbDest.Items.Add("Kein Wechsellaufwerk gefunden (USB-Stick anschließen oder Durchsuchen wählen)");
                 destPaths.Add("");
                 destFs.Add("");
                 destFree.Add(0);
@@ -637,7 +637,7 @@ public partial class DiagGui
                 lblScanInfo.Text = "Scan wird abgebrochen ...";
                 return;
             }
-            if (running) { UI.Hinweis("W\u00E4hrend eines Laufs startet kein Schnell-Scan.", "System-Umzug", this); return; }
+            if (running) { UI.Hinweis("W\u00E4hrend einer Prüfung startet kein Schnell-Scan.", "System-Umzug", this); return; }
             if (HintergrundBelegt("Der Schnell-Scan")) return;
             HintergrundArbeit arbeit = HintergrundBeginnen("Der Schnell-Scan des System-Umzugs");
             if (arbeit == null) return;
@@ -677,7 +677,7 @@ public partial class DiagGui
         btnBrowse.Click += delegate {
             using (FolderBrowserDialog fbd = new FolderBrowserDialog())
             {
-                fbd.Description = "W\u00E4hlen Sie das Zielverzeichnis f\u00FCr die System-Umzug-Sicherung:";
+                fbd.Description = "Zielverzeichnis für die Sicherung des System-Umzugs wählen:";
                 if (fbd.ShowDialog(this) == DialogResult.OK && !String.IsNullOrEmpty(fbd.SelectedPath))
                 {
                     string p = fbd.SelectedPath;
@@ -710,12 +710,12 @@ public partial class DiagGui
         };
 
         btnStartUmzug.Click += delegate {
-            if (running) { UI.Hinweis("Während eines Laufs startet keine Sicherung.", "System-Umzug", this); return; }
+            if (running) { UI.Hinweis("Während einer Prüfung startet keine Sicherung.", "System-Umzug", this); return; }
             if (HintergrundBelegt("Die Sicherung")) return;
             int selIdx = cmbDest.SelectedIndex;
             if (selIdx < 0 || selIdx >= destPaths.Count || String.IsNullOrEmpty(destPaths[selIdx]))
             {
-                MessageBox.Show(this, "Bitte w\u00E4hlen Sie ein g\u00FCltiges Zielmedium aus.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Ein gültiges Zielmedium auswählen.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             string targetPath = destPaths[selIdx];
@@ -750,18 +750,18 @@ public partial class DiagGui
             // Sicherung startete dann auch ganz ohne Auswahl)
             if (scopes.Count == 0 && chosenCustom.Count == 0)
             {
-                MessageBox.Show(this, "Bitte w\u00E4hlen Sie mindestens eine Sicherungskomponente aus.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Mindestens eine Sicherungskomponente auswählen.", "System-Umzug", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
             string scopeStr = String.Join(",", scopes.ToArray());
             string customStr = String.Join(";", chosenCustom.ToArray());
 
-            string prompt = "Soll die Sicherung auf das folgende Zielmedium gestartet werden?\r\n\r\n" +
+            string prompt = "Sicherung auf das folgende Zielmedium starten?\r\n\r\n" +
                             "Ziel: " + targetPath + "\r\n" +
                             "Umfang: " + (scopes.Count > 0 ? String.Join(", ", scopes.ToArray()) : "keine") + "\r\n" +
                             (chosenCustom.Count > 0 ? "Zusatzordner: " + chosenCustom.Count + " Ordner\r\n" : "") +
-                            "\r\nEs wird ein autarkes Wiederherstellungspaket (Wiederherstellen.cmd) erzeugt.";
+                            "\r\nEs wird ein eigenständiges Wiederherstellungspaket (Wiederherstellen.cmd) erstellt.";
 
             if (MessageBox.Show(this, prompt, "System-Umzug starten", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             if (running || HintergrundBelegt("Die Sicherung")) return;
@@ -913,8 +913,8 @@ public partial class DiagGui
 
                             string okMsg = "Die System-Umzug-Sicherung wurde erfolgreich erstellt:\r\n\r\n" +
                                            createdPath + "\r\n\r\n" +
-                                           "Auf dem neu installierten Windows-PC einfach die Datei\r\n'Wiederherstellen.cmd' im Sicherungsordner als Administrator starten.\r\n\r\n" +
-                                           "M\u00F6chten Sie den Sicherungsordner jetzt im Explorer \u00F6ffnen?";
+                                           "Zur Wiederherstellung auf dem neu installierten PC die Datei\r\n'Wiederherstellen.cmd' im Sicherungsordner als Administrator starten.\r\n\r\n" +
+                                           "Sicherungsordner jetzt im Explorer öffnen?";
                             if (MessageBox.Show(this, okMsg, "System-Umzug abgeschlossen", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                             {
                                 if (!String.IsNullOrEmpty(createdPath) && Directory.Exists(createdPath))

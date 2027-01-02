@@ -79,7 +79,7 @@ function Get-KiPrompt {
     $text = @'
 AUFTRAG AN DIE KI (bitte zuerst lesen)
 
-Du bist ein erfahrener Windows- und PC-Hardware-Techniker. Diese Datei enthält Bericht und Rohdaten eines Laufs des Werkzeugs Leos Minibench auf einem Windows-PC. Werte alles gründlich aus, finde die Ursachen von Problemen und zeige, wie sie sich beheben lassen.
+Du bist ein erfahrener Windows- und PC-Hardware-Techniker. Diese Datei enthält Bericht und Rohdaten einer Prüfung des Werkzeugs Leos Minibench auf einem Windows-PC. Werte alles gründlich aus, finde die Ursachen von Problemen und zeige, wie sie sich beheben lassen.
 
 Vorgehen
 1. Lies zuerst ÜBERBLICK, BEFUNDE und TESTERGEBNISSE, danach Details und Rohdaten.
@@ -115,7 +115,7 @@ Hinweise zu den Daten
 3a. Ein Treiber-Reset (TDR, Ereignis 4101 Display oder DXGI_ERROR_DEVICE_REMOVED/HUNG) und Bildfehler (Prüfbild weicht vom Referenzbild ab) unter Last sind ernste Stabilitätszeichen der Grafik (Treiber, Übertaktung, Temperatur, Netzteil, Defekt). Ein Abfall der Bilder/s über die Dauer des Lasttests deutet auf Drosselung.
 3b. Sensoren während des Benchmarks (ab v2.7) zeigen je Abschnitt Höchstwerte unter kurzer Last. Liegt die CPU dabei an TjMax, können die Prozessorwerte durch Drosselung niedriger sein; einen Drosselnachweis liefert nur der Lasttest. Lasttestergebnisse (Rechendurchläufe, Unterbrechungen) sind erst ab v2.67 untereinander vergleichbar; das Rechenwerk des Benchmarks ist seit 2.6 unverändert.
 3b. "Unterbrechungen der Last" (ab v2.66) misst, wie oft das Messprogramm selbst kurz stand (Speicherbereinigung von .NET, Treiber, Systemlatenz). Einbrüche der Bilder/s oder der CPU-Auslastung zur selben Zeit sind dann kein Hardwarefehler.
-4. Der RAM-Test unter Windows erreicht nicht jeden Speicherbereich. Ein fehlerfreier Lauf schließt RAM-Fehler nicht aus.
+4. Der RAM-Test unter Windows erreicht nicht jeden Speicherbereich. Eine fehlerfreie Prüfung schließt RAM-Fehler nicht aus.
 5. Kernel-Power 41 ohne Bluescreen-Code heißt nur, dass Windows nicht sauber beendet wurde. Der Bericht ordnet jedes Ereignis anhand des letzten Ereignisses vor dem Neustart ein (Betrieb, Standby, Herunterfahren, Ein/Aus-Taste).
 6. Datenträgernummern in Ereignissen gelten für den Zeitpunkt des Ereignisses und können sich seitdem geändert haben.
 7. Index 100 entspricht dem typischen Wert der Hardwareklasse. Referenz 100 % ist das angegebene Referenzsystem.
@@ -135,9 +135,9 @@ function New-Laufdatei {
     $add = { param([string]$t) [void]$sb.AppendLine($t) }
     $head = { param([string]$t) [void]$sb.AppendLine(''); [void]$sb.AppendLine($line); [void]$sb.AppendLine('#  ' + $t); [void]$sb.AppendLine($line) }
     & $add $line
-    & $add ('#  LEOS MINIBENCH {0}: ERGEBNIS EINES LAUFS{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
+    & $add ('#  LEOS MINIBENCH {0}: ERGEBNIS EINER PRÜFUNG{1}' -f $ScriptVersion, $(if ($Compact) { ' (KURZFASSUNG OHNE ROHDATEN)' } else { '' }))
     & $add $line
-    & $add 'Diese Datei enthält alles, was der Lauf ergeben hat. Leos Minibench zeigt sie auf der Seite Ergebnisse; für eine zweite Meinung lässt sie sich unverändert in ein KI-Modell hochladen.'
+    & $add 'Diese Datei enthält alles, was die Prüfung ergeben hat. Leos Minibench zeigt sie auf der Seite Ergebnisse; für eine zweite Meinung lässt sie sich unverändert in ein KI-Modell hochladen.'
     & $add ('Namen und Seriennummern: {0}' -f $(if ($KiOhneAnonymisierung) { 'im Klartext' } else { 'durch Platzhalter ersetzt (Zuordnung nur in der Datenbank von Leos Minibench)' }))
     & $add ''
     & $add (Get-KiPrompt)
@@ -148,7 +148,7 @@ function New-Laufdatei {
     & $add ('Ergebnis              : {0} kritisch, {1} Warnungen, {2} Hinweise' -f $NK, $NW, $NI)
     if (Get-Command Get-RunRisk -ErrorAction SilentlyContinue) { & $add ('Risikostufe           : {0}' -f (Get-RiskLabel (Get-RunRisk))) }
     if ($script:FastMode) { & $add ('Ablauf                : schneller Modus, parallel liefen {0}' -f $(if ($script:BgJobs.Count) { (@($script:BgJobs.Values | ForEach-Object { '{0} ({1})' -f $_.Titel, $(if ($_.Start -and $_.Ende) { '{0:mm\:ss}' -f ($_.Ende - $_.Start) } else { $_.Status }) })) -join ', ' } else { 'keine Prüfungen (nichts Parallelisierbares gewählt)' })) }
-    if ($ModDiag -and -not $AnalyzeLastRun -and $script:DiagKeys) { & $add ('Prüfungen             : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')) }
+    if ($ModDiag -and -not $AnalyzeLastRun -and $script:DiagKeys) { & $add ('Prüfpunkte            : {0}' -f ((@($script:DiagKeys | ForEach-Object { '{0} {1}' -f $_, $(if ($script:Opt[$_]) { 'ja' } else { 'nein' }) })) -join ', ')) }
     if ($script:AblaufAkkubetrieb) { & $add 'Akkubetrieb           : Benchmark im Akkubetrieb, Werte niedriger und nicht vergleichbar' }
     if ($script:Stability) { & $add ('Zuverlässigkeit       : {0}{1}' -f $script:Stability.Text, $(if ($script:Stability.Ursachen.Count) { '; ' + ($script:Stability.Ursachen -join ', ') } else { '' })) }
     $pProf = if (Get-Command Get-SystemPowerProfile -ErrorAction SilentlyContinue) { Get-SystemPowerProfile } else { $null }
@@ -214,8 +214,8 @@ function New-Laufdatei {
 
     $comp = if (Get-Command 'Get-DeviceRunComparison' -ErrorAction SilentlyContinue) { Get-DeviceRunComparison } else { $null }
     if ($comp -and $comp.HasHistory) {
-        & $head 'GERÄTE-VERLAUF (Seit dem letzten Lauf)'
-        & $add ('Voriger Lauf         : {0} ({1:N0} Tage her)' -f $comp.PrevDate, $comp.TimeSpanDays)
+        & $head 'GERÄTE-VERLAUF (Seit der letzten Prüfung)'
+        & $add ('Vorige Prüfung       : {0} ({1:N0} Tage her)' -f $comp.PrevDate, $comp.TimeSpanDays)
         if ($comp.InventoryChanges.Count) {
             & $add ('Inventar-Änderungen  : {0}' -f (($comp.InventoryChanges | ForEach-Object { $_.Text -replace '&rarr;', '->' -replace '<[^>]+>', '' }) -join '; '))
         } else {
@@ -231,7 +231,7 @@ function New-Laufdatei {
             & $add ('SSD-Lebensdauer      : {0}' -f $comp.SsdWear.ProjectionText)
         }
         if ($comp.TrendFindings.Count) {
-            & $add 'Trend-Befunde (ab 3 Läufen):'
+            & $add 'Trend-Befunde (ab 3 Prüfungen):'
             foreach ($f in $comp.TrendFindings) {
                 & $add ('  [{0}] {1}: {2}' -f $f.Level, $f.Area, $f.Text)
             }
@@ -240,10 +240,10 @@ function New-Laufdatei {
 
     if ($script:BenchResults.Count -or $script:BenchDisks.Count) {
         & $head 'BENCHMARK'
-        & $add $(if ($script:RefSavedNow -and -not (Test-HasReference)) { 'Dieser Lauf wurde als Referenz gespeichert (ab dem nächsten Lauf 100 %)' }
-            elseif ($script:RefSavedNow) { 'Referenz 100 % = {0}; dieser Lauf wurde als neue Referenz gespeichert (gilt ab dem nächsten Lauf)' -f $script:Ref.Name } elseif (Test-HasReference) { 'Referenz 100 % = {0}' -f $script:Ref.Name } else { 'Keine Referenz festgelegt (Prozentwerte entfallen)' })
+        & $add $(if ($script:RefSavedNow -and -not (Test-HasReference)) { 'Diese Prüfung wurde als Referenz gespeichert (ab der nächsten Prüfung 100 %)' }
+            elseif ($script:RefSavedNow) { 'Referenz 100 % = {0}; diese Prüfung wurde als neue Referenz gespeichert (gilt ab der nächsten Prüfung)' -f $script:Ref.Name } elseif (Test-HasReference) { 'Referenz 100 % = {0}' -f $script:Ref.Name } else { 'Keine Referenz festgelegt (Prozentwerte entfallen)' })
         if ($script:BenchRefSummary) { & $add $script:BenchRefSummary }
-        & $add 'Gruppe;Messung;Wert;Einheit;Index;Status;Referenz;Vergleich frühere Läufe;Hinweis'
+        & $add 'Gruppe;Messung;Wert;Einheit;Index;Status;Referenz;Vergleich frühere Prüfungen;Hinweis'
         foreach ($b in $script:BenchResults) { & $add (('{0};{1};{2};{3};{4};{5};{6};{7};{8}' -f $b.Gruppe, $b.Messung, ([math]::Round([double]$b.Wert, 2)).ToString($script:Inv), $b.Einheit, $b.Index, $b.Status, $b.Referenz, $b.Vergleich, $b.Hinweis)) }
         if (@($script:BenchRefRows).Count) {
             & $add ''
@@ -360,7 +360,7 @@ function New-Laufdatei {
                 'Software.csv'   { $max = 60000 }
             }
             $left = $RawBudget - $used
-            if (-not $istFest -and $left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der Laufdatei)' -f $f.Name); continue }
+            if (-not $istFest -and $left -le 2000) { & $add ''; & $add ('--- {0}: ausgelassen (Größenbegrenzung der Ergebnisdatei)' -f $f.Name); continue }
             if (-not $istFest) { $max = [math]::Min($max, $left) }
             $note = ''
             if ($raw.Length -gt $max) { $note = (' [gekürzt auf {0:N0} von {1:N0} Zeichen]' -f $max, $raw.Length); $raw = $raw.Substring(0, $max) }

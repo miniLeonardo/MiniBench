@@ -441,3 +441,12 @@ Describe 'Bauen.cmd: Archiv des vorigen Builds (ab v4.11)' {
         Test-Path -LiteralPath (Join-Path $build 'LeosMinibench.ps1') | Should -BeTrue
     }
 }
+
+Describe 'Bezeichnungen (ab v4.26)' {
+    It 'Überschriften in Großbuchstaben nennen die Prüfung, nicht den Lauf' {
+        foreach ($d in 'Bericht\KI-Datei.ps1', 'Kern\Checkpoints_Absturzanalyse.ps1', 'Oberflaeche\DiagGui_Ablauf.cs') {
+            (Get-SrcText ($d -replace '\\', '/')) | Should -Not -CMatch '(EINES LAUFS|LAUF OHNE|DIAGNOSELAUF|DES LAUFS)' -Because $d
+        }
+        (Get-SrcText 'Bericht/KI-Datei.ps1') | Should -CMatch 'ERGEBNIS EINER PRÜFUNG'
+    }
+}

@@ -105,7 +105,7 @@ public partial class DiagGui
         lblTitle.Margin = new Padding(0, 0, 0, UI.S(6));
         leftHead.Controls.Add(lblTitle);
 
-        Label lblDesc = Lbl("Prüft, misst und pflegt diesen PC. Wähle unten eine Aufgabe oder links einen oder mehrere Abläufe und starte unten rechts. Am Ende steht ein Bericht mit allen Befunden.", 9.25f, false, UI.Muted);
+        Label lblDesc = Lbl("Diagnose, Leistungsmessung und Wartung für diesen PC. Unten eine Aufgabe oder links einzelne Module wählen und die Prüfung unten rechts starten. Das Ergebnis enthält alle Befunde und Messwerte.", 9.25f, false, UI.Muted);
         lblDesc.MaximumSize = new Size(UI.S(760), 0);
         lblDesc.Margin = new Padding(0, 0, 0, UI.S(10));
         leftHead.Controls.Add(lblDesc);
@@ -117,22 +117,22 @@ public partial class DiagGui
         statusRow.Margin = new Padding(0);
 
         Label dot1 = Lbl("● ", 9f, true, UI.Ok); dot1.Margin = new Padding(0);
-        Label txt1 = Lbl("Prüfungen lesen nur   ", 8.75f, false, UI.Muted); txt1.Margin = new Padding(0);
+        Label txt1 = Lbl("Diagnose liest nur   ", 8.75f, false, UI.Muted); txt1.Margin = new Padding(0);
         Label dot2 = Lbl("● ", 9f, true, UI.Warn); dot2.Margin = new Padding(UI.S(8), 0, 0, 0);
-        Label txt2 = Lbl("Änderungen sind gekennzeichnet und umkehrbar", 8.75f, false, UI.Muted); txt2.Margin = new Padding(0);
+        Label txt2 = Lbl("Änderungen sind gekennzeichnet und protokolliert", 8.75f, false, UI.Muted); txt2.Margin = new Padding(0);
         Tip(dot1, "Diagnose und Benchmark lesen nur Systemeigenschaften und verändern keine Einstellungen.");
         Tip(txt1, "Diagnose und Benchmark lesen nur Systemeigenschaften und verändern keine Einstellungen.");
-        Tip(dot2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und lassen sich rückgängig machen.");
-        Tip(txt2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und lassen sich rückgängig machen.");
+        Tip(dot2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und werden protokolliert. Einstellungen lassen sich einzeln zurücknehmen, Eingriffe sichert der Wiederherstellungspunkt ab.");
+        Tip(txt2, "Wartungs- und Optimierungsmaßnahmen sind gekennzeichnet und werden protokolliert. Einstellungen lassen sich einzeln zurücknehmen, Eingriffe sichert der Wiederherstellungspunkt ab.");
         statusRow.Controls.Add(dot1); statusRow.Controls.Add(txt1); statusRow.Controls.Add(dot2); statusRow.Controls.Add(txt2);
         leftHead.Controls.Add(statusRow);
         p.Controls.Add(leftHead);
         startPc = StartPcKarte(null); p.Controls.Add(startPc);
 
         // 2. Aufgabenkarten
-        Label lblStartHead = Lbl("Womit möchtest du anfangen?", 11.5f, true, UI.Text);
+        Label lblStartHead = Lbl("Aufgabe wählen", 11.5f, true, UI.Text);
         lblStartHead.Margin = new Padding(0, UI.S(4), 0, UI.S(8));
-        Tip(lblStartHead, "Wähle eine Aufgabe oder hake links Module an.");
+        Tip(lblStartHead, "Eine Aufgabe wählen oder links einzelne Module auswählen.");
         p.Controls.Add(lblStartHead);
 
         TableLayoutPanel tasksGrid = new TableLayoutPanel();
@@ -147,25 +147,25 @@ public partial class DiagGui
         tasksGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
         tasksGrid.Margin = new Padding(0, 0, 0, UI.S(16));
 
-        StartTaskCard c1 = new StartTaskCard("PC durchchecken", "Hardware, Treiber, Leistung und Stabilität prüfen. Ergebnis ist ein ausführlicher Bericht.", "Diagnose, Bench., Last.", "Lesen", "ok", UI.IcoDiag, true);
+        StartTaskCard c1 = new StartTaskCard("PC prüfen", "Hardware, Treiber, Leistung und Stabilität prüfen. Ergebnis ist ein ausführlicher Bericht.", "Diagnose, Bench., Last.", "Lesen", "ok", UI.IcoDiag, true);
         c1.Dock = DockStyle.Fill; c1.Margin = new Padding(0, 0, UI.S(10), 0);
         Tip(c1, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
-        c1.CardClicked += delegate { SelectTask("PC durchchecken"); };
+        c1.CardClicked += delegate { SelectTask("PC prüfen"); };
 
         StartTaskCard c2 = new StartTaskCard("Leistung messen", "Prozessor, Speicher, Grafik und Laufwerke messen und mit anderen Systemen vergleichen.", "Benchmark · ca. 7 Min.", "Lesen", "ok", UI.IcoSpeed, false);
         c2.Dock = DockStyle.Fill; c2.Margin = new Padding(0, 0, UI.S(10), 0);
         Tip(c2, "Startet den Leistungsbenchmark für CPU, RAM, Grafikkarte und Datenträger.");
         c2.CardClicked += delegate { SelectTask("Leistung messen"); };
 
-        StartTaskCard c3 = new StartTaskCard("Stabilität prüfen", "Volllast mit Temperatur, Takt und Fehlerprüfung. Findet Hitze- und Stabilitätsprobleme.", "Lasttest · ab 2 Min.", "Lesen", "ok", UI.IcoFlame, false);
+        StartTaskCard c3 = new StartTaskCard("Stabilität prüfen", "Volllast mit Temperatur, Takt und Fehlerprüfung. Erkennt Überhitzung und Instabilität.", "Lasttest · ab 2 Min.", "Lesen", "ok", UI.IcoFlame, false);
         c3.Dock = DockStyle.Fill; c3.Margin = new Padding(0, 0, UI.S(10), 0);
         Tip(c3, "Startet den Stabilitätstest unter Volllast zur Erkennung von Überhitzung und Instabilitäten.");
         c3.CardClicked += delegate { SelectTask("Stabilität prüfen"); };
 
-        StartTaskCard c4 = new StartTaskCard("Pflegen und beschleunigen", "Reparieren, aufräumen, Einstellungen verbessern. Jede Änderung lässt sich rückgängig machen.", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, false);
+        StartTaskCard c4 = new StartTaskCard("Warten und optimieren", "Reparieren, bereinigen und Einstellungen optimieren. Jede Änderung wird protokolliert.", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, false);
         c4.Dock = DockStyle.Fill; c4.Margin = new Padding(0);
         Tip(c4, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
-        c4.CardClicked += delegate { SelectTask("Pflegen und beschleunigen"); };
+        c4.CardClicked += delegate { SelectTask("Warten und optimieren"); };
 
         tasksGrid.Controls.Add(c1, 0, 0);
         tasksGrid.Controls.Add(c2, 1, 0);
@@ -185,10 +185,10 @@ public partial class DiagGui
             using (Pen pen = new Pen(UI.Line)) pe.Graphics.DrawPath(pen, path);
         };
 
-        Label lblStpHead = Lbl("So läuft ein Durchgang", 10.5f, true, UI.Text);
+        Label lblStpHead = Lbl("Ablauf einer Prüfung", 10.5f, true, UI.Text);
         lblStpHead.Dock = DockStyle.Top;
         lblStpHead.Height = UI.S(24);
-        Tip(lblStpHead, "Drei einfache Schritte zur Durchführung.");
+        Tip(lblStpHead, "Die drei Schritte einer Prüfung.");
         cardSteps.Controls.Add(lblStpHead);
 
         TableLayoutPanel stepCols = new TableLayoutPanel();
@@ -200,9 +200,9 @@ public partial class DiagGui
         stepCols.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.4f));
 
         string[][] stepData = new string[][] {
-            new string[] { "1", "Ablauf wählen", "Links abhaken, mehrere lassen sich kombinieren. Die Seite daneben zeigt die Optionen." },
-            new string[] { "2", "Starten", "Unten rechts. Die Fußleiste zeigt vorher die Gesamtdauer." },
-            new string[] { "3", "Ergebnis lesen", "Erscheint am Ende hier im Fenster. Befunde sind nach kritisch, Warnung und Hinweis sortiert." }
+            new string[] { "1", "Ablauf wählen", "In der linken Leiste auswählen, mehrere sind kombinierbar. Die zugehörige Seite zeigt die Optionen." },
+            new string[] { "2", "Starten", "Startknopf unten rechts. Die Fußleiste nennt vorab die geschätzte Gesamtdauer." },
+            new string[] { "3", "Ergebnis lesen", "Erscheint nach Abschluss im Programmfenster. Befunde sind nach Dringlichkeit sortiert." }
         };
 
         for (int i = 0; i < 3; i++)
@@ -287,22 +287,22 @@ public partial class DiagGui
             StartTaskRow r = new StartTaskRow(name, unter, stufe, farbe, symbol); r.Dock = DockStyle.Fill; r.Margin = new Padding(platz % 2 == 0 ? 0 : UI.S(12), 0, platz % 2 == 0 ? UI.S(12) : 0, 0);
             Tip(r, tipp); r.RowClicked += delegate { SelectTask(name); }; taskList.Controls.Add(r, platz % 2, platz / 2);
         };
-        aufgabe(0, "PC durchchecken", "Diagnose, Benchmark, Lasttest", "Lesen", "ok", UI.IcoDiag, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
+        aufgabe(0, "PC prüfen", "Diagnose, Benchmark, Lasttest", "Lesen", "ok", UI.IcoDiag, "Startet Diagnose, Benchmark und Lasttest zur vollständigen Überprüfung von Hardware, Leistung und Stabilität.");
         aufgabe(1, "Leistung messen", "Benchmark · ca. 7 Min." + (lastBench.Length > 0 ? " · zuletzt " + lastBench : " · noch nie"), "Lesen", "ok", UI.IcoSpeed, "Startet den Leistungsbenchmark für CPU, RAM, Grafikkarte und Datenträger.");
         aufgabe(2, "Stabilität prüfen", "Lasttest · ab 2 Min." + (lastLoad.Length > 0 ? " · zuletzt " + lastLoad : " · noch nie"), "Lesen", "ok", UI.IcoFlame, "Startet den Stabilitätstest unter Volllast zur Erkennung von Überhitzung und Instabilitäten.");
-        aufgabe(3, "Pflegen und beschleunigen", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
+        aufgabe(3, "Warten und optimieren", "Wartung, Optimierung", "Ändert", "warn", UI.IcoWartung, "Startet Wartung und Optimierung zur Systembereinigung und Leistungsverbesserung.");
         cardTasks.Controls.Add(taskList); taskList.BringToFront();
         p.Controls.Add(cardTasks);
 
         // Schnell behebbar: so hoch wie der Inhalt, ohne Befund eine Zeile
-        CardPanel cardQuick = StartKarte("Schnell behebbar", "beim Start erkannt, ohne Messung", "Häufige Konfigurationsbremsen, die ohne Neustart oder Messung erkannt werden.", StartSchnellHoehe(0) - UI.S(12));
+        CardPanel cardQuick = StartKarte("Schnell behebbar", "beim Start erkannt, ohne Messung", "Häufige Konfigurationsmängel, die ohne Neustart oder Messung erkennbar sind.", StartSchnellHoehe(0) - UI.S(12));
         Panel pQuickFixes = new Panel();
         pQuickFixes.Dock = DockStyle.Fill;
         pQuickFixes.BackColor = UI.Panel;
         Label lblLoad = Lbl("Konfiguration wird im Hintergrund geprüft ...", 8.5f, false, UI.Muted);
         lblLoad.Location = new Point(0, UI.S(2));
         lblLoad.AutoSize = true;
-        Tip(lblLoad, "Prüfungen laufen ...");
+        Tip(lblLoad, "Konfiguration wird geprüft ...");
         pQuickFixes.Controls.Add(lblLoad);
         cardQuick.Controls.Add(pQuickFixes); pQuickFixes.BringToFront();
         p.Controls.Add(cardQuick);
@@ -372,22 +372,22 @@ public partial class DiagGui
             Mal.Zeile(g, GruppenName(s), Mal.F(9.5f, false), UI.Muted, new Rectangle(x + UI.S(22), y, b - UI.S(22), h1), -1); y += h1 + UI.S(4);
             y += Mal.Absatz(g, name, Mal.F(11f, true), an[s] ? UI.Text : UI.Muted, x, y, b, 2) + UI.S(2);
             Mal.Zeile(g, teil[s][1], Mal.F(9f, false), UI.Muted, new Rectangle(x, y, b, h3), -1);
-            l.Treffer(r, "Bauteil " + s, name + (teil[s][1].Length > 0 ? ", " + teil[s][1] : "") + ". " + (werte ? "Öffnet die Messwerte des letzten Laufs." : "Öffnet das Hardware-Inventar."), delegate { if (werte) ZeigeBauteil(gruppe); else ShowInventoryDialog(); });
+            l.Treffer(r, "Bauteil " + s, name + (teil[s][1].Length > 0 ? ", " + teil[s][1] : "") + ". " + (werte ? "Öffnet die Messwerte der letzten Prüfung." : "Öffnet das Hardware-Inventar."), delegate { if (werte) ZeigeBauteil(gruppe); else ShowInventoryDialog(); });
         }
         MaleWarnzeichen(l, g, infos, lage, k, delegate(int ziel) { ZeigeStartBefund(diag, infos[ziel].Text); });
 
         // Fußzeile: Stand dieses PCs links, Wege zu den Einzelheiten rechts
         Font f = Mal.F(9.5f, false), ff = Mal.F(9.5f, true); int fh = Mal.Zeilenhoehe(g, f), fy = i.Bottom - fh, fx = i.X, rechts = i.Right;
         Diagramm.Verweis(l, g, "Inventar", rechts, fy, "Inventar", "Öffnet das Hardware-Inventar dieses PCs.", delegate { ShowInventoryDialog(); }); rechts -= Mal.Breite(g, "Inventar", ff) + UI.S(22);
-        if (lauf == null) { Mal.Zeile(g, "Noch kein Lauf auf diesem PC. Die Teile sind ohne Messung erkannt.", f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1); return hoehe; }
-        Diagramm.Verweis(l, g, "Ergebnis ansehen", rechts, fy, "Ergebnis", "Zeigt den letzten Lauf dieses PCs auf der Seite Ergebnisse: Befunde, Messwerte, Sensoren, Verlauf und Vergleich.", delegate { ZeigeLetztesErgebnis(); }); rechts -= Mal.Breite(g, "Ergebnis ansehen", ff) + UI.S(22);
+        if (lauf == null) { Mal.Zeile(g, "Auf diesem PC wurde noch keine Prüfung durchgeführt. Die Komponenten sind ohne Messung erkannt.", f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1); return hoehe; }
+        Diagramm.Verweis(l, g, "Ergebnis ansehen", rechts, fy, "Ergebnis", "Zeigt die letzte Prüfung dieses PCs auf der Seite Ergebnisse: Befunde, Messwerte, Sensoren, Verlauf und Vergleich.", delegate { ZeigeLetztesErgebnis(); }); rechts -= Mal.Breite(g, "Ergebnis ansehen", ff) + UI.S(22);
         string bt = diag == null || (diag.Befunde ?? "").Length == 0 ? "" : diag.Befunde == "0 / 0 / 0" ? "Befunde: keine" : "Befunde: " + diag.Befunde;
         if (bt.Length > 0)
         {
             int bw = Mal.Breite(g, bt, ff); Mal.Text(g, bt, ff, diag.Befunde == "0 / 0 / 0" ? UI.Ok : UI.Warn, fx, fy);
             l.Treffer(new Rectangle(fx, fy, bw, fh), "Befunde", "Kritische Befunde, Warnungen und Hinweise der letzten Diagnose. Öffnet die Befunde.", delegate { ZeigeStartBefund(diag, ""); }); fx += bw + UI.S(18);
         }
-        string stand = "Letzter Lauf " + DatumKurz(lauf.Datum) + (lauf.OverallScore > 0 ? ", " + Mal.Zahl(lauf.OverallScore, 0) + " Punkte, " : ", ") + ModuleKurz(lauf.Module);
+        string stand = "Letzte Prüfung " + DatumKurz(lauf.Datum) + (lauf.OverallScore > 0 ? ", " + Mal.Zahl(lauf.OverallScore, 0) + " Punkte, " : ", ") + ModuleKurz(lauf.Module);
         Mal.Zeile(g, stand, f, UI.Muted, new Rectangle(fx, fy, rechts - fx, fh), -1);
         return hoehe;
     }
@@ -491,7 +491,7 @@ public partial class DiagGui
     {
         for (int i = 1; i <= 5 && i < nav.Count; i++) nav[i].Checked = false;
 
-        if (name == "PC durchchecken")
+        if (name == "PC prüfen")
         {
             if (nav.Count > 1) nav[1].Checked = true;
             if (nav.Count > 2) nav[2].Checked = true;
@@ -515,7 +515,7 @@ public partial class DiagGui
             if (chkLGpu != null) chkLGpu.Checked = true;
             ShowPage(3);
         }
-        else if (name == "Pflegen und beschleunigen")
+        else if (name == "Warten und optimieren")
         {
             if (nav.Count > 4) nav[4].Checked = true;
             if (nav.Count > 5) nav[5].Checked = true;
@@ -644,7 +644,7 @@ public partial class DiagGui
                     it.Level = "info";
                     it.Badge = "Hinweis";
                     it.Title = "Noch kein Lasttest auf diesem PC";
-                    it.Desc = "Ein Lasttest zeigt, ob Kühlung und Netzteil unter Dauerlast mithalten.";
+                    it.Desc = "Ein Lasttest zeigt, ob Kühlung und Netzteil für Dauerlast ausreichen.";
                     it.ButtonText = "Einrichten";
                     it.Action = delegate { SelectTask("Stabilität prüfen"); };
                     it.Tip = "Wechselt zur Einrichtung des Stabilitätstests.";
@@ -674,7 +674,7 @@ public partial class DiagGui
                                     it.Level = "info";
                                     it.Badge = "Hinweis";
                                     it.Title = "BIOS-Version ist über 2 Jahre alt (" + dtBios.ToString("dd.MM.yyyy") + ")";
-                                    it.Desc = "Ein BIOS-Update bringt oft Fehlerbehebungen und Stabilität.";
+                                    it.Desc = "Ein BIOS-Update behebt häufig Fehler und verbessert die Stabilität.";
                                     it.ButtonText = "Inventar";
                                     it.Action = delegate { ShowInventoryDialog(); };
                                     it.Tip = "Zeigt Mainboard-Modell und BIOS-Stand im Inventar an.";
@@ -725,7 +725,7 @@ public partial class DiagGui
                     it.Level = "info";
                     it.Badge = "Update";
                     it.Title = "Minibench-Update verfügbar (" + AvailableUpdateVersion + ")";
-                    it.Desc = "Eine neuere Version von Leos Minibench ist auf GitHub bereitgestellt. Klicke auf 'Herunterladen' für den automatischen Austausch.";
+                    it.Desc = "Auf GitHub steht eine neuere Version von Leos Minibench bereit. \u201EHerunterladen\u201C tauscht die Programmdatei automatisch aus.";
                     it.ButtonText = "Herunterladen";
                     it.Action = delegate { TriggerUpdateDownload(); };
                     it.Tip = "Lädt die neue LMB.exe herunter, validiert die SHA-256-Prüfsumme und startet die Anwendung neu.";
@@ -818,7 +818,7 @@ public partial class DiagGui
                     it.Level = "warn";
                     it.Badge = "Leistung";
                     it.Title = "Resizable BAR / SAM inaktiv";
-                    it.Desc = "Resizable BAR wird von Grafikkarte und Plattform unterstützt, ist aber im BIOS nicht aktiviert (verschenkt 5 bis 15 % Leistung).";
+                    it.Desc = "Resizable BAR wird von Grafikkarte und Plattform unterstützt, ist im BIOS aber nicht aktiviert (je nach Anwendung 5 bis 15 % weniger Leistung).";
                     it.ButtonText = "Anleitung";
                     it.Action = delegate { ShowRebarInstructionsDialog(); };
                     it.Tip = "\u00D6ffnet eine Schritt-f\u00FCr-Schritt-Anleitung zur Aktivierung von Resizable BAR / SAM im BIOS/UEFI.";
@@ -1004,7 +1004,7 @@ e.Result = items;
             dlg.BackColor = UI.Bg; dlg.Font = new Font("Segoe UI", 9.5f);
 
             Panel p = new Panel(); p.Dock = DockStyle.Fill; p.Padding = new Padding(UI.S(16)); p.BackColor = UI.Bg;
-            Label lt = Lbl("So bedienst du Leos Minibench", 12f, true, UI.Text);
+            Label lt = Lbl("Kurzanleitung zu Leos Minibench", 12f, true, UI.Text);
             lt.Dock = DockStyle.Top; lt.Height = UI.S(32); p.Controls.Add(lt);
 
             RichTextBox rt = new RichTextBox(); rt.ReadOnly = true; rt.BorderStyle = BorderStyle.None; rt.BackColor = UI.Bg; rt.ForeColor = UI.Text;
@@ -1012,9 +1012,9 @@ e.Result = items;
             Font fh = new Font("Segoe UI Semibold", 10f); Font fb = new Font("Segoe UI", 9f);
 
             string[][] steps = new string[][] {
-                new string[] { "1. Ablauf wählen", "Hake in der linken Leiste die gewünschten Module an (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Du kannst mehrere Module beliebig kombinieren." },
-                new string[] { "2. Starten", "Klicke unten rechts auf den Startknopf. Vor dem Start zeigt die Leiste die geschätzte Gesamtdauer aller gewählten Prüfungen an." },
-                new string[] { "3. Ergebnis lesen", "Nach Abschluss zeigt das Fenster das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Verlauf und Details. Links steht die Liste aller Geräte und Läufe: Ein Klick zeigt einen anderen Lauf, zwei oder mehr Haken den Vergleich. Den HTML-Bericht gibt es weiterhin über Weitergeben." },
+                new string[] { "1. Ablauf wählen", "In der linken Leiste die gewünschten Module auswählen (Diagnose, Benchmark, Lasttest, Wartung oder Optimierung). Mehrere Module lassen sich beliebig kombinieren." },
+                new string[] { "2. Starten", "Die Prüfung mit dem Startknopf unten rechts starten. Die Fußleiste nennt vorab die geschätzte Gesamtdauer der gewählten Module." },
+                new string[] { "3. Ergebnis lesen", "Nach Abschluss erscheint das Ergebnis: Übersicht, Befunde nach Dringlichkeit, Messwerte, Sensoren, Energie, Verlauf und Details. Links steht die Liste aller Geräte und Prüfungen: Ein Klick zeigt eine andere Prüfung, zwei oder mehr Haken zeigen den Vergleich. Den HTML-Bericht erstellt der Knopf Exportieren." },
                 new string[] { "4. Änderungen rückgängig machen", "Wartungs- und Optimierungsmaßnahmen werden im Änderungsprotokoll erfasst und können auf der Seite Änderungen einzeln zurückgenommen werden." }
             };
 
@@ -1062,11 +1062,11 @@ e.Result = items;
             Font fh = new Font("Segoe UI Semibold", 10f); Font fb = new Font("Segoe UI", 9f);
 
             string[][] steps = new string[][] {
-                new string[] { "Warum ist das wichtig?", "Ohne XMP oder EXPO läuft der Arbeitsspeicher nur mit dem JEDEC-Basistakt (z. B. 2133 MT/s bei DDR4 oder 4800 MT/s bei DDR5). Dadurch verschenkst du spürbar Prozessor- und Spieleleistung." },
-                new string[] { "Schritt 1: BIOS aufrufen", "Starte den Computer neu und drücke beim Einschalten wiederholt die Taste Entf oder F2, um ins BIOS bzw. UEFI zu gelangen." },
-                new string[] { "Schritt 2: Profil auswählen", "Suche im Menü nach der Option XMP (Intel/manche AMD), DOCP (ASUS AMD) oder EXPO (AMD DDR5) und wähle Profil 1." },
-                new string[] { "Schritt 3: Speichern und neu starten", "Drücke Taste F10 zum Speichern und Neustarten. Windows startet nun mit dem höheren Speichertakt." },
-                new string[] { "Schritt 4: Stabilität prüfen", "Führe in Leos Minibench einen Lasttest für den Arbeitsspeicher durch, um sicherzustellen, dass das System absolut stabil arbeitet." }
+                new string[] { "Warum ist das wichtig?", "Ohne XMP oder EXPO arbeitet der Arbeitsspeicher nur mit dem JEDEC-Basistakt (z. B. 2133 MT/s bei DDR4 oder 4800 MT/s bei DDR5). Das verringert die Prozessor- und Spieleleistung spürbar." },
+                new string[] { "Schritt 1: BIOS aufrufen", "Den Computer neu starten und beim Einschalten wiederholt die Taste Entf oder F2 drücken, um das BIOS bzw. UEFI zu öffnen." },
+                new string[] { "Schritt 2: Profil auswählen", "Im Menü die Option XMP (Intel, teilweise AMD), DOCP (ASUS mit AMD) oder EXPO (AMD mit DDR5) suchen und Profil 1 wählen." },
+                new string[] { "Schritt 3: Speichern und neu starten", "Mit der Taste F10 speichern und neu starten. Windows startet anschließend mit dem höheren Speichertakt." },
+                new string[] { "Schritt 4: Stabilität prüfen", "In Leos Minibench einen Lasttest für den Arbeitsspeicher durchführen, um die Stabilität des Systems zu bestätigen." }
             };
 
             foreach (string[] st in steps)
@@ -1113,11 +1113,11 @@ e.Result = items;
             Font fh = new Font("Segoe UI Semibold", 10f); Font fb = new Font("Segoe UI", 9f);
 
             string[][] steps = new string[][] {
-                new string[] { "Was ist Resizable BAR / SAM?", "Resizable BAR (bei AMD Smart Access Memory) erlaubt der CPU den vollen, ungedrosselten Zugriff auf den gesamten Grafikspeicher (VRAM) auf einmal anstatt in winzigen 256-MB-Häppchen. Dies bringt je nach Spiel 5 bis 15 % Mehrleistung." },
-                new string[] { "Schritt 1: Above 4G Decoding aktivieren", "Starte den PC ins UEFI/BIOS (Taste Entf oder F2). Navigiere zu den PCIe-/Grafik-Optionen (oft unter 'Erweitert' bzw. 'PCI Subsystem') und schalte 'Above 4G Decoding' auf 'Aktiviert' (Enabled)." },
-                new string[] { "Schritt 2: Re-Size BAR Support aktivieren", "Sobald Above 4G Decoding aktiv ist, erscheint die Option 'Re-Size BAR Support'. Stelle diese auf 'Auto' oder 'Aktiviert' (Enabled)." },
-                new string[] { "Schritt 3: CSM deaktivieren (reines UEFI)", "Resizable BAR erfordert zwingend den nativen UEFI-Modus mit GPT-Partitionstabelle. Deaktiviere das CSM (Compatibility Support Module) im Boot-Menü des BIOS." },
-                new string[] { "Schritt 4: Speichern und neu starten", "Drücke Taste F10 zum Speichern und Neustarten. Windows initialisiert die Grafikkarte nun mit vollem BAR1-Adressfenster." }
+                new string[] { "Was ist Resizable BAR / SAM?", "Resizable BAR (bei AMD Smart Access Memory) gibt dem Prozessor Zugriff auf den gesamten Grafikspeicher (VRAM) statt nur auf Abschnitte von 256 MB. Je nach Anwendung steigt die Leistung um 5 bis 15 %." },
+                new string[] { "Schritt 1: Above 4G Decoding aktivieren", "Den PC im UEFI/BIOS starten (Taste Entf oder F2). In den PCIe- oder Grafikoptionen (oft unter 'Erweitert' bzw. 'PCI Subsystem') 'Above 4G Decoding' auf 'Aktiviert' (Enabled) stellen." },
+                new string[] { "Schritt 2: Re-Size BAR Support aktivieren", "Sobald Above 4G Decoding aktiv ist, erscheint die Option 'Re-Size BAR Support'. Diese auf 'Auto' oder 'Aktiviert' (Enabled) stellen." },
+                new string[] { "Schritt 3: CSM deaktivieren (reines UEFI)", "Resizable BAR erfordert den nativen UEFI-Modus mit GPT-Partitionstabelle. Das CSM (Compatibility Support Module) im Boot-Menü des BIOS deaktivieren." },
+                new string[] { "Schritt 4: Speichern und neu starten", "Mit der Taste F10 speichern und neu starten. Windows initialisiert die Grafikkarte anschließend mit dem vollen BAR1-Adressfenster." }
             };
 
             foreach (string[] st in steps)

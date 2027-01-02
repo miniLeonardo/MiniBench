@@ -27,7 +27,7 @@ public partial class DiagGui
 
     Control BuildBenchPage()
     {
-        FlowLayoutPanel f = Page("Benchmark", "Misst die Leistung der gewählten Komponenten und vergleicht sie mit der Referenz und mit früheren Läufen.", 2);
+        FlowLayoutPanel f = Page("Benchmark", "Misst die Leistung der gewählten Komponenten und vergleicht sie mit der Referenz und mit früheren Prüfungen.", 2);
         benchSeite = NeueModulSeite(f);
         ZeilenKarte km = benchSeite.Karte("Messungen", true);
         lnkBenchAll = KartenVerweis("Alle an"); lnkBenchNone = KartenVerweis("Alle aus");
@@ -88,9 +88,9 @@ public partial class DiagGui
         cmbRef.SelectionChangeCommitted += delegate { SetzeReferenz(RefWahlAusListe()); };
         // ab v4.04 ohne Haken "Dieses System als Referenz festlegen": Das geht in der Datenbank über Aktionen, wo der Lauf
         // mit seinen Werten sichtbar ist (Skriptparameter -ReferenzSpeichern bleibt für Aufrufe ohne Oberfläche)
-        lnkRefDb = KartenVerweis("Eigene Referenz aus einem Lauf festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
+        lnkRefDb = KartenVerweis("Eigene Referenz aus einer Prüfung festlegen"); lnkRefDb.Margin = new Padding(0, 0, 0, UI.S(2));
         lnkRefDb.LinkClicked += delegate { if (!running) ShowPage(9); };
-        Tip(lnkRefDb, "Öffnet die Tabelle aller Geräte. Dort einen Lauf markieren und rechts Als Referenz festlegen wählen: Dieser Lauf ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
+        Tip(lnkRefDb, "Öffnet die Tabelle aller Geräte. Dort eine Prüfung markieren und rechts Als Referenz festlegen wählen: Diese Prüfung ist danach die eigene Referenz (Referenz.json). Dasselbe geht auf der Ergebnisseite über den Knopf Referenz.");
         kr.Frei(lnkRefDb);
 
         // Letztes Ergebnis dieses PCs aus der Datenbank (nur, wenn es einen Lauf gibt)
@@ -102,7 +102,7 @@ public partial class DiagGui
         karteLetztes.Frei(pnlLetztWerte); karteLetztes.Karte.SizeChanged += delegate { OrdneLetztWerte(); };
         lnkLetztes = KartenVerweis("Ergebnis ansehen"); lnkLetztes.Margin = new Padding(0, UI.S(6), 0, UI.S(2));
         lnkLetztes.LinkClicked += delegate { ZeigeLetztesErgebnis(); };
-        Tip(lnkLetztes, "Öffnet die Ergebnisseite mit dem letzten Lauf dieses PCs aus der Datenbank.");
+        Tip(lnkLetztes, "Öffnet die Ergebnisseite mit der letzten Prüfung dieses PCs aus der Datenbank.");
         karteLetztes.Frei(lnkLetztes);
 
         f.Controls.Add(benchSeite.Spalten);
@@ -162,7 +162,7 @@ public partial class DiagGui
         }
         if (pnlLetztWerte.Controls.Count == 0 && e.HasBench)
         {
-            Label l = Lbl("Prozentwerte je Gruppe sind bei diesem Lauf nicht gespeichert (Lauf vor Version 4.08).", UI.SchriftHinweis, false, UI.Muted); l.Margin = new Padding(0);
+            Label l = Lbl("Prozentwerte je Gruppe sind bei dieser Prüfung nicht gespeichert (Prüfung vor Version 4.08).", UI.SchriftHinweis, false, UI.Muted); l.Margin = new Padding(0);
             pnlLetztWerte.Controls.Add(l); OrdneLetztWerte();
         }
         karteLetztes.Breite(karteLetztes.Karte.Width);
@@ -262,10 +262,10 @@ public partial class DiagGui
             string datei = i == 1 ? "Referenz_Median.json" : i == 2 ? "Referenz_Notebook.json" : "Referenz_Desktop.json";
             string[] r = RefDatei(datei);
             int n = db.FindAll(delegate(DbEntry e) { return e.HasBench; }).Count;
-            t = r != null ? r[0] + (r[1].Length > 0 ? ", berechnet am " + r[1] : "") + " (" + datei + "). \u201EMedian aktualisieren\u201C berechnet ihn aus den " + n + " Läufen mit Benchmark neu."
-                          : "Noch nicht gespeichert: Der Lauf bildet den Median aus der Datenbank (" + n + " Läufe mit Benchmark). \u201EMedian aktualisieren\u201C speichert ihn als " + datei + ".";
+            t = r != null ? r[0] + (r[1].Length > 0 ? ", berechnet am " + r[1] : "") + " (" + datei + "). \u201EMedian aktualisieren\u201C berechnet ihn aus den " + n + " Prüfungen mit Benchmark neu."
+                          : "Noch nicht gespeichert: Die Prüfung bildet den Median aus der Datenbank (" + n + " Prüfungen mit Benchmark). \u201EMedian aktualisieren\u201C speichert ihn als " + datei + ".";
         }
-        else t = "Einzelner gespeicherter Lauf als Bezug.";
+        else t = "Einzelne gespeicherte Prüfung als Bezug.";
         SetText(lblRefState, t);
         lblRefState.ForeColor = warn ? UI.Warn : UI.Muted;
     }

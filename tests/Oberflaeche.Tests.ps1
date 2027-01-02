@@ -133,6 +133,7 @@ Describe 'Selbsttest der Oberfläche' {
         @{ Fall = 'Sensoren.Abschnitte' }
         @{ Fall = 'Details.Gruppen' }
         @{ Fall = 'Ergebnis.Laufwahl' }
+        @{ Fall = 'Ergebnis.Rueckweg' }
         @{ Fall = 'Vergleich.Seite' }
         @{ Fall = 'Vergleich.Ansichten' }
         @{ Fall = 'Verbrauch.Modell' }
@@ -290,7 +291,7 @@ Describe 'Projektregeln der Oberfläche' {
     It 'v3.85 Oberflächen-Standards: Zurück-Button, Lasttest-Grafik & parallele Prüfungen' {
         $script:Gui | Should -Match 'btnNew = UI\.Secondary\("Zurück"\);'
         $script:Gui | Should -Match 'Tip\(btnNew, "Kehrt zur Startseite und den Ablauf-Einstellungen zurück\."\);'
-        $script:Gui | Should -Match 'chkFast = Chk\("Lesende Prüfungen parallel ausführen", true\);'
+        $script:Gui | Should -Match 'chkFast = Chk\("Lesende Prüfpunkte parallel ausführen", true\);'
         $script:Gui | Should -Match 'chkLGpu = Chk\("Grafik", true\);'
         $script:Gui | Should -Match 'if \(chkLGpu != null\) chkLGpu\.Checked = true;'
     }
@@ -345,7 +346,7 @@ Describe 'Benchmark ohne Referenz-Haken (ab v4.04)' {
         $gui = Get-GuiText
         $gui | Should -Not -Match 'chkRefSave'
         $gui | Should -Match 'Aktionen \\u203A Als Referenz festlegen'
-        (Get-SrcText 'Oberflaeche/DiagGui_Vergleich.cs') | Should -Match 'Als Referenz festlegen \(persistent\)'
+        (Get-SrcText 'Oberflaeche/DiagGui_Vergleich.cs') | Should -Match '"Als Referenz festlegen"'
     }
 }
 

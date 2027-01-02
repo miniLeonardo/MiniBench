@@ -385,8 +385,8 @@ function Import-LaufdateiRun([string]$Quelle, [string]$OriginalName = '') {
     try {
         $l = Read-Laufdatei $datei
         $kopf = @($l.Abschnitte.Keys | Where-Object { $_ -like 'DATENBANKEINTRAG*' }) | Select-Object -First 1
-        if (-not $l.Vollstaendig) { return ('{0}: Import fehlgeschlagen: keine vollständige Laufdatei von Leos Minibench.' -f $name) }
-        if (-not $kopf) { return ('{0}: Import fehlgeschlagen: Die Laufdatei enthält keinen Datenbankeintrag (Lauf ohne Messwerte oder ohne Datenbank).' -f $name) }
+        if (-not $l.Vollstaendig) { return ('{0}: Import fehlgeschlagen: keine vollständige Ergebnisdatei von Leos Minibench.' -f $name) }
+        if (-not $kopf) { return ('{0}: Import fehlgeschlagen: Die Ergebnisdatei enthält keinen Datenbankeintrag (Prüfung ohne Messwerte oder ohne Datenbank).' -f $name) }
         $o = $l.Abschnitte[$kopf] | ConvertFrom-Json -ErrorAction Stop
         if ([string]$o.Computer -eq '<PC>') {
             $gid = Get-ImportGeraetId $o

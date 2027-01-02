@@ -1,0 +1,52 @@
+﻿LEOS MINIBENCH 4.26: ÄNDERUNGEN
+===============================
+
+Aufträge vom 02.01.2027: Weg zurück aus älteren Ergebnissen, "Weitergeben" in "Exportieren" umbenennen, ein anderes Wort für
+"Lauf" (Entscheidung Leonardo: "Prüfung"), Sprachstil im ganzen Programm sachlicher. Messverfahren, Datenbank, Aufbau der
+Ergebnisdatei, Startparameter und Ereignisarten sind unverändert.
+
+
+1. WEG ZURÜCK (DiagGui_Ergebnis.cs, DiagGui_ErgebnisMesswerte.cs, DiagGui_ErgebnisUebersicht.cs, Diagramme.cs)
+  Säulen der Messwerte        Alle Prüfungen mit diesem Wert, auch neuere als die gezeigte. Ist nicht für alle Platz, steht ein
+                              Ausschnitt da, der die gezeigte enthält ("6 von 18 Prüfungen"). Die gezeigte ist hervorgehoben.
+  Miniverlauf                 zeigt immer den ganzen Verlauf, der Punkt markiert die gezeigte Prüfung.
+  Knopf "Zurück"              oben links, sobald es ein Ziel gibt. Führt Schritt für Schritt zur vorher gezeigten Prüfung in
+                              dieselbe Ansicht oder in den Vergleich; der Hinweis nennt das Ziel. Entfernte Prüfungen werden
+                              übersprungen. Der Eintrag Ergebnisse in der Seitenleiste beginnt den Weg neu.
+  Kopfzeile                   Reicht der Platz neben den Knöpfen nicht, stehen Gerät und Module in einer eigenen Zeile.
+
+2. BEZEICHNUNGEN
+  Prüfung                     ersetzt "Lauf" in Oberfläche, Bericht, Dashboard und Konsole.
+  Prüfpunkt                   Einzelschritt der Diagnose (bisher ebenfalls "Prüfung").
+  Ergebnisdatei               ersetzt "Laufdatei".
+  Exportieren                 ersetzt "Weitergeben". Der Knopf der Datenbank für das Paket heißt "Als Paket exportieren".
+  ausgewählt                  ersetzt "angehakt"; "markiert" bleibt die Zeile, für die Aktionen gelten.
+  Unverändert                 Dateinamen Lauf_<Datum>_<Uhrzeit>.txt, Startparameter, Felder der Datenbank, ältere Berichte.
+
+3. SPRACHSTIL
+  Anrede                      Die Mischung aus "du" und "Sie" entfällt, Anleitungen stehen unpersönlich.
+  Hinweise                    Versionsangaben ("ab v2.7") und umgangssprachliche Wendungen entfallen.
+
+
+GEFUNDEN UND BEHOBEN
+  Startseite: Zwei Hinweise nannten jede Änderung umkehrbar. Eingriffe lassen sich nur über den Wiederherstellungspunkt
+  zurücknehmen; das steht jetzt dort.
+  Systemintegrität: Der Hinweis verwies auf das Modul "Reparatur", das seit langem "Wartung" heißt.
+  Diagnose: Die Spalte der geplanten Aufgaben heißt "Letzte Ausführung".
+  Test Ergebnis.Datenbank: schlug auf einem PC fehl, der so heißt wie das Gerät in den Testdaten.
+
+
+GRENZEN
+  Ältere Ergebnisse zeigen ihre gespeicherten Texte weiter mit "Lauf". Der Abgleich "schon bei der Prüfung vom" erkennt
+  beide Wortlaute.
+  Die Aufnahmen in der README stammen aus 4.25 und zeigen die alten Bezeichnungen.
+  Geprüft mit zwei echten Prüfungen (Diagnose, Benchmark, Lasttest) ohne Administratorrechte. CPU-Temperatur und Laufwerke im
+  Benchmark waren nicht dabei; eine vollständige Prüfung mit LMB.exe und Administratorrechten steht weiter aus.
+
+
+UMSTIEG
+  Nichts zu tun. Der Berichtsordner und die Dateinamen bleiben gleich.
+
+
+QUELLEN
+  Aufträge Leonardo vom 02.01.2027.

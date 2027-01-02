@@ -6,7 +6,7 @@
 
 **Portable Diagnose-, Benchmark-, Stresstest-, Reparatur- und Optimierungs-Suite für Windows 10 & 11.**
 
-[![Version](https://img.shields.io/badge/Version-4.25-0284c7.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-4.26-0284c7.svg)](CHANGELOG.md)
 [![Changelog](https://img.shields.io/badge/Changelog-MD-6366f1.svg)](CHANGELOG.md)
 [![Lizenz](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![Plattform](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-0078d4.svg)]()
@@ -22,17 +22,17 @@
 <br/>
 
 <a href="https://github.com/miniLeonardo/MiniBench/releases">
-  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download-LMB.exe%20(v4.25)-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download LMB.exe" />
+  <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20Download-LMB.exe%20(v4.26)-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Download LMB.exe" />
 </a>
 
 <br/><br/>
 
-<img src="Doku/Screenshots/Start.png" alt="Leos Minibench 4.25 Oberfläche" width="850" />
+<img src="Doku/Screenshots/Start.png" alt="Leos Minibench 4.26 Oberfläche" width="850" />
 
 <br/><br/>
 
 <p align="center">
-  <img src="Doku/Screenshots/Uebersicht_hell.png" alt="Übersicht eines Laufs im hellen Farbschema" width="415" />
+  <img src="Doku/Screenshots/Uebersicht_hell.png" alt="Übersicht einer Prüfung im hellen Farbschema" width="415" />
   &nbsp;
   <img src="Doku/Screenshots/Befunde.png" alt="Befunde mit gemeinsamer Ursache und nächsten Schritten" width="415" />
 </p>
@@ -63,13 +63,14 @@ Alternativ kann die Suite ohne Binärdatei direkt per PowerShell über `LMB.cmd`
 
 ## 🆕 Neu seit 4.18
 
-* **Alles im Programmfenster:** Bericht, Verlauf und Vergleich brauchen keinen Browser mehr. Links steht die Liste aller Geräte und Läufe, rechts der gewählte Lauf; ab zwei Haken erscheint der Vergleich.
+* **Alles im Programmfenster:** Bericht, Verlauf und Vergleich brauchen keinen Browser mehr. Links steht die Liste aller Geräte und Prüfungen, rechts die gewählte Prüfung; ab zwei Haken erscheint der Vergleich.
 * **Startseite mit den verbauten Teilen:** Zeichnung von Prozessor, Arbeitsspeicher, Laufwerken und Grafik, Warnzeichen führen direkt zum Befund.
 * **Befunde mit gemeinsamer Ursache (4.25):** Bremst Überhitzung den Prozessor, steht das als ein Befund mit nächsten Schritten da, die einzelnen Rückstände klappen auf.
-* **Messwerte (4.25):** Ein Klick auf eine Zeile zeigt Erläuterung, Vergleichswerte, Rang und die letzten Läufe.
+* **Messwerte (4.25):** Ein Klick auf eine Zeile zeigt Erläuterung, Vergleichswerte, Rang und die letzten Prüfungen.
 * **Sensorkurven (4.25):** Farbige Abschnitte zeigen, welcher Test gerade lief.
-* **Referenz nach Wahl (4.21):** Prozentwerte gegen Median, eigene Referenz, ein anderes Gerät oder einen früheren Lauf.
-* **Eine Datei je Lauf (4.24):** ein Ergebnis zum Ansehen, Weitergeben und für die KI-Auswertung. Der HTML-Bericht entsteht nur auf Wunsch.
+* **Referenz nach Wahl (4.21):** Prozentwerte gegen Median, eigene Referenz, ein anderes Gerät oder eine frühere Prüfung.
+* **Weg zurück (4.26):** Der Knopf „Zurück“ führt aus älteren Ergebnissen wieder zur vorher gezeigten Prüfung.
+* **Eine Datei je Prüfung (4.24):** ein Ergebnis zum Ansehen, Exportieren und für die KI-Auswertung. Der HTML-Bericht entsteht nur auf Wunsch.
 
 Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\Änderungen_vX.Y.txt`.
 
@@ -85,7 +86,7 @@ Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\�
 * **Optimierung:** Über 160 praxisnahe Windows-Tuning-Optionen in 14 Kategorien (Datenschutz, Telemetrie, Gaming-Latenzen, Dienste und visuelle Effekte). Jede Maßnahme besitzt eine definierte Risikostufe, wird im Änderungsprotokoll erfasst und kann jederzeit einzeln oder als Gruppe wieder rückgängig gemacht werden.
 * **System-Umzug:** Transparente Sicherung persönlicher Daten, Bibliotheken, Desktop-Layout und Programme vor einer Windows-Neuinstallation auf Wechsellaufwerke oder Netzlaufwerke inklusive 1-Klick-Wiederherstellung. Sicherheitskritische Daten (wie Browser-Passwörter oder Zugangsdaten) werden aus Datenschutzgründen prinzipbedingt ausgeschlossen.
 * **Tools:** Portable Werkzeuge (CPU-Z, GPU-Z, MSI Afterburner, Revo Uninstaller, MiniTool Partition Wizard, WizTree), Windows-Schnellstarter (UEFI-Neustart, Datenträgerverwaltung, Geräte-Manager, Zuverlässigkeitsverlauf) und 28 Softwarepakete über winget, jede Installation mit Rückweg über die Seite *Änderungen*.
-* **Ergebnisse im Programmfenster (ab 4.19):** Übersicht, Befunde mit nächsten Schritten, Messwerte, Sensorkurven, Energie mit Stromkosten, Verlauf und alle Berichtsdetails jedes gespeicherten Laufs, dazu der Vergleich von bis zu sechs Läufen. Ein HTML-Bericht zum Weitergeben entsteht auf Wunsch.
+* **Ergebnisse im Programmfenster (ab 4.19):** Übersicht, Befunde mit nächsten Schritten, Messwerte, Sensorkurven, Energie mit Stromkosten, Verlauf und alle Berichtsdetails jeder gespeicherten Prüfung, dazu der Vergleich von bis zu sechs Prüfungen. Ein HTML-Bericht zum Weitergeben entsteht auf Wunsch.
 * **Interaktives HTML5-Dashboard (auf Knopfdruck):** 100 % offline-fähiges Fluent 2-Dashboard für flexible Multi-System-Vergleiche. Ermöglicht die synoptische Gegenüberstellung beliebiger Systeme aus der Datenbank gegen hinterlegte Referenzprofile (Desktop High-End, Mittelklasse, Notebook, Mini-PC), inklusive Bestwert-Hervorhebung, Canvas-Sensorverlaufskurven (mit Benchmark-Fallback) und physikalischem 230V-Netzteil-Effizienzkalkulator mit EU-Wirkungsgradkurven (80 PLUS).
 
 ---
@@ -95,7 +96,7 @@ Alle Versionen: [CHANGELOG.md](CHANGELOG.md), Einzelheiten je Version in `Doku\�
 * **Keine Rückstände (Zero-Footprint):** Alle erzeugten Daten verbleiben im Ordner `Minibench-Daten\` auf dem Stick. Am Ende jedes Durchlaufs prüft eine Rückstandskontrolle das Zielsystem und entfernt temporäre Spuren vollständig.
 * **Vollständiges Rollback:** Jede Systemänderung wird mit Zeitstempel, Originalwert und Gegenbefehl im Änderungsprotokoll dokumentiert. Über die Seite *Änderungen* können Anpassungen gezielt zurückgesetzt werden.
 * **Sicherheitseingriffe:** Vor tiefgreifenden Eingriffen wird automatisch ein Windows-Systemwiederherstellungspunkt angelegt. Zerstörende Aktionen (z. B. Laufwerksbereinigungen) erfordern die Bestätigung der Seriennummer.
-* **Eine Datei je Lauf (ab 4.24):** `Lauf_<Datum>_<Uhrzeit>.txt` enthält Befunde, Bericht, Messreihen und Rohdaten. Namen und Seriennummern sind durch Platzhalter ersetzt, die Datei lässt sich deshalb direkt in ein KI-Modell (Gemini, Claude, ChatGPT) hochladen. HTML- und Textbericht entstehen auf Knopfdruck.
+* **Eine Datei je Prüfung (ab 4.24):** `Lauf_<Datum>_<Uhrzeit>.txt` enthält Befunde, Bericht, Messreihen und Rohdaten. Namen und Seriennummern sind durch Platzhalter ersetzt, die Datei lässt sich deshalb direkt in ein KI-Modell (Gemini, Claude, ChatGPT) hochladen. HTML- und Textbericht entstehen auf Knopfdruck.
 
 ---
 

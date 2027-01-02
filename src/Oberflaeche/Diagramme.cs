@@ -172,7 +172,7 @@ public static class Diagramm
     }
 
     // Kleiner Verlauf ohne Achsen; bezug = gestrichelte Linie (z. B. 100 %), NaN = ohne
-    public static void Mini(Graphics g, Rectangle r, List<double> x, List<double> y, Color c, double bezug)
+    public static void Mini(Graphics g, Rectangle r, List<double> x, List<double> y, Color c, double bezug, int marke = -1)
     {
         double a = double.MaxValue, b = double.MinValue; foreach (double v in y) if (!double.IsNaN(v)) { a = Math.Min(a, v); b = Math.Max(b, v); }
         if (a > b) return;
@@ -181,6 +181,7 @@ public static class Diagramm
         int m = UI.S(6); Rectangle p = new Rectangle(r.X + m, r.Y + m, r.Width - 2 * m, r.Height - m); double x0 = x[0], x1 = x[x.Count - 1];
         if (!double.IsNaN(bezug)) using (Pen n = new Pen(UI.Muted, 1f)) { n.DashPattern = new float[] { 3f, 3f }; float yb = (float)(p.Bottom - (bezug - a) / (b - a) * p.Height); g.DrawLine(n, r.X, yb, r.Right, yb); }
         int letzter = -1; for (int i = 0; i < y.Count; i++) if (!double.IsNaN(y[i])) letzter = i;
+        if (marke >= 0 && marke < y.Count && !double.IsNaN(y[marke])) letzter = marke;      // Punkt auf einem bestimmten Wert statt auf dem letzten
         if (x1 <= x0) { Mal.Punkt(g, p.Right, (float)(p.Bottom - (y[letzter] - a) / (b - a) * p.Height), UI.SF(4), c, UI.Panel); return; }
         List<double> xs = new List<double>(), ys = new List<double>(); for (int i = 0; i < y.Count; i++) if (!double.IsNaN(y[i])) { xs.Add(x[i]); ys.Add(y[i]); }
         Linie(g, p, xs, ys, x0, x1, a, b, c, UI.SF(2f), 60);

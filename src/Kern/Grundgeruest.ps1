@@ -347,7 +347,7 @@ function Get-ThermalZoneData([int]$TimeoutSec = 5) {
     $w = Invoke-ThermalZoneWmi $TimeoutSec
     if (-not $w -or -not $w.Ok) {
         $script:ThermalZoneStatus = 'aus'; $script:ThermalZoneCache = @()
-        try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in diesem Lauf abgeschaltet' -f $TimeoutSec) } catch { }
+        try { Write-Checkpoint 'INFO' ('ACPI-Thermalzonen antworten nicht innerhalb von {0} Sekunden, in dieser Prüfung abgeschaltet' -f $TimeoutSec) } catch { }
         return @()
     }
     $raw = @($w.Zonen | Where-Object { $_ })
@@ -476,15 +476,15 @@ function Add-BenchResult {
             if ($med -gt 0) {
                 $d = ($Wert - $med) / $med * 100
                 if ($LowerBetter) { $d = -$d }
-                $cmp = $(if ($prev.Count -eq 1) { '{0:+0;-0;0} % zum letzten Lauf' -f $d } else { '{0:+0;-0;0} % zu {1} Läufen' -f $d, $prev.Count })
+                $cmp = $(if ($prev.Count -eq 1) { '{0:+0;-0;0} % zur letzten Prüfung' -f $d } else { '{0:+0;-0;0} % zu {1} Prüfungen' -f $d, $prev.Count })
                 # Bei kleinen Anteilen (Mikroruckler, ab v4.25) sagt der Prozentwert wenig: 0,2 statt 0,1 % wären 100 %
                 if ($d -le -15 -and [math]::Abs($Wert - $med) -ge $MindestAbstand) {
                     # Lag beim Start schon Grundlast an, ist die Abweichung wahrscheinlich daher: nur Hinweis
                     if ($script:BenchStartLoad -gt 15 -or $script:AblaufHintergrundlast) {
-                        Add-Finding INFO 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Läufen auf diesem PC ({3} statt Median {4:N1} {5}), vermutlich wegen {6} % Grundlast beim Start. Messung ohne laufende Programme wiederholen.' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit, [math]::Max(16, $script:BenchStartLoad))
+                        Add-Finding INFO 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Prüfungen auf diesem PC ({3} statt Median {4:N1} {5}), vermutlich wegen {6} % Grundlast beim Start. Messung ohne laufende Programme wiederholen.' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit, [math]::Max(16, $script:BenchStartLoad))
                         if ($Status -eq 'OK') { $Status = 'Info' }
                     } else {
-                        Add-Finding WARNUNG 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Läufen auf diesem PC ({3} statt Median {4:N1} {5}).' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit)
+                        Add-Finding WARNUNG 'Leistung' ('{0} {1}: {2:N0} % schlechter als bei früheren Prüfungen auf diesem PC ({3} statt Median {4:N1} {5}).' -f $Komponente, $Messung, [math]::Abs($d), $Anzeige, $med, $Einheit)
                         if ($Status -eq 'OK' -or $Status -eq 'Info') { $Status = 'Warnung' }
                     }
                 }

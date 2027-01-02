@@ -141,12 +141,12 @@ function Wait-BgAll([string]$Reason = '') {
 function Get-BgNote($Job) {
     if (-not $Job) { return '' }
     $d = $(if ($Job.Start -and $Job.Ende) { '{0:mm\:ss}' -f ($Job.Ende - $Job.Start) } else { '?' })
-    return ('  Schneller Modus: lief im Hintergrund parallel zu anderen Prüfungen (Dauer {0}{1}).' -f $d, $(if ($Job.Fehler) { ', Meldung: ' + $Job.Fehler } else { '' }))
+    return ('  Schneller Modus: lief im Hintergrund parallel zu anderen Prüfpunkten (Dauer {0}{1}).' -f $d, $(if ($Job.Fehler) { ', Meldung: ' + $Job.Fehler } else { '' }))
 }
 
 function Stop-BgJobs {
     Update-BgJobs -Force
-    foreach ($j in @($script:BgJobs.Values)) { Stop-BgJob $j 'beim Laufende abgebrochen' }
+    foreach ($j in @($script:BgJobs.Values)) { Stop-BgJob $j 'am Ende der Prüfung abgebrochen' }
     # Pool nur schließen, wenn nichts mehr läuft; sonst blockiert Close(). Aufgegebene Aufgaben endet das Prozessende.
     if (-not $script:BgAbandoned) { try { if ($script:BgPool) { $script:BgPool.Close(); $script:BgPool.Dispose() } } catch { } }
     $script:BgPool = $null

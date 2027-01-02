@@ -21,7 +21,7 @@ dl{display:grid;grid-template-columns:minmax(140px,240px) 1fr;gap:4px 18px;margi
     {
         StringBuilder s = new StringBuilder();
         s.Append("<!DOCTYPE html>\n<html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").Append(H("Leos Minibench: " + name + ", " + b.Start)).Append("</title><style>").Append(Stil).Append("</style></head><body><main>");
-        s.Append("<h1>").Append(H(name)).Append("</h1><div class=\"leise\">").Append(H("Lauf vom " + b.Start + (b.Ende.Length > 0 ? " bis " + b.Ende + " Uhr" : "") + (b.Module.Length > 0 ? ", " + b.Module : "") + (b.Version.Length > 0 ? ", Leos Minibench " + b.Version : ""))).Append("</div>");
+        s.Append("<h1>").Append(H(name)).Append("</h1><div class=\"leise\">").Append(H("Prüfung vom " + b.Start + (b.Ende.Length > 0 ? " bis " + b.Ende + " Uhr" : "") + (b.Module.Length > 0 ? ", " + b.Module : "") + (b.Version.Length > 0 ? ", Leos Minibench " + b.Version : ""))).Append("</div>");
         s.Append("<div class=\"zahlen\">");
         if (b.NK >= 0) { Zahl(s, b.NK.ToString(Inv), "kritisch"); Zahl(s, b.NW.ToString(Inv), b.NW == 1 ? "Warnung" : "Warnungen"); Zahl(s, b.NI.ToString(Inv), b.NI == 1 ? "Hinweis" : "Hinweise"); }
         foreach (string g in new string[] { "CPU", "GPU", "RAM", "Laufwerke" }) { double p; if (b.Gruppen.TryGetValue(g, out p)) Zahl(s, Mal.Zahl(p, 0) + " %", (g == "CPU" ? "Prozessor" : g == "GPU" ? "Grafik" : g == "RAM" ? "Arbeitsspeicher" : g) + " zur Referenz"); }

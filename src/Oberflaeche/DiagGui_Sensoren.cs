@@ -239,9 +239,9 @@ public partial class DiagGui
         }
     }
 
-    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während eines Laufs zeigt die Seite die Werte des Laufs. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
-    internal const string LaufTipp = "Zurück zur Laufansicht mit Fortschritt, Befunden, Tests und Protokoll. Die Seite Sensoren live bleibt über die Seitenleiste erreichbar.";
-    internal const string LaufLeerText = "Kurven erscheinen, sobald der Lauf die Sensoren liest: Momentaufnahme der Diagnose, Benchmark und Lasttest.";
+    internal const string LiveTipp = "Startet oder beendet die laufende Anzeige aller Sensoren. Während einer Prüfung zeigt die Seite deren Messwerte. Beim Beenden wird ein vorübergehend installierter Treiber wieder entfernt.";
+    internal const string LaufTipp = "Zurück zur laufenden Prüfung mit Fortschritt, Befunden, Tests und Protokoll. Die Seite Sensoren live bleibt über die Seitenleiste erreichbar.";
+    internal const string LaufLeerText = "Kurven erscheinen, sobald die Prüfung die Sensoren liest: Momentaufnahme der Diagnose, Benchmark und Lasttest.";
     internal const string LiveLeerText = "Noch keine Messwerte. \"Live-Ansicht starten\" öffnet die Sensoren.";
 
     // ab v4.16 (Deck-Karte 243): Während eines Laufs ist die Seite Sensoren live über die Seitenleiste erreichbar und zeigt
@@ -269,7 +269,7 @@ public partial class DiagGui
     internal void SetzeSensorSeiteLauf(bool lauf)
     {
         if (btnLive == null) return;
-        btnLive.Text = lauf ? "Zurück zum Lauf" : "Live-Ansicht starten";
+        btnLive.Text = lauf ? "Zurück zur Prüfung" : "Live-Ansicht starten";
         btnLive.Enabled = true;
         Tip(btnLive, lauf ? LaufTipp : LiveTipp);
         if (btnSensTools != null) btnSensTools.Enabled = !lauf;
@@ -277,10 +277,10 @@ public partial class DiagGui
         if (rowSensTreiber != null) rowSensTreiber.Enabled = !lauf;
         if (rowSensBehalten != null) rowSensBehalten.Enabled = !lauf;
         if (chartLive != null) chartLive.Empty = lauf ? LaufLeerText : LiveLeerText;
-        if (lblSensVerlauf != null) SetText(lblSensVerlauf, lauf ? "ganzer Lauf" : (sensRows.Count > 0 ? "letzter Lauf" : "letzte zehn Minuten"));
+        if (lblSensVerlauf != null) SetText(lblSensVerlauf, lauf ? "gesamte Prüfung" : (sensRows.Count > 0 ? "letzte Prüfung" : "letzte zehn Minuten"));
         if (lblSensInfo != null)
-            lblSensInfo.Text = lauf ? "Lauf aktiv: Die Seite zeigt die Werte, die Diagnose, Benchmark und Lasttest gerade lesen. \"Zurück zum Lauf\" oder ein anderer Eintrag der Seitenleiste führt zur Laufansicht."
-                : (sensRows.Count > 0 ? "Werte des letzten Laufs. \"Als CSV speichern\" sichert sie, \"Live-Ansicht starten\" beginnt eine neue Aufzeichnung." : "Live-Ansicht nicht gestartet.");
+            lblSensInfo.Text = lauf ? "Prüfung aktiv: Angezeigt werden die aktuellen Messwerte aus Diagnose, Benchmark und Lasttest. \"Zurück zur Prüfung\" oder ein anderer Eintrag der Seitenleiste führt zur Fortschrittsanzeige."
+                : (sensRows.Count > 0 ? "Werte der letzten Prüfung. \"Als CSV speichern\" sichert sie, \"Live-Ansicht starten\" beginnt eine neue Aufzeichnung." : "Live-Ansicht nicht gestartet.");
         if (!lauf) UpdateLiveKnopf();
         UpdateSensStand();
     }
@@ -354,7 +354,7 @@ public partial class DiagGui
         else if (running && laufSensStart != DateTime.MinValue)
         {
             TimeSpan t = DateTime.Now - laufSensStart;
-            SetText(sensSeite.Anzahl, "Lauf seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
+            SetText(sensSeite.Anzahl, "Prüfung seit " + ((int)t.TotalMinutes).ToString("00") + ":" + t.Seconds.ToString("00"));
         }
         else SetText(sensSeite.Anzahl, "Live-Ansicht aus");
         SetText(sensSeite.Dauer, sensWerte.Count > 0 ? Mehrzahl(sensWerte.Count, "Sensor", "Sensoren") : "keine Messwerte");
@@ -418,7 +418,7 @@ public partial class DiagGui
     // Geraete.json), angezeigt werden Schalter.
     Control BuildSensorPage()
     {
-        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während eines Laufs zeigt die Seite die Werte, die Diagnose, Benchmark und Lasttest messen.", -1);
+        FlowLayoutPanel f = Page("Sensoren live", "Zeigt Temperatur, Takt, Lüfter, Spannung und Leistung laufend an. CPU-Werte und Mainboard-Lüfter brauchen den Treiber PawnIO; er wird beim Beenden wieder entfernt. Während einer Prüfung zeigt die Seite die Werte, die Diagnose, Benchmark und Lasttest messen.", -1);
         sensSeite = NeueModulSeite(f);
         btnLive = UI.Primary("Live-Ansicht starten"); btnLive.Margin = new Padding(0); btnLive.Padding = new Padding(UI.S(14), UI.S(4), UI.S(14), UI.S(4)); btnLive.Font = new Font("Segoe UI Semibold", 9.75f);
         btnLive.Click += delegate { if (running) { ZeigeLaufansicht(); return; } if (liveRunning) StopLive(); else StartLive(); };
@@ -471,10 +471,10 @@ public partial class DiagGui
         // rechts: Einstellungen (Schalter als Anzeige, Auswahllisten als Wert)
         ZeilenKarte ke = sensSeite.Karte("Einstellungen", false);
         cmbDriver = Combo(270, new string[] { "vorübergehend verwenden (Standard)", "nicht verwenden" }, 0);
-        cmbKeep = Combo(270, new string[] { "nach dem Lauf entfernen (Standard)", "auf diesem PC behalten" }, 0);
+        cmbKeep = Combo(270, new string[] { "nach der Prüfung entfernen (Standard)", "auf diesem PC behalten" }, 0);
         LoadDeviceTools();
         rowSensTreiber = new SettingRow("PawnIO-Treiber vorübergehend verwenden", "Für CPU-Werte und Mainboard-Lüfter. Gilt für Live-Ansicht, Diagnose, Benchmark und Lasttest; ein vorhandener PawnIO bleibt unverändert.");
-        rowSensBehalten = new SettingRow("Hilfswerkzeuge auf diesem PC behalten", "PawnIO und smartmontools, die Leos Minibench installiert hat. Aus: nach dem Lauf entfernen. Gilt je Gerät.");
+        rowSensBehalten = new SettingRow("Hilfswerkzeuge auf diesem PC behalten", "PawnIO und smartmontools, die Leos Minibench installiert hat. Aus: nach der Prüfung entfernen. Gilt je Gerät.");
         rowSensTreiber.Checked = cmbDriver.SelectedIndex == 0; rowSensBehalten.Checked = cmbKeep.SelectedIndex == 1;
         rowSensTreiber.Toggle.CheckedChanged += delegate { int i = rowSensTreiber.Toggle.Checked ? 0 : 1; if (cmbDriver.SelectedIndex != i) cmbDriver.SelectedIndex = i; };
         rowSensBehalten.Toggle.CheckedChanged += delegate { int i = rowSensBehalten.Toggle.Checked ? 1 : 0; if (cmbKeep.SelectedIndex != i) cmbKeep.SelectedIndex = i; };
@@ -505,7 +505,7 @@ public partial class DiagGui
 
     void FetchSensorTools()
     {
-        if (liveRunning) { MessageBox.Show(this, "Bitte zuerst die Live-Ansicht beenden.", "Leos Minibench"); return; }
+        if (liveRunning) { MessageBox.Show(this, "Zuerst die Live-Ansicht beenden.", "Leos Minibench"); return; }
         if (MessageBox.Show(this, "LibreHardwareMonitor " + "0.9.6 und PawnIO-Setup 2.2.0 aus den offiziellen GitHub-Releases holen?\r\n\r\nDie Dateien werden mit festen SHA-256-Werten geprüft und nur im Tools-Ordner des Datenordners abgelegt. Auf diesem PC wird nichts installiert.", "Sensorwerkzeuge holen", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         List<string> lines; string res = RunHelperPumped("-SensorWerkzeugeHolen", out lines, 900);
         UpdateSensTools();

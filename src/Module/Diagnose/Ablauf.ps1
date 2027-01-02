@@ -378,7 +378,7 @@ Invoke-Section 'Datenträger und Volumes' {
     $script:VerschleissWindows = @()
     $zq = Get-StorageReliabilityData -TimeoutSec 15
     if ($zq.Status -eq 'aus') {
-        Add-Line $(if ($zq.Seit) { '  Übersprungen: Die Zähler antworteten auf diesem Gerät am {0:dd.MM.yyyy} nicht und bleiben {1} Tage aus.' -f $zq.Seit, $script:SensorAusTage } else { '  Übersprungen: Die Zähler antworteten in diesem Lauf schon einmal nicht.' })
+        Add-Line $(if ($zq.Seit) { '  Übersprungen: Die Zähler antworteten auf diesem Gerät am {0:dd.MM.yyyy} nicht und bleiben {1} Tage aus.' -f $zq.Seit, $script:SensorAusTage } else { '  Übersprungen: Die Zähler antworteten in dieser Prüfung schon einmal nicht.' })
     } elseif ($zq.Status -eq 'frist') {
         Add-Line ('  Die Zähler antworteten nicht innerhalb von 15 Sekunden. Sie bleiben auf diesem Gerät {0} Tage aus (Diagnose, Benchmark und Lasttest).' -f $script:SensorAusTage)
     }
@@ -485,7 +485,7 @@ Invoke-Section 'SMART-Daten (smartmontools)' {
     $script:SmartLeben = @($summary | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Modell = (([string]$_.Laufwerk) -replace '\s*\[[^\]]*\]$', ''); Seriennummer = [string]$_.Seriennummer; Leben = $_.'Restleben %' } })
     $summary | Out-Report
     if ($skipped.Count) { Add-Line ('  Ohne Medium oder ohne Kapazität übersprungen: {0}' -f ($skipped -join ', ')) }
-    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) stehen in den Rohdaten der Laufdatei.'
+    Add-Line '  Vollständige SMART-Ausgaben je Laufwerk (smartctl -x) stehen in den Rohdaten der Ergebnisdatei.'
 }
 
 # ab v4.18: Verschleiß der Windows-Zähler nach den SMART-Daten bewerten (auch ohne smartctl, dann gelten die Windows-Werte)
@@ -545,7 +545,7 @@ Invoke-Section 'Akku' {
         if ($f) { Add-Finding $f.Stufe 'Akku' $f.Text }
     }
     if ($script:BatteryInfo.Count) { $b0 = $script:BatteryInfo[0]; $script:Facts['Akku'] = ('{0}: {1}{2}' -f $b0.Name, $(if ($null -ne $b0.VerschleissProzent) { '{0:N0} % Verschleiß' -f $b0.VerschleissProzent } else { 'Verschleiß nicht ermittelbar' }), $(if ($null -ne $b0.Zyklen -and $b0.Zyklen -gt 0) { ', {0:N0} Zyklen' -f $b0.Zyklen } else { '' })) }
-    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html in den Rohdaten der Laufdatei'
+    Add-Line '  Ausführlicher Akkubericht: Akkubericht.html in den Rohdaten der Ergebnisdatei'
 }
 
 Invoke-Section 'Sensoren (Momentaufnahme)' {
@@ -672,7 +672,7 @@ Invoke-Section 'Geräte und Treiber' {
     if ($drvList.Count) {
         try { $drvList | Export-Csv -Path (Join-Path $RawDir 'Treiber.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
         $drvList | Where-Object { $_.DeviceClass -in 'DISPLAY', 'NET', 'SCSIADAPTER', 'HDC' } | Out-Report
-        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv in den Rohdaten der Laufdatei' -f $drvList.Count)
+        Add-Line ('  Gesamtliste mit {0} Treibern: Treiber.csv in den Rohdaten der Ergebnisdatei' -f $drvList.Count)
     }
     Add-Sub 'Unsignierte Treiber'
     $uns = @($drv | Where-Object { $_.IsSigned -eq $false -and $_.DeviceName })
@@ -731,7 +731,7 @@ Invoke-Section 'Autostart, Dienste, Prozesse' {
     Add-Sub 'Geplante Aufgaben (nicht von Microsoft)'
     Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -notlike '\Microsoft\*' } | ForEach-Object {
         $i = $_ | Get-ScheduledTaskInfo -ErrorAction SilentlyContinue
-        [pscustomobject]@{ Aufgabe = ($_.TaskPath + $_.TaskName); Status = $_.State; 'Letzter Lauf' = $i.LastRunTime; Ergebnis = ('0x{0:X}' -f [int64]$i.LastTaskResult) }
+        [pscustomobject]@{ Aufgabe = ($_.TaskPath + $_.TaskName); Status = $_.State; 'Letzte Ausführung' = $i.LastRunTime; Ergebnis = ('0x{0:X}' -f [int64]$i.LastTaskResult) }
     } | Out-Report
     Add-Sub 'Automatische Dienste, die mit Fehler beendet wurden'
     $svc = @(Get-CimInstance Win32_Service -Filter "StartMode='Auto' AND State<>'Running'" -ErrorAction SilentlyContinue | Where-Object { $_.ExitCode -ne 0 })
@@ -750,7 +750,7 @@ Invoke-Section 'Installierte Software' {
     $sw = @(Get-ItemProperty $paths -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and $_.SystemComponent -ne 1 -and -not $_.ParentKeyName } |
         Select-Object @{n = 'Name'; e = { $_.DisplayName.Trim() } }, @{n = 'Version'; e = { $_.DisplayVersion } }, @{n = 'Hersteller'; e = { $_.Publisher } }, @{n = 'Installiert'; e = { $_.InstallDate } } |
         Sort-Object Name -Unique)
-    Add-Line ('  {0} Programme, vollständige Liste: Software.csv in den Rohdaten der Laufdatei' -f $sw.Count)
+    Add-Line ('  {0} Programme, vollständige Liste: Software.csv in den Rohdaten der Ergebnisdatei' -f $sw.Count)
     try { $sw | Export-Csv -Path (Join-Path $RawDir 'Software.csv') -Delimiter ';' -NoTypeInformation -Encoding UTF8 } catch { }
     $recent = @($sw | Where-Object { $_.Installiert -match '^\d{8}$' -and $_.Installiert -ge (Get-Date).AddDays(-30).ToString('yyyyMMdd') })
     if ($recent.Count) { Add-Line '  In den letzten 30 Tagen installiert:'; $recent | Sort-Object Installiert -Descending | Out-Report }
@@ -992,7 +992,7 @@ Invoke-Section 'Windows-Speicherdiagnose (frühere Ergebnisse)' {
     if ($md.Count) {
         $md | Select-Object TimeCreated, Id, LevelDisplayName, @{n = 'Ergebnis'; e = { Get-ShortText $_.Message 180 } } | Out-Report
         if ($md | Where-Object { $_.Id -in 1102, 1202 -or $_.Level -le 2 }) { Add-Finding KRITISCH 'RAM' 'Die Windows-Speicherdiagnose hat früher Hardwarefehler gemeldet.' }
-    } else { Add-Line '  Bisher kein Lauf der Windows-Speicherdiagnose protokolliert.' }
+    } else { Add-Line '  Bisher keine Prüfung der Windows-Speicherdiagnose protokolliert.' }
 }
 
 # CPU-Stabilität und Drosselung: ab v2.7 nur noch im Modul Lasttest (CPU), dort mit eigenem Lastprozess, Sensorkurven
@@ -1021,10 +1021,10 @@ Invoke-Section 'Energie' -Skippable {
             Resume-StandbyLock
         }
         Add-Line (($en.Output -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch 'Energiebericht\.html|energy-report' } | ForEach-Object { '  ' + $_.Trim() }) -join "`r`n")
-        Add-Line '  Details: Energiebericht.html in den Rohdaten der Laufdatei'
+        Add-Line '  Details: Energiebericht.html in den Rohdaten der Ergebnisdatei'
         $enSum = (($en.Output -split "`r?`n") | Where-Object { $_ -match '^\s*\d+\s' } | ForEach-Object { $_.Trim() }) -join ', '
-        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details in der Laufdatei)' } else { 'Details in der Laufdatei' })
-        if ($bj) { Add-Line (Get-BgNote $bj); Add-Line '  Hinweis: Im Energiebericht ist die Last der parallel laufenden Prüfungen mit erfasst.' }
+        Add-TestResult 'Energieanalyse' 'Info' $(if ($enSum) { $enSum + ' (Details in der Ergebnisdatei)' } else { 'Details in der Ergebnisdatei' })
+        if ($bj) { Add-Line (Get-BgNote $bj); Add-Line '  Hinweis: Im Energiebericht ist die Last der parallel laufenden Prüfpunkte mit erfasst.' }
         else {
             Write-Step 'DxDiag-Bericht wird erstellt ...'
             [void](Invoke-External -File "$env:windir\System32\dxdiag.exe" -Arguments ('/t "{0}"' -f (Join-Path $RawDir 'dxdiag.txt')) -TimeoutSec 240 -Progress 'DxDiag-Bericht' -ExpectedSec 45)

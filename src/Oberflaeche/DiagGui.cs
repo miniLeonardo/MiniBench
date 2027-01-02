@@ -54,7 +54,7 @@ public partial class DiagGui : Form
 
     Panel setupView, runView, head, body, mainArea; internal Panel content, contentHost;
     internal Panel resultDashboard;
-    Label lblDashTitle, lblDashMeta;
+    internal Label lblDashTitle, lblDashMeta;
     TableLayoutPanel foot;
     PillButton pillPresetMin, pillPresetLeo, pillPresetAdv, pillPresetReset;
     FlowLayoutPanel pnlPresetPills, pnlCustomPresets;
@@ -624,7 +624,7 @@ public partial class DiagGui : Form
         // ab v4.22 ein Eintrag für Ergebnis, Vergleich und die Tabelle aller Geräte. Er steht außerhalb der Liste nav, deren
         // Stellen den Seiten 0 bis 10 und den Modulen entsprechen; navDb hält darin die Stelle der Tabelle, ist aber nicht zu sehen.
         navErgebnis = new NavItem("Ergebnisse", "", UI.IcoErgebnis); navErgebnis.HasCheck = false; navErgebnis.HintPille = true;
-        Tip(navErgebnis, "Ergebnisse aller Geräte ansehen, vergleichen und verwalten. Zuerst erscheint der letzte Lauf dieses PCs.");
+        Tip(navErgebnis, "Ergebnisse aller Geräte ansehen, vergleichen und verwalten. Zuerst erscheint die letzte Prüfung dieses PCs.");
         navErgebnis.Picked += delegate { ZeigeErgebnisse(true); };
         left.Controls.Add(navErgebnis);
         Label lm = SideHead("Ablauf"); lm.Margin = new Padding(UI.S(4), UI.S(UI.Abstand4), 0, UI.S(6)); left.Controls.Add(lm);
@@ -699,7 +699,7 @@ public partial class DiagGui : Form
         pillPresetAdv.Picked += delegate { ApplyGlobalPreset("E"); };
         pillPresetReset.Picked += delegate { ApplyGlobalPreset(""); };
 
-        Tip(pillPresetMin, "Diagnose (Profil Schnell) und Benchmark. Optimierung mit der Vorlage Minimal, Modul aber nicht angehakt.");
+        Tip(pillPresetMin, "Diagnose (Profil Schnell) und Benchmark. Die Vorlage Minimal der Optimierung wird eingestellt, das Modul aber nicht ausgewählt.");
         Tip(pillPresetLeo, "Diagnose (Vollständig), Benchmark, Wartung mit der üblichen Auswahl und Optimierung mit Leos Empfehlung.");
         Tip(pillPresetAdv, "Alle fünf Module: Diagnose (Vollständig), Benchmark, Lasttest, alle Wartungsaufgaben und Optimierung Erweitert.");
         Tip(pillPresetReset, "Nimmt alle Module aus dem Ablauf und hebt die Auswahl in Wartung und Optimierung auf.");
@@ -727,7 +727,7 @@ public partial class DiagGui : Form
 
 
         btnStart = UI.Primary("Ablauf wählen"); btnStart.Enabled = false; btnStart.Margin = new Padding(UI.S(UI.Abstand5), 0, 0, 0); btnStart.MinimumSize = new Size(UI.S(150), UI.S(44)); btnStart.Anchor = AnchorStyles.Right;
-        Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul anhaken.");
+        Tip(btnStart, "Erst eine Aufgabe wählen oder links ein Modul auswählen.");
         btnStart.Click += delegate { StartRun(); };
         foot.Controls.Add(lblSel, 0, 0); foot.Controls.Add(fo, 0, 1); foot.Controls.Add(btnStart, 1, 0); foot.SetRowSpan(btnStart, 2);
         footLayout = delegate
@@ -752,46 +752,46 @@ public partial class DiagGui : Form
     // Erklärt jedes Bedienelement: was es tut, wie lange es dauert und ob es etwas am PC verändert.
     static readonly Dictionary<string, string> diagTips = new Dictionary<string, string> {
         { "Ereignisse", "Liest die Ereignisprotokolle der gewählten Tage: Bluescreens mit Erklärung des Stoppcodes, unerwartete Abschaltungen (Kernel-Power 41), Absturzabbilder, Datenträger- und Hardwarefehler sowie den Zuverlässigkeitsindex von Windows. Nur lesend, etwa 1 Minute." },
-        { "Updatesuche", "Fragt Windows Update nach ausstehenden Updates (bis 3 Minuten). Es wird nichts heruntergeladen oder installiert. Läuft bei paralleler Ausführung nebenher." },
-        { "Integritaet", "Prüft das Dateisystem (Onlinescan), den Komponentenspeicher (DISM ScanHealth) und die Systemdateien (sfc /verifyonly). Nur prüfen, nichts reparieren: Reparaturen bietet das Modul Reparatur. Dauer etwa 10 bis 20 Minuten." },
-        { "Defender", "Startet einen Schnellscan von Microsoft Defender und meldet Funde. Entfällt, wenn ein anderer Virenschutz aktiv ist. Läuft bei paralleler Ausführung nebenher." },
+        { "Updatesuche", "Fragt Windows Update nach ausstehenden Updates (bis 3 Minuten). Es wird nichts heruntergeladen oder installiert. Parallel ausführbar." },
+        { "Integritaet", "Prüft das Dateisystem (Onlinescan), den Komponentenspeicher (DISM ScanHealth) und die Systemdateien (sfc /verifyonly). Es wird nur geprüft; Reparaturen bietet das Modul Wartung. Dauer etwa 10 bis 20 Minuten." },
+        { "Defender", "Startet einen Schnellscan von Microsoft Defender und meldet Funde. Entfällt, wenn ein anderer Virenschutz aktiv ist. Parallel ausführbar." },
         { "SmartLang", "Startet in jedem Laufwerk den erweiterten SMART-Selbsttest (smartctl). SSDs brauchen meist unter 15 Minuten, Festplatten Stunden. Wie lange auf das Ergebnis gewartet wird, steht unten unter SMART-Langtest; der Test läuft im Laufwerk danach weiter." },
         { "Netzwerk", "Prüft Ping zum Router und ins Internet, Namensauflösung (DNS), eine HTTPS-Verbindung und die Download-Geschwindigkeit. Etwa 1 Minute, braucht die Leitung kurz für sich." },
         { "RamTest", "Schreibt Bitmuster in einen Teil des freien Arbeitsspeichers und liest sie zurück (Vollständig: 60 % in 3 Durchläufen, Schnell: 25 % in einem). Findet grobe RAM-Fehler; den ganzen Speicher prüft nur die Windows-Speicherdiagnose oder MemTest86." },
-        { "Energieanalyse", "Energieeffizienzanalyse von Windows (powercfg /energy, 60 Sekunden) und DxDiag mit Grafik- und Treiberangaben. Beide Ergebnisse stehen danach in den Rohdaten der Laufdatei." } };
+        { "Energieanalyse", "Energieeffizienzanalyse von Windows (powercfg /energy, 60 Sekunden) und DxDiag mit Grafik- und Treiberangaben. Beide Ergebnisse stehen danach in den Rohdaten der Ergebnisdatei." } };
     static readonly Dictionary<string, string> benchTips = new Dictionary<string, string> {
-        { "CPU", "Einzelkern und Mehrkern mit eigener Rechenlast (Punkte), AES-256 und SHA-256 über die Windows-Kryptografie (ein Thread) und ZIP-Kompression auf allen Threads. Dazu der Takt unter Einzel- und Mehrkernlast. Je Messung 5 Sekunden, im Kurzlauf 2." },
+        { "CPU", "Einzelkern und Mehrkern mit eigener Rechenlast (Punkte), AES-256 und SHA-256 über die Windows-Kryptografie (ein Thread) und ZIP-Kompression auf allen Threads. Dazu der Takt unter Einzel- und Mehrkernlast. Je Messung 5 Sekunden, im Kurzmodus 2." },
         { "RAM", "Lesen, Schreiben und Kopieren auf allen Threads über bis zu 1 GB sowie die Latenz zufälliger Zugriffe über 256 MB. Bewertet wird gegen den theoretischen Wert aus Takt und Kanalzahl." },
         { "GPU", "Eigener Rendertest mit Direct3D 11 auf jeder gewählten Grafikeinheit (Bilder/s, 1-%-Low, Punktzahl), dazu Speicherdurchsatz, Desktop-Komposition, PCIe-Anbindung und Grafikspeicher. Je Grafikeinheit 6 s Aufwärmen und 20 s Messung ohne VSync; vorher prüft eine kurze Gegenprobe, ob eine Bildratengrenze im Treiber bremst." },
-        { "Disk", "Sequentiell Lesen und Schreiben (1-MiB-Blöcke) und 4K zufällig (QD1, 8 Threads, Schreiben), jeweils ohne Windows-Cache. Die Testdatei (1 GB, im Kurzlauf 256 MB) wird danach gelöscht. Welche Laufwerke, steht in der Liste darunter." } };
+        { "Disk", "Sequentiell Lesen und Schreiben (1-MiB-Blöcke) und 4K zufällig (QD1, 8 Threads, Schreiben), jeweils ohne Windows-Cache. Die Testdatei (1 GB, im Kurzmodus 256 MB) wird danach gelöscht. Welche Laufwerke, steht in der Liste darunter." } };
 
     void ApplySetupTips()
     {
         string[] navTips = new string[] {
             "Start: Übersicht über diesen PC, empfohlene Aufgaben und letzte Ergebnisse.",
-            "Diagnose: Inventar, Treiber, Sicherheit, Ereignisprotokolle und die gewählten Prüfungen. Verändert nichts am System. Haken setzen, damit das Modul beim Start läuft.",
-            "Benchmark: misst Prozessor, Arbeitsspeicher, Grafik und Laufwerke und vergleicht mit der Referenz und früheren Läufen. Ab v2.7 mit Temperatur, Takt und Leistung je Messung im Bericht.",
-            "Lasttest: belastet CPU, RAM, Grafik und Datenträger gleichzeitig mit eigener Dauer, zeichnet Kurven auf und weist Drosselung nach. Hier steckt ab v2.7 auch die Prüfung der CPU-Stabilität.",
+            "Diagnose: Inventar, Treiber, Sicherheit, Ereignisprotokolle und die gewählten Prüfpunkte. Verändert nichts am System. Das Kästchen nimmt das Modul in den Ablauf auf.",
+            "Benchmark: misst Prozessor, Arbeitsspeicher, Grafik und Laufwerke mit Temperatur, Takt und Leistung und vergleicht mit der Referenz und früheren Prüfungen.",
+            "Lasttest: belastet Prozessor, Arbeitsspeicher, Grafik und Datenträger gleichzeitig mit eigener Dauer, zeichnet Messkurven auf, prüft die CPU-Stabilität und weist Drosselung nach.",
             "Wartung: Standardreparaturen wie DISM und SFC sowie Systempflege. Verändert das System; vorher auf Wunsch ein Wiederherstellungspunkt. Jede Maßnahme zeigt ihre Risikostufe.",
-            "Optimierung (ab v2.8): das Windows Optimisation Pack nativ, mit Sophia- und O&O-Einstellungen, in Kategorien einzeln wählbar. Ändern ist einzeln rücknehmbar, Eingriffe sichert der Wiederherstellungspunkt ab.",
+            "Optimierung: Einstellungen aus dem Windows Optimisation Pack, Sophia Script und O&O ShutUp10++, nach Kategorien einzeln wählbar. Maßnahmen der Stufe Ändern sind einzeln rücknehmbar, Eingriffe sichert der Wiederherstellungspunkt ab.",
             "Tools: Portable Hilfswerkzeuge wie Revo Uninstaller, MiniTool Partition Wizard, WizTree sowie Windows-Schnellstarter.",
             "Sensoren live: Temperatur, Takt, Lüfter, Spannung und Leistung laufend anzeigen und aufzeichnen. Kein Modul für den Start.",
-            "Datenbank: alle gespeicherten Läufe, Vergleich mehrerer Systeme ohne neuen Benchmark, Import älterer Ordner und Aufräumen.",
+            "Datenbank: alle gespeicherten Prüfungen, Vergleich mehrerer Systeme ohne neuen Benchmark, Import älterer Ordner und Aufräumen.",
             "Änderungen: was Leos Minibench an einem PC verändert hat, mit Vorher-Wert und Rückgängig." };
         for (int i = 0; i < nav.Count && i < navTips.Length; i++) Tip(nav[i], navTips[i]);
         // Diagnose
-        Tip(rbVoll, "Alle Prüfungen der Liste, ca. " + DiagMinutes(diagVoll) + " Min., mit SMART-Langtest länger.");
+        Tip(rbVoll, "Alle Prüfpunkte der Liste, ca. " + DiagMinutes(diagVoll) + " Min., mit SMART-Langtest länger.");
         Tip(rbSchnell, "Inventar, Ereignisse, Updatesuche, Netzwerk und ein kurzer RAM-Test (25 % des freien RAM, ein Durchlauf), ca. " + DiagMinutes(diagSchnell) + " Min.");
-        Tip(rbCustom, "Die Prüfungen unten frei wählen.");
-        Tip(segUmfang, "Umfang der Diagnose. Schnell: Inventar, Ereignisse, Updatesuche, Netzwerk und ein kurzer RAM-Test (25 % des freien RAM, ein Durchlauf). Vollständig: alle Prüfungen der Liste, mit SMART-Langtest länger. Eigene Auswahl: Prüfungen einzeln wählen; wer einen Schalter umlegt, wechselt dorthin.");
-        Tip(lnkDiagAll, "Schaltet alle Prüfungen ein und wechselt zur eigenen Auswahl.");
-        Tip(lnkDiagNone, "Schaltet alle Prüfungen aus und wechselt zur eigenen Auswahl; es läuft dann nur das Inventar.");
-        Tip(chkFast, "Lesende Prüfungen ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen nebenher. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest warten immer, bis alles andere fertig ist.");
+        Tip(rbCustom, "Die Prüfpunkte unten frei wählen.");
+        Tip(segUmfang, "Umfang der Diagnose. Schnell: Inventar, Ereignisse, Updatesuche, Netzwerk und ein kurzer RAM-Test (25 % des freien RAM, ein Durchlauf). Vollständig: alle Prüfpunkte der Liste, mit SMART-Langtest länger. Eigene Auswahl: Prüfpunkte einzeln wählen; das Umlegen eines Schalters wechselt automatisch dorthin.");
+        Tip(lnkDiagAll, "Schaltet alle Prüfpunkte ein und wechselt zur eigenen Auswahl.");
+        Tip(lnkDiagNone, "Schaltet alle Prüfpunkte aus und wechselt zur eigenen Auswahl; ausgeführt wird dann nur das Inventar.");
+        Tip(chkFast, "Lesende Prüfpunkte ohne Messcharakter (Updatesuche, Defender, Energieanalyse, Start des SMART-Langtests) laufen parallel. Messungen wie RAM-Test, Netzwerk, Benchmark und Lasttest beginnen erst, wenn alle anderen Schritte abgeschlossen sind.");
         for (int i = 0; diagChk != null && i < diagChk.Length && i < diagKeys.Length; i++) { string t; if (diagTips.TryGetValue(diagKeys[i], out t)) Tip(diagChk[i], t); }
-        Tip(chkInstall, "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach dem Lauf entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.");
-        Tip(chkMem, "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest der nächste Lauf aus den Ereignissen.");
+        Tip(chkInstall, "smartctl liefert SMART-Werte und den Langtest. Liegt es im Tools-Ordner des Datenordners, wird es von dort verwendet, sonst per winget geholt und nach der Prüfung entfernt (oder auf Wunsch behalten). Risikostufe Eingriff.");
+        Tip(chkMem, "Plant die Windows-Speicherdiagnose für den nächsten Neustart ein. Sie prüft den gesamten Arbeitsspeicher außerhalb von Windows; das Ergebnis liest die nächste Prüfung aus den Ereignissen.");
         Tip(cmbDays, "Zeitraum für Ereignisprotokolle, Bluescreens und Absturzabbilder.");
-        Tip(cmbSmartMax, "So lange wartet der Lauf auf das Ergebnis des SMART-Langtests. Danach entsteht der Bericht ohne Langtest; der Test läuft im Laufwerk weiter.");
+        Tip(cmbSmartMax, "So lange wartet die Prüfung auf das Ergebnis des SMART-Langtests. Danach entsteht der Bericht ohne Langtest; der Test läuft im Laufwerk weiter.");
         // Benchmark
         for (int i = 0; benchChk != null && i < benchChk.Length && i < benchKeys.Length; i++) { string t; if (benchTips.TryGetValue(benchKeys[i], out t)) Tip(benchChk[i], t); }
         Tip(lnkBenchAll, "Schaltet alle vier Messungen ein.");
@@ -799,12 +799,12 @@ public partial class DiagGui : Form
         Tip(cmbGpuSel, "Welche Grafikeinheiten der Rendertest belastet: alle, nur die Grafikkarte, nur die Prozessorgrafik oder eine bestimmte. Gilt für Benchmark und Lasttest.");
         Tip(cmbGpuRes, "Auflösung des Rendertests. Bilder/s sind nur bei gleicher Auflösung vergleichbar, die Punktzahl auch über Auflösungen.");
         Tip(cmbGpuShow, "Fenster: Vorschau des Rendertests. Vollbild: erste Grafikeinheit im Vollbild. Ohne Anzeige: misst unsichtbar (Esc entfällt).");
-        Tip(cmbRef, "System oder Medianwert, gegen den die Messungen in Prozent angegeben werden (100 % = Referenz). Gespeicherte Referenz: die eigene Referenz (Referenz.json, festgelegt auf der Ergebnisseite oder in der Datenbank), sonst der gespeicherte Median der Geräteklasse; Median: aus allen passenden Läufen der Datenbank. Gilt sofort für alle gezeigten Ergebnisse und für die nächste Messung.");
+        Tip(cmbRef, "System oder Medianwert, gegen den die Messungen in Prozent angegeben werden (100 % = Referenz). Gespeicherte Referenz: die eigene Referenz (Referenz.json, festgelegt auf der Ergebnisseite oder in der Datenbank), sonst der gespeicherte Median der Geräteklasse; Median: aus allen passenden Prüfungen der Datenbank. Gilt sofort für alle gezeigten Ergebnisse und für die nächste Messung.");
         Tip(btnUpdateMed, "Berechnet die Median-Referenzen für alle Systeme, Notebooks und Desktops aus der Datenbank neu und speichert sie als Referenz_Median.json, Referenz_Notebook.json und Referenz_Desktop.json. Die eigene Referenz (Referenz.json) bleibt unverändert.");
         // Lasttest
         Tip(chkLCpu, lastTips[0]);
         Tip(chkLRam, lastTips[1]);
-        Tip(cmbLRamPct, "Anteil des freien Arbeitsspeichers, den der RAM-Test belegt. Mehr findet mehr Fehler, lässt Windows aber weniger Luft.");
+        Tip(cmbLRamPct, "Anteil des freien Arbeitsspeichers, den der RAM-Test belegt. Ein höherer Anteil erkennt mehr Fehler, lässt Windows aber weniger freien Speicher.");
         Tip(chkLGpu, lastTips[2]);
         Tip(chkLDisk, lastTips[3]);
         Tip(cmbLDiskDrive, "Laufwerk für den Datenträgertest; es braucht mindestens 2 GB freien Platz.");
@@ -830,23 +830,23 @@ public partial class DiagGui : Form
             }
             Tip(repChk[i], t.ToString());
         }
-        Tip(chkRestorePoint, "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieses Laufs.");
+        Tip(chkRestorePoint, "Legt vor den Reparaturen einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für alle Eingriffe dieser Prüfung.");
         // Sensoren
         Tip(btnLive, LiveTipp);
         Tip(btnSensTools, "Holt LibreHardwareMonitor und das PawnIO-Setup aus den offiziellen Releases und prüft sie mit festen SHA-256-Werten. Abgelegt wird nur im Tools-Ordner, installiert wird nichts.");
         Tip(btnSensSave, "Speichert alle Werte der Live-Ansicht als CSV unter Berichte\\Sensoren.");
         Tip(cmbDriver, "PawnIO ist der Treiber, den LibreHardwareMonitor für CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter braucht. Standardmäßig aktiv für alle Messungen. Ein bereits installierter PawnIO bleibt immer unverändert.");
-        Tip(cmbKeep, "Was nach dem Lauf mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach dem Lauf entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
+        Tip(cmbKeep, "Was nach der Prüfung mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach der Prüfung entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
         Tip(rowSensTreiber, "PawnIO ist der Treiber, den LibreHardwareMonitor für CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter braucht. Standardmäßig aktiv für alle Messungen. Ein bereits installierter PawnIO bleibt immer unverändert.");
         Tip(rowSensTreiber.Toggle, "PawnIO ist der Treiber, den LibreHardwareMonitor für CPU-Temperatur, CPU-Takt, CPU-Leistung und Mainboard-Lüfter braucht. Standardmäßig aktiv für alle Messungen. Ein bereits installierter PawnIO bleibt immer unverändert.");
-        Tip(rowSensBehalten, "Was nach dem Lauf mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach dem Lauf entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
-        Tip(rowSensBehalten.Toggle, "Was nach dem Lauf mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach dem Lauf entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
+        Tip(rowSensBehalten, "Was nach der Prüfung mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach der Prüfung entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
+        Tip(rowSensBehalten.Toggle, "Was nach der Prüfung mit PawnIO und smartmontools geschieht, die Leos Minibench installiert hat: nach der Prüfung entfernen (keine Reste) oder auf diesem PC behalten. Gespeichert je Gerät in Geraete.json.");
         // Vergleichsdatenbank, Änderungen, Fuß
-        Tip(btnCompare, "Vergleicht die angehakten Systeme in einem HTML-Bericht (mindestens zwei).");
-        Tip(btnDbClean, "Datenpflege: verschiebt nicht mehr vergleichbare Lasttests älterer Versionen, abgebrochene Läufe ohne Bericht und kurze Läufe (Funktionstest, Lasttest nach wenigen Sekunden beendet, Lauf ohne Messwert) sowie ungenutzte Teile von smartmontools nach Minibench-Daten\\Archiv. Gelöscht werden nur ältere Übersetzungen im Cache und Reste der Live-Ansicht; das Protokoll steht in Archiv\\Datenpflege.log.");
-        Tip(btnUndo, "Nimmt die angehakten Änderungen zurück (nur Stufe Ändern und nur auf dem PC, auf dem sie entstanden sind).");
+        Tip(btnCompare, "Vergleicht die ausgewählten Systeme in einem HTML-Bericht (mindestens zwei).");
+        Tip(btnDbClean, "Datenpflege: verschiebt nicht mehr vergleichbare Lasttests älterer Versionen, abgebrochene Prüfungen ohne Bericht und kurze Prüfungen (Funktionstest, Lasttest nach wenigen Sekunden beendet, Prüfung ohne Messwert) sowie ungenutzte Teile von smartmontools nach Minibench-Daten\\Archiv. Gelöscht werden nur ältere Übersetzungen im Cache und Reste der Live-Ansicht; das Protokoll steht in Archiv\\Datenpflege.log.");
+        Tip(btnUndo, "Nimmt die ausgewählten Änderungen zurück (nur Stufe Ändern und nur auf dem PC, auf dem sie entstanden sind).");
         Tip(lnkAblage, "Öffnet den Datenordner mit Berichten, Datenbank, Werkzeugen und Vorlagen: " + (dataDir.Length > 0 ? dataDir : "kein Datenordner"));
-        Tip(chkAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne in der Laufdatei durch Platzhalter. Die Ergebnisseite zeigt trotzdem die echten Namen.");
+        Tip(chkAnon, "Ersetzt Benutzernamen, Computernamen, Seriennummern und Domäne in der Ergebnisdatei durch Platzhalter. Die Ergebnisseite zeigt weiterhin die echten Namen.");
         // Optimierung
         Tip(chkOptRestore, "Legt vor der Optimierung einen Systemwiederherstellungspunkt an. Er ist der Weg zurück für Eingriffe wie entfernte Apps und Zusatzfeatures.");
         Tip(btnOptTools, "Holt Display Driver Uninstaller (aus dem Optimisation Pack, feste Prüfsumme) und NVIDIA Profile Inspector in den Tools-Ordner. Installiert wird nichts.");
@@ -859,7 +859,7 @@ public partial class DiagGui : Form
         Tip(lnkRepNone, "Alle Maßnahmen dieser Gruppe deaktivieren.");
         for (int i = 0; i < optPresetButtons.Count; i++) Tip(optPresetButtons[i], optPresetTips[i]);
         foreach (OptItem it in optItems) Tip(it.Box, OptTipText(it));
-        Tip(cmbPreset, "Gespeicherte Auswahl aller Seiten laden (Voreinstellungen.json im Datenordner, weitergebbar).");
+        Tip(cmbPreset, "Gespeicherte Auswahl aller Seiten laden (Voreinstellungen.json im Datenordner).");
         Tip(btnPresetSave, "Aktuelle Auswahl aller Seiten unter einem Namen speichern.");
         Tip(btnPresetDel, "Gewählte Vorlage löschen.");
     }
@@ -867,18 +867,18 @@ public partial class DiagGui : Form
     void ApplyRunTips()
     {
         Tip(btnStopWait, "Beendet den laufenden Test vorzeitig (Lasttest, SMART-Wartezeit). Der Bericht entsteht trotzdem.");
-        Tip(btnSkipStep, "Überspringt den aktuellen Diagnoseschritt oder Benchmark und setzt den Lauf sofort mit dem nächsten Schritt fort.");
-        Tip(btnCancel, "Bricht den ganzen Lauf ab. Es entsteht nur ein Teilbericht.");
+        Tip(btnSkipStep, "Überspringt den aktuellen Diagnoseschritt oder Benchmark und setzt die Prüfung sofort mit dem nächsten Schritt fort.");
+        Tip(btnCancel, "Bricht die ganze Prüfung ab. Es entsteht nur ein Teilbericht.");
         Tip(btnHtml, "Öffnet den Bericht im Browser.");
-        Tip(btnFolder, "Öffnet den Berichtsordner dieses Laufs mit der Laufdatei.");
-        Tip(btnExportRun, "Exportiert diesen Durchlauf als gepackte .minibench-Datei für den Austausch oder das Archiv.");
+        Tip(btnFolder, "Öffnet den Berichtsordner dieser Prüfung mit der Ergebnisdatei.");
+        Tip(btnExportRun, "Exportiert diese Prüfung als .minibench-Paket für den Austausch oder die Archivierung.");
         Tip(btnNew, "Kehrt zur Startseite und den Ablauf-Einstellungen zurück.");
-        Tip(btnKi, "Zeigt die Laufdatei im Explorer. Sie enthält alle Ergebnisse und Rohdaten und lässt sich unverändert in ein KI-Modell hochladen.");
-        Tip(cardK, "Kritische Befunde: Datenverlust oder Instabilität möglich, bald handeln.");
+        Tip(btnKi, "Zeigt die Ergebnisdatei im Explorer. Sie enthält alle Ergebnisse und Rohdaten und lässt sich unverändert in ein KI-Modell hochladen.");
+        Tip(cardK, "Kritische Befunde: Datenverlust oder Instabilität möglich, zeitnahes Handeln empfohlen.");
         Tip(cardW, "Warnungen: sollten behoben werden.");
         Tip(cardI, "Hinweise: zur Kenntnis, meist ohne Handlungsbedarf.");
-        Tip(cardT, "Bestandene Tests im Verhältnis zu allen Tests dieses Laufs.");
-        Tip(tabs, "Befunde: Ergebnisse nach Dringlichkeit. Tests: jede Prüfung mit Ergebnis. Leistung: Benchmark-Werte. Sensoren: Kurven von Benchmark und Lasttest. Protokoll: Ausgabe des Laufs.");
+        Tip(cardT, "Bestandene Tests im Verhältnis zu allen Tests dieser Prüfung.");
+        Tip(tabs, "Befunde: Ergebnisse nach Dringlichkeit. Tests: jeder Prüfpunkt mit Ergebnis. Leistung: Benchmark-Werte. Protokoll: Ausgabe der Prüfung.");
     }
 
     internal void ShowPage(int i)
@@ -933,13 +933,13 @@ public partial class DiagGui : Form
         {
             FlowLayoutPanel band = new FlowLayoutPanel(); band.AutoSize = true; band.WrapContents = false; band.BackColor = UI.InfoBg;
             band.Padding = new Padding(UI.S(10), UI.S(6), UI.S(10), UI.S(6)); band.Margin = new Padding(0, 0, 0, UI.S(UI.Abstand2)); band.Tag = "banner";
-            Label bl = Lbl(title + " ist nicht im Ablauf. Die Auswahl auf dieser Seite wird erst ausgeführt, wenn das Modul links angehakt ist.", UI.SchriftText, false, UI.Text);
+            Label bl = Lbl(title + " ist nicht im Ablauf. Die Auswahl auf dieser Seite wird erst ausgeführt, wenn das Modul links ausgewählt ist.", UI.SchriftText, false, UI.Text);
             bl.Margin = new Padding(0, UI.S(1), UI.S(12), 0); bl.MaximumSize = new Size(UI.S(UI.Gruppenbreite - 230), 0);
             LinkLabel bk = new LinkLabel(); bk.Text = "In den Ablauf aufnehmen"; bk.AutoSize = true; bk.Font = new Font("Segoe UI Semibold", UI.SchriftText);
             bk.LinkColor = UI.Accent; bk.ActiveLinkColor = UI.AccentHover; bk.LinkBehavior = LinkBehavior.HoverUnderline; bk.BackColor = Color.Transparent; bk.Margin = new Padding(0, UI.S(1), 0, 0);
             int ni = idx;
             bk.LinkClicked += delegate { nav[ni].Checked = true; };
-            Tip(bk, "Hakt das Modul in der Seitenleiste an; es läuft dann beim nächsten Start mit.");
+            Tip(bk, "Wählt das Modul in der Seitenleiste aus; es wird beim nächsten Start ausgeführt.");
             band.Controls.Add(bl); band.Controls.Add(bk);
             band.Visible = !nav[idx].Checked;
             nav[idx].CheckedChanged += delegate { band.Visible = !nav[ni].Checked; };
@@ -1043,9 +1043,9 @@ public partial class DiagGui : Form
         if (k == "risiko") Tip(b, b.Level == "info" ? "Ändern: wird mit Vorher-Wert protokolliert und lässt sich auf der Seite Änderungen zurücknehmen." : "Eingriff: nicht automatisch umkehrbar; der Weg zurück ist der Wiederherstellungspunkt.");
         else if (k == "neustart") Tip(b, b.Text == "Neustart" ? "Wird erst nach einem Neustart vollständig wirksam." : "Kann einen Neustart brauchen, je nach Zustand des PCs.");
         else if (k == "verwaltet") Tip(b, "Berührt Gruppenrichtlinien oder zentrale Verwaltung; auf Domänen-PCs nicht in den Vorlagen.");
-        else if (k == "zustand") Tip(b, "Zustand auf diesem PC, beim Start im Hintergrund gelesen oder vom letzten Lauf.");
-        else if (k == "dauer") Tip(b, "Geschätzte Dauer, wenn dieser Punkt eingeschaltet ist.");
-        else if (k == "nebenher") Tip(b, "Läuft bei paralleler Ausführung neben den übrigen Prüfungen und verlängert die Diagnose dann nicht.");
+        else if (k == "zustand") Tip(b, "Zustand auf diesem PC, beim Start im Hintergrund gelesen oder von der letzten Prüfung.");
+        else if (k == "dauer") Tip(b, "Geschätzte Dauer dieses Prüfpunkts.");
+        else if (k == "nebenher") Tip(b, "Läuft bei paralleler Ausführung neben den übrigen Prüfpunkten und verlängert die Diagnose dann nicht.");
     }
 
     // ab v3.65: Gruppen als abgerundete Karten (CardPanel) wie die Werkzeugkarten

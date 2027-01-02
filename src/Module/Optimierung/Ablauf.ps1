@@ -59,12 +59,12 @@ if ($ModOpt) {
             $script:OptLog.Add($r)
             Add-Line ('  Ergebnis: {0}{1}' -f $r.Ergebnis, $(if ($r.Details) { ', ' + $r.Details } else { '' }))
             # ein Wiederherstellungspunkt der Reparatur in diesem Lauf ist damit auch weg: gleich einen neuen anlegen
-            if ($r.Ergebnis -in 'angewendet', 'teilweise' -and $script:RestorePointNo) { Add-Line ('  Der Wiederherstellungspunkt dieses Laufs ({0}) wurde mit gelöscht, es wird ein neuer angelegt.' -f $script:RestorePointNo); $script:RestorePointNo = $null }
+            if ($r.Ergebnis -in 'angewendet', 'teilweise' -and $script:RestorePointNo) { Add-Line ('  Der Wiederherstellungspunkt dieser Prüfung ({0}) wurde mit gelöscht, es wird ein neuer angelegt.' -f $script:RestorePointNo); $script:RestorePointNo = $null }
         }
     }
     # ab v4.11: Der Punkt der Wartung zählt nur, wenn es ihn noch gibt; sonst legt die Optimierung einen eigenen an
     if ($script:RestorePointNo -and ((Test-RestorePointPresent $script:RestorePointNo) -eq $false)) {
-        Add-Line ('  Der Wiederherstellungspunkt dieses Laufs (Nr. {0}) ist nicht mehr vorhanden, die Optimierung legt einen eigenen an.' -f $script:RestorePointNo)
+        Add-Line ('  Der Wiederherstellungspunkt dieser Prüfung (Nr. {0}) ist nicht mehr vorhanden, die Optimierung legt einen eigenen an.' -f $script:RestorePointNo)
         $script:RestorePointNo = ''
     }
     # Bleibt nach dem Abgleich nichts zu ändern, entfällt der Wiederherstellungspunkt (ab v4.05)
@@ -137,7 +137,7 @@ if ($ModOpt) {
         $ein = @($log | Where-Object { $_.Risiko -eq 'Eingriff' -and $_.Ergebnis -in 'angewendet', 'teilweise' }).Count
         Add-Sub 'Zusammenfassung'
         Add-Line ('  {0} von {1} Einträgen angewendet, {2} Einzeländerungen, davon {3} Eingriffe ohne automatisches Rückgängig.' -f $n, $log.Count, $chg, $ein)
-        Add-Line ('  Bereits wie gewünscht: {0} (davon {3} vor dem Lauf erkannt und nicht ausgeführt), übersprungen (Bedingung oder nicht vorhanden): {1}, mit Fehlern: {2}.' -f @($log | Where-Object { $_.Ergebnis -in 'bereits so', 'bereits aktiv' }).Count, @($log | Where-Object { $_.Ergebnis -in 'übersprungen', 'nicht vorhanden' }).Count, @($log | Where-Object { $_.Ergebnis -in 'Fehler', 'teilweise' }).Count, @($log | Where-Object { $_.Ergebnis -eq 'bereits aktiv' }).Count)
+        Add-Line ('  Bereits wie gewünscht: {0} (davon {3} vor der Prüfung erkannt und nicht ausgeführt), übersprungen (Bedingung oder nicht vorhanden): {1}, mit Fehlern: {2}.' -f @($log | Where-Object { $_.Ergebnis -in 'bereits so', 'bereits aktiv' }).Count, @($log | Where-Object { $_.Ergebnis -in 'übersprungen', 'nicht vorhanden' }).Count, @($log | Where-Object { $_.Ergebnis -in 'Fehler', 'teilweise' }).Count, @($log | Where-Object { $_.Ergebnis -eq 'bereits aktiv' }).Count)
         Add-Line '  Änderungen der Stufe Ändern nimmt die Seite Änderungen einzeln zurück; Eingriffe stehen dort mit dem Weg zurück.'
         Add-Line '  Einstellungen von Explorer, Taskleiste und Maus gelten nach dem nächsten Ab- und Anmelden.'
         if ($n) { Add-Finding INFO 'Optimierung' ('{0} Einstellungen angewendet ({1} Einzeländerungen). Rückgängig auf der Seite Änderungen; einige gelten erst nach Abmelden oder Neustart.' -f $n, $chg) }

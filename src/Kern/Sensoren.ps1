@@ -157,7 +157,7 @@ function Install-SensorTools([string]$ToolsDir = (Get-ToolsDir)) {
         Copy-Item -LiteralPath $tmp -Destination $pdest -Force -ErrorAction Stop
         Unblock-SensorFile $pdest
         if (-not (Register-Tool -Name 'PawnIO-Setup' -Path $pdest -Lizenz $script:PawnIoPin.Lizenz -Quelle $script:PawnIoPin.Quelle -Herkunft ('von GitHub geholt auf {0}, Prüfsumme bestätigt' -f $env:COMPUTERNAME) -ToolsDir $ToolsDir)) { throw 'Eintrag ins Werkzeug-Manifest fehlgeschlagen.' }
-        $log.Add(('PawnIO-Setup {0} übernommen. Installiert wird der Treiber nur nach Rückfrage und nur für die Dauer eines Laufs.' -f $script:PawnIoPin.Version))
+        $log.Add(('PawnIO-Setup {0} übernommen. Installiert wird der Treiber nur nach Rückfrage und nur für die Dauer einer Prüfung.' -f $script:PawnIoPin.Version))
     } catch { $ok = $false; $log.Add(('PawnIO: {0}' -f $_.Exception.Message)) }
     finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     return [pscustomobject]@{ Ok = $ok; Meldungen = $log.ToArray() }
@@ -211,7 +211,7 @@ function Install-PawnIoTemporary {
     $script:PawnIoByUs = $true
     $script:PawnIoInstalledRun = $true
     [void](Add-ChangeRecord -Modul 'Sensoren' -Schritt 'Treiber' -Titel 'PawnIO-Treiber vorübergehend installiert' -Risiko 'Eingriff' -Art 'Treiber' -Ziel ('PawnIO {0}' -f $st.Version) `
-        -Vorher 'nicht installiert' -Nachher 'installiert' -Gegenbefehl ('"{0}" -uninstall -silent (läuft am Ende des Laufs automatisch)' -f $setup) -NurHinweis)
+        -Vorher 'nicht installiert' -Nachher 'installiert' -Gegenbefehl ('"{0}" -uninstall -silent (läuft am Ende der Prüfung automatisch)' -f $setup) -NurHinweis)
     $t = 'PawnIO {0} vorübergehend installiert' -f $st.Version
     if ($r.ExitCode -eq 3010) { $t += ' (Setup meldet: Neustart erforderlich, CPU-Werte erst danach)' }
     return [pscustomobject]@{ Ok = $true; Text = $t }
@@ -255,11 +255,11 @@ function Uninstall-PawnIo {
 function Remove-PawnIoLeftover([switch]$Uebernehmen) {
     $marker = Get-PawnIoMarker
     if (-not $marker -or -not (Test-Path -LiteralPath $marker)) { return }
-    $vor = 'Ein früherer Lauf hat den PawnIO-Treiber nicht entfernt (Lauf abgebrochen oder Entfernen fehlgeschlagen): {0}.'
+    $vor = 'Eine frühere Prüfung hat den PawnIO-Treiber nicht entfernt (Prüfung abgebrochen oder Entfernen fehlgeschlagen): {0}.'
     if ((Get-ToolKeep) -eq 'behalten') { $k = Save-PawnIoKept; if ($k) { $script:SensorNotes.Add(($vor -f $k.Text)) }; return }
     if ($Uebernehmen -and (Get-PawnIoState).Installiert) {
         $script:PawnIoByUs = $true; $script:PawnIoInstalledRun = $true
-        $script:SensorNotes.Add(($vor -f 'dieser Lauf verwendet ihn und entfernt ihn am Ende'))
+        $script:SensorNotes.Add(($vor -f 'diese Prüfung verwendet ihn und entfernt ihn am Ende'))
         return
     }
     $u = Uninstall-PawnIo
@@ -419,7 +419,7 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
         if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
             # hing schon beim vorigen Öffnen in diesem Prozess (Live-Ansicht): nicht noch einmal aufrufen
             $log.Add(('{0} bleibt aus (antwortete vorher nicht)' -f $st.Text))
-            $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in diesem Lauf schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} hat in dieser Prüfung schon einmal nicht geantwortet und bleibt aus' -f $st.Text))
             continue
         }
         $aus = Get-SensorAus
@@ -439,7 +439,7 @@ function Open-SensorLibrary($Session, [string]$Dll, [switch]$OhneDatentraeger) {
         if (@([DiagSensors]::LateGroups) -contains [string]$st.Gruppe) {
             Add-SensorAus ([string]$st.Gruppe)
             $log.Add(('{0} antwortet nicht ({1:N0} s, abgeschaltet)' -f $st.Text, $dauer))
-            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in diesem Lauf und {2} Tage lang auf diesem PC aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer, $script:SensorAusTage))
+            $s.Hinweise.Add(('LibreHardwareMonitor: {0} antwortete beim Öffnen nicht innerhalb von {1:N0} s und bleibt in dieser Prüfung und {2} Tage lang auf diesem PC aus, die übrigen Sensoren laufen weiter' -f $st.Text, $dauer, $script:SensorAusTage))
         } else {
             $log.Add(('{0} Fehler ({1})' -f $st.Text, $err))
             $s.Hinweise.Add(('LibreHardwareMonitor: {0} ließ sich nicht öffnen ({1})' -f $st.Text, $err))
@@ -827,7 +827,7 @@ function Get-StorageTempReadings([int]$TimeoutSec = 15) {
         else {
             try { [void]$ps.BeginStop($null, $null) } catch { }
             $ps = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
-            if ($s) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec)) }
+            if ($s) { $s.StorageTimeout = $true; $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in dieser Prüfung nicht mehr abgefragt' -f $TimeoutSec)) }
             Add-SensorAus 'Zuverlaessigkeit'
             try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
         }
@@ -922,7 +922,7 @@ function Update-StorageTempCache($Session, [switch]$Warten, [int]$TimeoutSec = 1
     try { [void]$q.Ps.BeginStop($null, $null) } catch { }
     $script:StorageQuery = $null   # nicht freigeben: Dispose würde auf den hängenden Aufruf warten
     $s.StorageTimeout = $true
-    $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in diesem Lauf nicht mehr abgefragt' -f $TimeoutSec))
+    $s.Hinweise.Add(('Temperaturen der Zuverlässigkeitszähler antworten nicht innerhalb von {0} Sekunden und werden in dieser Prüfung nicht mehr abgefragt' -f $TimeoutSec))
     Add-SensorAus 'Zuverlaessigkeit'
     try { Write-Checkpoint 'INFO' 'Sensoren: Zuverlässigkeitszähler (Get-StorageReliabilityCounter) antworten nicht, abgeschaltet' } catch { }
 }
@@ -977,8 +977,8 @@ function Get-SensorReadings([switch]$MitDatentraeger, $CpuSample = $null) {
         foreach ($g in $gesperrt) {
             if ($s.Hinweise -contains ('Sensoren von {0} abgeschaltet' -f $g)) { continue }
             $s.Hinweise.Add(('Sensoren von {0} abgeschaltet' -f $g))
-            Write-Checkpoint 'INFO' ('Sensoren: Zugriffsverletzung beim Lesen ({0}); das Gerät wird in diesem Lauf nicht mehr abgefragt, der Lauf geht weiter' -f [DiagSensors]::BlockedError)
-            if (Get-Command Add-Finding -ErrorAction SilentlyContinue) { Add-Finding INFO 'Sensoren' ('Der Treiber von {0} hat beim Auslesen der Sensoren einen Speicherfehler ausgelöst. Die Sensoren dieses Geräts wurden für den Rest des Laufs abgeschaltet, Messungen und Bericht laufen weiter. Abhilfe: aktuellen Treiber des Geräts installieren.' -f $g) }
+            Write-Checkpoint 'INFO' ('Sensoren: Zugriffsverletzung beim Lesen ({0}); das Gerät wird in dieser Prüfung nicht mehr abgefragt, die Prüfung geht weiter' -f [DiagSensors]::BlockedError)
+            if (Get-Command Add-Finding -ErrorAction SilentlyContinue) { Add-Finding INFO 'Sensoren' ('Der Treiber von {0} hat beim Auslesen der Sensoren einen Speicherfehler ausgelöst. Die Sensoren dieses Geräts wurden für den Rest der Prüfung abgeschaltet, Messungen und Bericht laufen weiter. Abhilfe: aktuellen Treiber des Geräts installieren.' -f $g) }
         }
     }
     $has = { param($g, $a) @($all | Where-Object { $_.Gruppe -eq $g -and $_.Art -eq $a -and -not [double]::IsNaN($_.Wert) }).Count -gt 0 }

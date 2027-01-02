@@ -68,7 +68,7 @@ function Get-WartungPlan([string[]]$Order, [string[]]$Sel, [bool]$MitPunkt) {
 # Weg zurück für Eingriffe ohne eigenes Rückgängig (ab v4.11)
 function Get-WartungRueckweg {
     if ($script:RestorePointNo) { return ('rstrui.exe starten und Wiederherstellungspunkt Nr. {0} wählen' -f $script:RestorePointNo) }
-    return 'nicht umkehrbar (in diesem Lauf wurde kein Wiederherstellungspunkt angelegt)'
+    return 'nicht umkehrbar (in dieser Prüfung wurde kein Wiederherstellungspunkt angelegt)'
 }
 
 # ab v4.11 (Vorgabe 3): Hinweis im Änderungsprotokoll für Schritte ohne automatisches Rückgängig
@@ -99,7 +99,7 @@ function New-WartungRestorePoint {
         Add-Line ('  Wiederherstellungspunkt {0}' -f $txt)
         # Weg zurück für alle Eingriffe dieses Laufs; erscheint auf der Seite Änderungen als Hinweis
         [void](Add-ChangeRecord -Modul 'Reparatur' -Schritt 'Wiederherstellungspunkt' -Titel 'Wiederherstellungspunkt vor den Reparaturen' -Risiko 'Lesen' -Art 'Wiederherstellungspunkt' `
-            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $script:RestorePointNo }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieses Laufs rückgängig' -f $script:RestorePointNo) -NurHinweis)
+            -Ziel 'Computerschutz' -Nachher $txt -Daten ([ordered]@{ Nummer = $script:RestorePointNo }) -Gegenbefehl ('rstrui.exe starten und Punkt Nr. {0} wählen; macht die Eingriffe dieser Prüfung rückgängig' -f $script:RestorePointNo) -NurHinweis)
         $script:RepairLog.Add([pscustomobject]@{ Reparatur = 'Wiederherstellungspunkt'; Ergebnis = 'OK'; Details = $txt })
         Add-TestResult 'Reparatur: Wiederherstellungspunkt' 'OK' $txt
     } catch {
@@ -149,7 +149,7 @@ function Invoke-WartungSchritt([string]$k) {
             # Prüfung zweimal, 2 bis 20 Minuten doppelt)
             if ($script:DiagDismState) {
                 $scan = [pscustomobject]@{ State = [string]$script:DiagDismState; Restart = $false; Error = '' }
-                Add-Line '  ScanHealth: Ergebnis aus der Diagnose dieses Laufs übernommen'
+                Add-Line '  ScanHealth: Ergebnis aus der Diagnose dieser Prüfung übernommen'
             } else {
                 Write-Step 'DISM ScanHealth läuft (5 bis 20 Minuten) ...'
                 $scan = Invoke-DismJob 'ScanHealth' 600
